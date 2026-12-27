@@ -1,0 +1,103 @@
+[general]
+language = "auto"
+size = "larger"
+replace_taskbar = true
+win_key = true
+alt_tab = true
+media_keys = true
+clips_key = false
+clock = "auto"
+week_starts_monday = true
+welcomed = true
+
+[look]
+theme = "auto"
+glass = "live"
+tint = 0.79807055
+accent = "windows"
+style = "springy"
+speed = "normal"
+marquee = true
+album_colour = true
+
+[bar]
+show_sync = false
+show_incy = false
+receive_files = false
+edge = "bottom"
+order = ["pill", "memory", "cpu", "ai", "apps", "files", "tray", "sync", "halo", "status"]
+all_screens = true
+apps_on = "everywhere"
+floating_panels = false
+hide = "never"
+reserve_space = true
+icon_size = 24.0
+magnify = true
+middle_click_closes = true
+labels = true
+disk = "free"
+
+[home]
+media = true
+timer = true
+stash = true
+todo = true
+notifications = true
+calendar = true
+focus_minutes = 60
+
+[weather]
+units = "celsius"
+
+[search]
+engine = "google"
+files = true
+recent = true
+all_apps = true
+
+[alerts]
+do_not_disturb = false
+in_pill = true
+codes = false
+seconds = 6
+agents = "off"
+shots = false
+
+[games]
+step_aside = true
+
+[feeds]
+clipboard = false
+
+[ai]
+t3 = false
+codex = false
+history = false
+number = "session"
+count = "left"
+detail = "numbers"
+warn = true
+
+
+[meters]
+memory = true
+cpu = true
+gpu = true
+network = true
+disk = true
+show_values = true
+show_ram_gb = false
+show_net_speed = false
+show_separators = true
+disk_mode = "free"
+order = ["memory", "cpu", "gpu", "network", "disk"]
+mode = "combined"
+style = "balanced"
+columns = 0
+panel_width = 0.0
+panel_height = 0.0
+scale = 1.0
+text_scale = 1.0
+padding = 14.0
+radius = 16.0
+bar_height = 40.0

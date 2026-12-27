@@ -1,0 +1,97 @@
+//! Built-in release history (patch notes) and SemVer comparison helpers.
+
+pub struct Note {
+    pub version: &'static str,
+    pub build: &'static str,
+    pub date: &'static str,
+    pub kind: &'static str,
+    pub title_en: &'static str,
+    pub title_ru: &'static str,
+    pub added_en: &'static [&'static str],
+    pub added_ru: &'static [&'static str],
+    pub improved_en: &'static [&'static str],
+    pub improved_ru: &'static [&'static str],
+    pub fixed_en: &'static [&'static str],
+    pub fixed_ru: &'static [&'static str],
+}
+
+pub fn parse_semver(s: &str) -> Option<(u32, u32, u32)> {
+    let s = s.trim().trim_start_matches(['v', 'V']);
+    let core = s.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next().map(|p| p.parse().ok()).unwrap_or(Some(0))?;
+    Some((major, minor, patch))
+}
+
+pub fn is_newer(remote: &str, current: &str) -> bool {
+    match (parse_semver(remote), parse_semver(current)) {
+        (Some(r), Some(c)) => r > c,
+        _ => false,
+    }
+}
+
+pub const NOTES: &[Note] = &[
+    Note {
+        version: "1.0.0",
+        build: "1.0.0",
+        date: "2026-12-27",
+        kind: "Release",
+        title_ru: "Первый публичный выпуск Smooth Orbit",
+        title_en: "Smooth Orbit 1.0.0 public release",
+        added_ru: &[
+            "Модульная плавающая панель с перетаскиванием островков, закреплением по ПКМ и переносом окна настроек за заголовок.",
+            "Единая карточка «Акцентный цвет» (авто из обоев, цвет Windows, 8 пресетов, палитра RGB и ввод HEX / RGB) и логотип Orbit на фоне #09090b.",
+            "Независимые системные датчики (RAM, CPU, GPU, Сеть, Диски) с гибкой сеткой, размером и масштабом.",
+            "Лимиты ИИ с двойными кольцами (5 ч + 7 д), красной индикацией при ≤ 20% и 7-дневным графиком расхода токенов.",
+            "Интеграция Halo Battery с прогнозом времени до 100% зарядки и фильтрацией спящих дубликатов DualSense.",
+            "Двусторонний обмен файлами LocalSend v2 (Windows, macOS, Android, iOS) с подтверждением входящих файлов и мостом Circularity.",
+            "Опциональные модули Incy VPN и Syncthing / AI-Memory (в редакции Enhanced) на выбор при установке.",
+            "Встроенная проверка обновлений GitHub Releases с оповещением, SHA-256 проверкой, защитой от Zip-Slip и белым списком HTTPS-доменов.",
+        ],
+        added_en: &[
+            "Modular floating bar with draggable islands, right-click pin/lock and a draggable settings window.",
+            "Unified Accent colour card (wallpaper auto, Windows accent, 8 presets, RGB matrix and HEX/RGB input) and Orbit logo on #09090b.",
+            "Independent system meters (RAM, CPU, GPU, Network, Disk) with flexible columns, sizing and scaling.",
+            "AI limits with dual rings (5h + 7d), red low-quota alerts (<= 20%) and a 7-day token usage chart.",
+            "Halo Battery integration with charge ETA to 100% and sleeping DualSense duplicate filtering.",
+            "Two-way LocalSend v2 transfer (Windows, macOS, Android, iOS) with incoming confirmation and Circularity bridge.",
+            "Optional Incy VPN and Syncthing / AI-Memory (Enhanced edition) modules selectable during setup.",
+            "Built-in GitHub Releases updater with notifications, SHA-256 verification, Zip-Slip protection and trusted HTTPS host allowlist.",
+        ],
+        improved_ru: &[],
+        improved_en: &[],
+        fixed_ru: &[],
+        fixed_en: &[],
+    },
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn semver_comparison() {
+        assert!(is_newer("v1.0.1", "1.0.0"));
+        assert!(is_newer("v1.1.0", "1.0.0"));
+        assert!(is_newer("v2.0.0", "1.0.0"));
+        assert!(is_newer("1.0.1", "1.0"));
+        assert!(!is_newer("v1.0.0", "1.0.0"));
+        assert!(!is_newer("1.0", "1.0.0"));
+        assert!(!is_newer("0.9.9", "1.0.0"));
+        assert!(!is_newer("invalid", "1.0.0"));
+    }
+
+    #[test]
+    fn notes_are_populated() {
+        assert!(!NOTES.is_empty());
+        assert_eq!(NOTES[0].version, crate::VERSION);
+        for n in NOTES {
+            assert!(!n.title_en.is_empty() && !n.title_ru.is_empty());
+            assert_eq!(n.added_en.len(), n.added_ru.len());
+            assert_eq!(n.improved_en.len(), n.improved_ru.len());
+            assert_eq!(n.fixed_en.len(), n.fixed_ru.len());
+        }
+    }
+}

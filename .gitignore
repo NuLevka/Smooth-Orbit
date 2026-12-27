@@ -1,0 +1,9 @@
+target/
+out/
+bin/
+obj/
+*.bak
+*.log
+*.zip
+.DS_Store
+Thumbs.db

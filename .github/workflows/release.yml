@@ -1,0 +1,161 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to upload assets to (optional, e.g. v1.0.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-msvc:
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust (stable MSVC)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: send/go.mod
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test and build smooth.exe (MSVC)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sep = [char]31
+          $flags = @(
+            "-Clink-arg=/DEBUG:NONE",
+            "--remap-path-prefix=$($env:GITHUB_WORKSPACE)=/src",
+            "--remap-path-prefix=$($env:USERPROFILE)=/user"
+          )
+          if ($env:CARGO_HOME) {
+            $flags += "--remap-path-prefix=$($env:CARGO_HOME)=/cargo"
+          }
+          $env:CARGO_ENCODED_RUSTFLAGS = $flags -join $sep
+          cargo test --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --locked -p smooth-shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path out\bin\Silky | Out-Null
+          Copy-Item -Force target\release\smooth.exe out\bin\smooth.exe
+
+      - name: Test, vet and build LocalSend helper (send.exe)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location send
+          try {
+            go test ./...
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            go vet ./...
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            go build -trimpath -buildvcs=false -ldflags "-s -w" -o ..\out\bin\Silky\send.exe .
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Publish Circularity bridge (Silky.dll)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish bridge/Silky.csproj -c Release --no-self-contained -o out/bin/Silky `
+            -p:DebugType=None -p:DebugSymbols=false -p:Deterministic=true `
+            -p:PathMap="$($env:GITHUB_WORKSPACE)=/src"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package and verify ZIPs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -X utf8 package.py out/bin out/release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content out\release\SHA256SUMS.txt
+
+          # Check no debug symbols or runner paths leaked into binaries.
+          $pdbs = Get-ChildItem -Path out\bin -Recurse -Filter *.pdb
+          if ($pdbs) {
+            throw "Unexpected PDB files found: $($pdbs.FullName -join ', ')"
+          }
+          $badRx = [regex]::new('runneradmin|d:\\a\\|\.pdb', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+          foreach ($file in Get-ChildItem -Path out\bin -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll' }) {
+            $bytes = [IO.File]::ReadAllBytes($file.FullName)
+            $latin = [Text.Encoding]::Latin1.GetString($bytes)
+            $m = $badRx.Match($latin)
+            if ($m.Success) {
+              $start = [Math]::Max(0, $m.Index - 32)
+              $len = [Math]::Min($latin.Length - $start, $m.Length + 64)
+              $ctx = $latin.Substring($start, $len) -replace '[^\x20-\x7e]', '.'
+              throw "Unexpected path/symbol leak in $($file.Name): $($m.Value) (context: $ctx)"
+            }
+          }
+
+          # Smoke-test Install.ps1 verification and staging for both editions.
+          $tmp = Join-Path $env:RUNNER_TEMP 'orbit-smoke'
+          if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+          foreach ($ed in 'Standard', 'Enhanced') {
+            $zip = "out\release\Smooth-Orbit-$ed.zip"
+            $ext = Join-Path $tmp "ext-$ed"
+            $stg = Join-Path $tmp "stg-$ed"
+            Expand-Archive -LiteralPath $zip -DestinationPath $ext -Force
+            $pkg = Join-Path $ext "Smooth-Orbit-$ed"
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$pkg\Install.ps1" -VerifyOnly
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$pkg\Install.ps1" -TestFolder $stg
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: smooth-orbit-msvc-release
+          path: |
+            out/release/Smooth-Orbit-Standard.zip
+            out/release/Smooth-Orbit-Enhanced.zip
+            out/release/SHA256SUMS.txt
+            out/bin/smooth.exe
+
+      - name: Publish assets to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assets = @(
+            'out/release/Smooth-Orbit-Standard.zip',
+            'out/release/Smooth-Orbit-Enhanced.zip',
+            'out/release/SHA256SUMS.txt'
+          )
+          gh release view $env:TAG_NAME --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG_NAME @assets --repo $env:GITHUB_REPOSITORY --clobber
+          } else {
+            gh release create $env:TAG_NAME @assets --repo $env:GITHUB_REPOSITORY --title "Smooth Orbit $($env:TAG_NAME.TrimStart('v'))" --generate-notes --latest
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
