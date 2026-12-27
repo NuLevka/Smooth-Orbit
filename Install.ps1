@@ -66,7 +66,7 @@ if(!$Update -and !$TestFolder){
     }
     $title=Add-Control Label 'Smooth Orbit' 28 20 326 46
     $title.Font=New-Object Drawing.Font('Segoe UI Semibold',22)
-    $badge=Add-Control Label "1.0.1   /   $edition" 366 35 180 28
+    $badge=Add-Control Label "1.0.2   /   $edition" 366 35 180 28
     $badge.ForeColor=[Drawing.Color]::SkyBlue
     $null=Add-Control Label 'Выбери модули для этого компьютера' 32 78 500 25
     $start=Add-Control CheckBox 'Запускать панель при входе в Windows' 32 118 492 30

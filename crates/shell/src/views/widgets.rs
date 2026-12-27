@@ -2,7 +2,7 @@
 use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
-use smooth_core::config::{Count, Island, Meter, MeterLayout, MeterStyle, Meters, Seat};
+use smooth_core::config::{Count, Island, Meter, MeterLayout, MeterStyle, Meters, Seat, TempShow};
 use smooth_core::date::{span, Date, DAY};
 use smooth_core::i18n::{capital, month, plural, tr, weekday, weekday_short};
 use smooth_core::usage::{fmt_tokens, seats, Plan, Window};
@@ -328,6 +328,35 @@ fn draw_meter_block(ui: &mut Ui, mut a: Rect, m: Meter, compact: bool, detailed:
     if m == Meter::Network && !st.net.name.is_empty() && a.w >= 210.0 {
         let nw = ui.p.measure(&st.net.name, f_sub, 400).min(a.w * 0.45) + 4.0;
         ui.right(&st.net.name, hdr.cut_right(nw), f_sub, 400, c.faint);
+    }
+    if matches!(m, Meter::Cpu | Meter::Gpu) {
+        let show_temp = if m == Meter::Gpu { st.cfg.meters.gpu_temp != TempShow::Off } else { st.cfg.meters.cpu_temp != TempShow::Off };
+        if show_temp {
+            let temp = if m == Meter::Gpu { st.stats.gpu_temp } else { st.stats.cpu_temp };
+            let (txt, fg, bg) = match temp {
+                Some(t) if t >= 72 => {
+                    let col = temp_color(&c, t);
+                    (format!("{t}°C"), col, col.alpha(0.16))
+                }
+                Some(t) => (format!("{t}°C"), c.text, c.card),
+                None => ("—°C".into(), c.faint, c.card),
+            };
+            let pw = (ui.p.measure(&txt, f_sub, 600) + 12.0).max(38.0).min(hdr.w * 0.42);
+            let pill_h = (hdr.h - 2.0).clamp(18.0, 22.0);
+            let pill = hdr.cut_right(pw).center(pw, pill_h);
+            ui.p.fill(pill, 7.0, bg);
+            ui.center(&txt, pill, f_sub, 600, fg);
+            if temp.is_none() && m == Meter::Cpu {
+                let s = ui.spot(pill, tr("CPU temperature"), 7.0, Act::None);
+                s.glow = None;
+                s.tip = Some(tr("For desktop CPU temp, run HWiNFO64 (Shared Memory), MSI Afterburner, or Core Temp").into());
+            } else if let (Some(t), Meter::Cpu, Some(src)) = (temp, m, st.stats.cpu_temp_source) {
+                let s = ui.spot(pill, tr("CPU temperature"), 7.0, Act::None);
+                s.glow = None;
+                s.tip = Some(format!("CPU {t}°C ({src})"));
+            }
+            hdr.cut_right(6.0);
+        }
     }
     ui.text(hdr_label, hdr, f_head, 600, c.text);
     a.cut_top(6.0);

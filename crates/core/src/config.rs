@@ -88,6 +88,10 @@ choice!(
     /// Visual density of the system widget.
     MeterStyle { Balanced, Compact, Detailed }
 );
+choice!(
+    /// Where a hardware temperature readout is shown.
+    TempShow { Panel, Both, Off }
+);
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
@@ -306,6 +310,8 @@ pub struct Meters {
     pub show_net_speed: bool,
     pub show_separators: bool,
     pub disk_mode: DiskShows,
+    pub cpu_temp: TempShow,
+    pub gpu_temp: TempShow,
     // Group 2: How to arrange
     pub order: Vec<Meter>,
     pub mode: MeterLayout,
@@ -405,6 +411,8 @@ impl Default for Meters {
             show_net_speed: false,
             show_separators: true,
             disk_mode: DiskShows::Free,
+            cpu_temp: TempShow::Panel,
+            gpu_temp: TempShow::Panel,
             order: Meter::ALL.to_vec(),
             mode: MeterLayout::Combined,
             style: MeterStyle::Balanced,
@@ -863,5 +871,18 @@ mod tests {
         let leg_sep = Config::parse("[bar]\norder = [\"pill\", \"disk\", \"apps\", \"status\"]\n");
         assert_eq!(leg_sep.meters.mode, MeterLayout::Separate);
         assert!(leg_sep.meters.disk && !leg_sep.meters.cpu && !leg_sep.meters.gpu && !leg_sep.meters.memory && !leg_sep.meters.network);
+    }
+    #[test]
+    fn temperature_options_default_and_round_trip() {
+        let existing = Config::parse("[meters]\ncpu = true\ngpu = true\n");
+        assert_eq!(existing.meters.cpu_temp, TempShow::Panel);
+        assert_eq!(existing.meters.gpu_temp, TempShow::Panel);
+
+        let mut c = Config::default();
+        c.meters.cpu_temp = TempShow::Both;
+        c.meters.gpu_temp = TempShow::Off;
+        let parsed = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(parsed.meters.cpu_temp, TempShow::Both);
+        assert_eq!(parsed.meters.gpu_temp, TempShow::Off);
     }
 }

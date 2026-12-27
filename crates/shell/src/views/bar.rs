@@ -5,7 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Ai, Count, Detail, DiskShows, Island, Meter, MeterLayout, MeterStyle};
+use smooth_core::config::{Ai, Count, Detail, DiskShows, Island, Meter, MeterLayout, MeterStyle, TempShow};
 use smooth_core::date::{countdown, minutes, span, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, tr, weekday_short};
@@ -102,8 +102,16 @@ fn meter_detail(st: &State, m: Meter) -> String {
     match m {
         Meter::Memory if s.mem_total > 0 => format!("RAM {} ({})", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Meter::Memory => "RAM —".into(),
-        Meter::Cpu => format!("CPU {}", percent(s.cpu)),
-        Meter::Gpu => s.gpu.map_or_else(|| "GPU —".into(), |v| format!("GPU {v}%")),
+        Meter::Cpu => match (st.cfg.meters.cpu_temp != TempShow::Off, s.cpu_temp) {
+            (true, Some(t)) => format!("CPU {} · {t}°C", percent(s.cpu)),
+            _ => format!("CPU {}", percent(s.cpu)),
+        },
+        Meter::Gpu => match (s.gpu, st.cfg.meters.gpu_temp != TempShow::Off, s.gpu_temp) {
+            (Some(v), true, Some(t)) => format!("GPU {v}% · {t}°C"),
+            (Some(v), _, _) => format!("GPU {v}%"),
+            (None, true, Some(t)) => format!("GPU {t}°C"),
+            (None, _, _) => "GPU —".into(),
+        },
         Meter::Network => format!("↓ {} · ↑ {}", speed(s.down), speed(s.up)),
         Meter::Disk => {
             let d = if st.cfg.meters.disk_mode == DiskShows::Free {
@@ -260,6 +268,15 @@ pub fn load_color(c: &Palette, v: f32) -> Color {
         c.warn
     } else {
         c.accent
+    }
+}
+pub fn temp_color(c: &Palette, t: u32) -> Color {
+    if t >= 85 {
+        c.bad
+    } else if t >= 72 {
+        c.warn
+    } else {
+        c.text
     }
 }
 /// How far a limit is used, in words.
@@ -817,6 +834,14 @@ fn draw_bar_meter(f: &mut Flow, st: &State, m: Meter) {
                 f.gap(gap_s);
                 f.sized(&percent(s.cpu), "88%", val_sz, 600, c.text);
             }
+            if mc.cpu_temp == TempShow::Both {
+                if let Some(t) = s.cpu_temp {
+                    f.gap(gap_s);
+                    let col = if t >= 72 || !show_vals { temp_color(&c, t) } else { c.dim.mix(c.text, 0.5) };
+                    let (txt, sample) = if show_vals { (format!("{t}°"), "88°") } else { (format!("{t}°C"), "88°C") };
+                    f.sized(&txt, sample, sub_sz, 600, col);
+                }
+            }
         }
         Meter::Gpu => {
             let v = s.gpu.map_or(0.0, |load| load as f32 / 100.0);
@@ -834,6 +859,14 @@ fn draw_bar_meter(f: &mut Flow, st: &State, m: Meter) {
                 f.gap(gap_s);
                 let label = s.gpu.map_or_else(|| "—".into(), |load| percent(load as f32 / 100.0));
                 f.sized(&label, "88%", val_sz, 600, c.text);
+            }
+            if mc.gpu_temp == TempShow::Both {
+                if let Some(t) = s.gpu_temp {
+                    f.gap(gap_s);
+                    let col = if t >= 72 || !show_vals { temp_color(&c, t) } else { c.dim.mix(c.text, 0.5) };
+                    let (txt, sample) = if show_vals { (format!("{t}°"), "88°") } else { (format!("{t}°C"), "88°C") };
+                    f.sized(&txt, sample, sub_sz, 600, col);
+                }
             }
         }
         Meter::Network => {

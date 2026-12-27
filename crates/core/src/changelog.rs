@@ -34,6 +34,34 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.0.2",
+        build: "1.0.2",
+        date: "2026-12-27",
+        kind: "Patch",
+        title_ru: "Датчики температуры CPU и GPU",
+        title_en: "CPU and GPU temperature sensors",
+        added_ru: &[
+            "Независимые настройки температуры CPU и GPU («Выкл», «В плашке», «Везде» — на панели и в плашке) в разделе «Системный виджет».",
+            "Автоматическое чтение температуры GPU без прав администратора через NVIDIA NVML и универсальный Windows WDDM (D3DKMT — AMD, Intel, NVIDIA).",
+            "Чтение температуры CPU без драйверов ядра (без WinRing0): HWiNFO64 (Shared Memory), MSI Afterburner, Core Temp и ACPI thermal zones (PDH).",
+            "Бейджи температуры в заголовках карточек CPU и GPU внутри разворачиваемой плашки с цветовой подсветкой (≥ 72°C — предупреждение, ≥ 85°C — горячо) и подсказкой при отсутствии источника.",
+        ],
+        added_en: &[
+            "Independent CPU and GPU temperature modes (Off, Panel, Everywhere) under System widget settings.",
+            "Zero-admin GPU temperature via NVIDIA NVML and universal Windows WDDM (D3DKMT for AMD, Intel and NVIDIA).",
+            "Driver-free CPU temperature (no WinRing0) via HWiNFO64 (Shared Memory), MSI Afterburner, Core Temp and ACPI thermal zones (PDH).",
+            "Temperature badges in the expandable CPU/GPU widget headers with thermal color thresholds (>= 72°C warn, >= 85°C hot) and tooltip hints.",
+        ],
+        improved_ru: &[
+            "Подсказки при наведении на островки CPU и GPU теперь показывают температуру вместе с загрузкой.",
+        ],
+        improved_en: &[
+            "Hover tooltips for CPU and GPU islands now include temperature alongside load.",
+        ],
+        fixed_ru: &[],
+        fixed_en: &[],
+    },
+    Note {
         version: "1.0.1",
         build: "1.0.1",
         date: "2026-12-27",

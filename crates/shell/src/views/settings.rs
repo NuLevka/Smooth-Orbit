@@ -511,6 +511,23 @@ fn rows(l: &mut List, p: Page) {
             if m.disk {
                 l.pick(tr("Disk metric on bar"), "", picks!(m.disk_mode, meters.disk_mode; tr("Activity") => DiskShows::Activity, tr("Free space") => DiskShows::Free));
             }
+            if m.cpu {
+                l.pick(
+                    tr("CPU temperature"),
+                    tr("Off, in the expandable panel, or also on the bar"),
+                    picks!(m.cpu_temp, meters.cpu_temp; tr("Off") => TempShow::Off, tr("Panel") => TempShow::Panel, tr("Everywhere") => TempShow::Both),
+                );
+            }
+            if m.gpu {
+                l.pick(
+                    tr("GPU temperature"),
+                    tr("Off, in the expandable panel, or also on the bar"),
+                    picks!(m.gpu_temp, meters.gpu_temp; tr("Off") => TempShow::Off, tr("Panel") => TempShow::Panel, tr("Everywhere") => TempShow::Both),
+                );
+            }
+            if (m.cpu && m.cpu_temp != TempShow::Off) || (m.gpu && m.gpu_temp != TempShow::Off) {
+                l.note(tr("GPU temperature works automatically (NVIDIA, AMD, Intel). Desktop CPU temperature uses HWiNFO64 (Shared Memory), MSI Afterburner, Core Temp, or ACPI thermal zones — no admin rights or kernel drivers required."));
+            }
             if m.mode == MeterLayout::Combined {
                 l.toggle(tr("Dividers between blocks"), "", m.show_separators, |c| c.meters.show_separators ^= true);
             }

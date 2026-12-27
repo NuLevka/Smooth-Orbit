@@ -1,9 +1,9 @@
 <p align="center"><img src="docs/logo.png" width="92" alt="Smooth Orbit"></p>
 <h1 align="center">Smooth Orbit</h1>
-<p align="center">Модульная плавающая панель задач и док для Windows 11 · x64 · v1.0.1</p>
+<p align="center">Модульная плавающая панель задач и док для Windows 11 · x64 · v1.0.2</p>
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-11%20x64-0078D4?style=flat-square" alt="Windows 11 x64">
-  <img src="https://img.shields.io/badge/Release-v1.0.1-FF791A?style=flat-square" alt="Release v1.0.1">
+  <img src="https://img.shields.io/badge/Release-v1.0.2-FF791A?style=flat-square" alt="Release v1.0.2">
   <img src="https://img.shields.io/badge/License-GPL--3.0-4C8DFF?style=flat-square" alt="GPL-3.0">
 </p>
 <p align="center">
@@ -51,7 +51,7 @@
 | --- | --- |
 | **Капсула (Pill)** | Умный центр событий: показывает текущий трек и обложку (если ничего не играет — может сам прятаться), таймер фокуса, громкость, уведомления, одноразовые коды входа и свежие скриншоты. Клик открывает главную панель. |
 | **Док приложений + «Пуск»** | Закреплённые и открытые окна, превью при наведении, белый знак Windows. По нажатию `Win` открывается быстрый поиск программ и файлов (поддерживает **Everything**), встроенный калькулятор, `timer 10` и быстрые запросы (`yt`, `gh`, `wiki`, `maps`). |
-| **Системный виджет** | Независимые датчики **RAM, CPU, GPU, Сеть и Диски**. Можно показывать в одном общем островке или раздельно, менять порядок блоков, число колонок (`Авто` / `1` / `2` / `3`), стиль (`Компактный` / `Стандарт` / `Подробный`), масштаб и размер окна. |
+| **Системный виджет** | Независимые датчики **RAM, CPU, GPU, Сеть и Диски** плюс опциональная **температура CPU и GPU** (`Выкл` / `В плашке` / `Везде`). Можно показывать в одном общем островке или раздельно, менять порядок блоков, число колонок (`Авто` / `1` / `2` / `3`), стиль (`Компактный` / `Стандарт` / `Подробный`), масштаб и размер окна. |
 | **Лимиты ИИ** | Кольца остатка лимитов для установленных у тебя ИИ-инструментов (**Codex**, **Claude Code**, **T3 Code**, пользовательские JSON/HTTPS-источники). Поддерживает двойные кольца (**5 ч + 7 д**), фирменные цвета, монохромные логотипы внутри колец, красную подсветку при остатке ≤ 20% и **7-дневный график расхода токенов**. |
 | **LocalSend v2** | Двусторонняя передача файлов по локальной сети между **Windows, macOS, Android и iOS**. Включи **«Видимость ПК»** — другие устройства увидят компьютер, файлы приходят в `Загрузки` с подтверждением и без перезаписи одноимённых файлов. Если перетащить файлы на значок — откроется отправка и конвертация форматов через **Circularity**. |
 | **Stash (буфер обмена)** | История скопированного текста, картинок, файлов и скриншотов с поиском и закреплением (пароли из менеджеров пропускаются). В базовом профиле выключен до ручного включения в «Конфиденциальности». |
@@ -159,6 +159,7 @@ winget install --id Obsidian.Obsidian -e
 
 #### Дополнительно (по желанию)
 
+- **Температура CPU на ПК (без прав админа и драйверов ядра):** температура GPU (NVIDIA, AMD, Intel) работает автоматически через NVML и Windows WDDM. Для температуры CPU на настольных ПК (где ACPI часто отдаёт статическую заглушку) можно запустить **HWiNFO64** с включённой опцией *Shared Memory*, **MSI Afterburner** или **Core Temp** — Smooth Orbit прочитает данные напрямую из общей памяти.
 - **Incy VPN** ([incy.cc](https://incy.cc/) · [GitHub Releases](https://github.com/INCY-DEV/incy-platforms/releases)) + **Python 3** (`winget install --id Python.Python.3.13 -e` · [python.org](https://www.python.org/downloads/)) — управление VPN и выбор серверов прямо с панели (установи клиент, добавь свой профиль, закрой Incy через трей, затем включи интеграцию в `Install.cmd`).
 - **Microsoft PowerToys** (`winget install --id Microsoft.PowerToys -e` · [GitHub Releases](https://github.com/microsoft/PowerToys/releases)) — быстрый предпросмотр файлов (Peek) из результатов поиска.
 - **PasteIntoFile `v5.6.2`** ([GitHub v5.6.2](https://github.com/eltos/PasteIntoFile/releases/tag/v5.6.2)) — быстрая вставка из буфера прямо в папку (положи `PasteIntoFile-5.6.2\PasteIntoFile.exe` рядом с `smooth.exe`).
@@ -253,7 +254,7 @@ Unregister-ScheduledTask -TaskName "SmoothOrbit-QuickStart" -Confirm:$false
 - **Без аккаунтов, телеметрии и скрытых запросов.** Профиль, заметки, история буфера и экранное время лежат локально в `%LOCALAPPDATA%\SmoothOrbit`.
 - **Локальный приём файлов** выключен по умолчанию, принимает только адреса из локальной/приватной сети, проверяет размер и имя файла (защита от path traversal и зарезервированных имён Windows) и всегда спрашивает подтверждение.
 - **Автообновление** проверяет SHA-256 по `SHA256SUMS.txt` нативно через **Windows CNG (`BCrypt`)** в памяти до записи файла на диск, ограничивает загрузки доверенными HTTPS-доменами GitHub и распаковывает архив с проверкой **Zip-Slip**.
-- **Подлинность сборок:** релизы собираются в GitHub Actions (`windows-latest` / MSVC) и заверяются **GitHub Artifact Attestation** (`gh attestation verify Smooth-Orbit-Standard.zip --owner NuLevka`). Политика подписи кода: [CODE_SIGNING.md](CODE_SIGNING.md).
+- **Подлинность сборок:** релизы собираются в GitHub Actions (`windows-latest` / MSVC) и заверяются **GitHub Artifact Attestation** (`gh attestation verify Smooth-Orbit-Standard.zip --repo NuLevka/Smooth-Orbit`). Политика подписи кода: [CODE_SIGNING.md](CODE_SIGNING.md).
 - **В сеть уходит только то, что ты включил сам:** проверка публичных релизов GitHub, погода (Open-Meteo), добавленные `.ics`-календари и публичный график GitHub.
 - Если включить 7-дневный график ИИ, Orbit локально (read-only) читает журналы совместимых ИИ-клиентов на этом ПК — наружу они не отправляются.
 

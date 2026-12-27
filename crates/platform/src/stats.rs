@@ -23,10 +23,13 @@ pub struct Disk {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Stats {
     pub gpu: Option<u32>,
+    pub gpu_temp: Option<u32>,
     pub gpu_top: Option<Vec<(String,f32)>>,
     pub gpu_error: Option<u32>,
     /// 0–1.
     pub cpu: f32,
+    pub cpu_temp: Option<u32>,
+    pub cpu_temp_source: Option<&'static str>,
     pub mem_used: u64,
     pub mem_total: u64,
     pub disks: Vec<Disk>,
@@ -46,6 +49,7 @@ pub struct Process {
 pub struct Sampler {
     engines: Option<crate::engines::Query>,
     counter_error: Option<u32>,
+    temps: crate::temps::TempSampler,
     cpu: (u64, u64),
     net: Option<(u64, u64, Instant,u32)>,
     /// Idle time and clock of each drive, by its number.
@@ -86,7 +90,8 @@ impl Sampler {
         self.net = Some((rx,tx,now,iface));
         let mut disks = disks();
         self.activity(&mut disks);
-        Stats { link_load:link_load(down,up,rx_rate,tx_rate),gpu_top: None, gpu_error: None, gpu: crate::gpu::usage(), cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
+        let tr = self.temps.sample(crate::gpu::temperature());
+        Stats { link_load:link_load(down,up,rx_rate,tx_rate),gpu_top: None, gpu_error: None, gpu: crate::gpu::usage(), gpu_temp: tr.gpu, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, cpu_temp: tr.cpu, cpu_temp_source: tr.cpu_source, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
