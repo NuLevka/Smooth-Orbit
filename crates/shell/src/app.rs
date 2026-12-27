@@ -463,13 +463,22 @@ impl App {
 
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
-        let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
+        let gaming = if self.game { keys::GAME_MONITOR.load(Relaxed) } else { 0 };
+        let screen_sides: Vec<(isize, Side)> = self.screens.iter().map(|s| (s.m.id, s.side)).collect();
         let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network);
-        let stats = widget.is_some_and(|i| measured(&i)) || bar && (self.st.cfg.meters.any_enabled() || self.st.cfg.bar.order.iter().any(measured));
+        let meters_on = self.st.cfg.meters.any_enabled() || self.st.cfg.bar.order.iter().any(measured);
+        let stats = should_poll_stats(
+            self.visible,
+            self.game,
+            gaming,
+            &screen_sides,
+            meters_on,
+            widget.is_some_and(|i| measured(&i)),
+        );
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -502,7 +511,8 @@ impl App {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
-        let dance = self.visible && !self.game && playing && !self.motion.reduced && self.screens.iter().any(|s| s.has_wave());
+        let wave_screens: Vec<(isize, bool)> = self.screens.iter().map(|s| (s.m.id, s.has_wave())).collect();
+        let dance = should_dance_wave(self.visible, playing, self.motion.reduced, self.game, gaming, &wave_screens);
         if dance != self.listening {
             self.listening = dance;
             if dance {
@@ -1417,10 +1427,13 @@ impl App {
                 covered.push(s.m.id);
             }
         }
+        let front_on_free_screen = front != 0
+            && wins::fullscreen(front).is_none()
+            && self.st.wins.iter().find(|w| w.hwnd == front).is_some_and(|w| !covered.contains(&w.monitor));
         let game = self.st.cfg.games.step_aside && !covered.is_empty() && {
             let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
             let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
-            wins::fullscreen(front).is_some() && known || wins::game_running()
+            wins::fullscreen(front).is_some() && known || (!front_on_free_screen && wins::game_running())
         };
         let previous=keys::GAME_MONITOR.load(Relaxed);
         let gaming=if game{
@@ -1433,15 +1446,18 @@ impl App {
             keys::GAME_MONITOR.store(gaming,Relaxed);
             if game && self.shown.panel.as_ref().is_some_and(|p|p.monitor==gaming && p.what!=What::Start){self.close(false);}
             self.configure_keys();
-            for s in &self.screens {
-                s.vanish(game && s.m.id==gaming && !self.is_open(&What::Start,gaming));
+            let start_on_gaming = self.shown.panel.as_ref().is_some_and(|p| p.monitor == gaming && p.what == What::Start);
+            for s in &mut self.screens {
+                s.vanish(game && s.m.id==gaming && !start_on_gaming);
             }
             self.dirty |= topic::CLOCK;
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
             let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
-            let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
+            let busy = self.shown.panel.as_ref().is_some_and(|p| p.monitor == m)
+                || self.shown.menu.as_ref().is_some_and(|p| p.monitor == m)
+                || !matches!(self.grab, crate::input::Grab::None);
             if !near && !busy {
                 self.revealed = None;
             } else {
@@ -1457,14 +1473,13 @@ impl App {
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
+        let gaming = if self.game { keys::GAME_MONITOR.load(Relaxed) } else { 0 };
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = self.covered.contains(&id);
             let start=self.is_open(&What::Start,id);
             self.screens[n].keep_off(&self.st, full && !start);
-            if self.game && keys::GAME_MONITOR.load(Relaxed)==id && !start && self.screens[n].side==Side::Here{
-                self.screens[n].vanish(true);
-            }
+            self.screens[n].vanish(self.game && gaming == id && !start);
             let s = &self.screens[n];
             let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
@@ -1582,7 +1597,7 @@ impl App {
             None => self.here(),
         });
         if what==What::Start && self.covered.contains(&monitor){
-            if let Some(s)=self.screen(monitor){s.vanish(false);win::raise(s.input);}
+            if let Some(s)=self.screens.iter_mut().find(|s|s.m.id==monitor){s.vanish(false);win::raise(s.input);}
         }
         let island = match &what {
             What::Parcel => Island::Files,
@@ -2105,4 +2120,45 @@ pub fn start(run: Run) -> Result<()> {
     unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
     App::new(run)?.main_loop();
     Ok(())
+}
+
+fn active_bar_visible(visible: bool, game: bool, gaming_monitor: isize, screens: &[(isize, Side)]) -> bool {
+    visible && screens.iter().any(|&(id, side)| side == Side::Here && !(game && id == gaming_monitor))
+}
+fn should_poll_stats(visible: bool, game: bool, gaming_monitor: isize, screens: &[(isize, Side)], meters_on: bool, widget_open: bool) -> bool {
+    widget_open || (meters_on && active_bar_visible(visible, game, gaming_monitor, screens))
+}
+fn should_dance_wave(visible: bool, playing: bool, reduced_motion: bool, game: bool, gaming_monitor: isize, wave_screens: &[(isize, bool)]) -> bool {
+    visible && playing && !reduced_motion && wave_screens.iter().any(|&(id, has_wave)| has_wave && !(game && id == gaming_monitor))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multimonitor_stats_and_wave_keep_running_off_game_screen() {
+        // Single monitor with fullscreen game: both stats and audio wave pause.
+        assert!(!should_poll_stats(true, true, 1, &[(1, Side::Gone)], true, false));
+        assert!(!should_poll_stats(true, true, 1, &[(1, Side::Here)], true, false));
+        assert!(!should_dance_wave(true, true, false, true, 1, &[(1, true)]));
+
+        // Two monitors: game on 1, normal desktop on 2 -> meters & wave keep updating!
+        let two = [(1, Side::Gone), (2, Side::Here)];
+        assert!(should_poll_stats(true, true, 1, &two, true, false));
+        assert!(!should_poll_stats(true, true, 1, &two, false, false));
+        assert!(should_poll_stats(true, true, 1, &two, false, true));
+        assert!(should_dance_wave(true, true, false, true, 1, &[(1, true), (2, true)]));
+        assert!(!should_dance_wave(true, true, false, true, 1, &[(1, true), (2, false)]));
+
+        // Three monitors: game on 1, fullscreen video on 2, free desktop on 3.
+        let three = [(1, Side::Gone), (2, Side::Gone), (3, Side::Here)];
+        assert!(should_poll_stats(true, true, 1, &three, true, false));
+        assert!(!should_poll_stats(false, true, 1, &three, true, false));
+
+        // All monitors covered: pause polling unless a stats widget is open.
+        let all_gone = [(1, Side::Gone), (2, Side::Gone), (3, Side::Gone)];
+        assert!(!should_poll_stats(true, true, 1, &all_gone, true, false));
+        assert!(should_poll_stats(true, true, 1, &all_gone, false, true));
+    }
 }

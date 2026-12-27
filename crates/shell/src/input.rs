@@ -528,8 +528,8 @@ impl App {
             }
             Grab::App(id, _) => self.drop_app(n, &id),
             Grab::Island { kind, .. } => {
-                if let Some((i, center, _)) = self.shown.held.take() {
-                    if i == kind && i != Island::Apps {
+                if let Some((m, i, center, _)) = self.shown.held.take() {
+                    if m == self.screens[n].m.id && i == kind && i != Island::Apps {
                         let order = crate::layout::reordered(&self.st,&self.gfx.shared,self.screens[n].ctx,i,center);
                         self.set(|c| { c.bar.order = order; c.bar.positions.remove(&i); });
                     }
@@ -686,7 +686,7 @@ impl App {
         let (w, h) = self.screens[n].island(i).map(|r| (r.w, r.h)).unwrap_or((60.0, 40.0));
         let tx = (x - grip_x).clamp(crate::layout::MARGIN, (ctx.w - w - crate::layout::MARGIN).max(crate::layout::MARGIN));
         let _ = (y, grip_y);
-        self.shown.held = Some((i, tx + w * 0.5, crate::layout::bar_y_for(&self.st, ctx, i, h)));
+        self.shown.held = Some((self.screens[n].m.id, i, tx + w * 0.5, crate::layout::bar_y_for(&self.st, ctx, i, h)));
         self.dirty |= topic::VIEW;
     }
 

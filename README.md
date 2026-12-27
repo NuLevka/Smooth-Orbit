@@ -1,9 +1,9 @@
 <p align="center"><img src="docs/logo.png" width="92" alt="Smooth Orbit"></p>
 <h1 align="center">Smooth Orbit</h1>
-<p align="center">Модульная плавающая панель задач и док для Windows 11 · x64 · v1.0.0</p>
+<p align="center">Модульная плавающая панель задач и док для Windows 11 · x64 · v1.0.1</p>
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-11%20x64-0078D4?style=flat-square" alt="Windows 11 x64">
-  <img src="https://img.shields.io/badge/Release-v1.0.0-FF791A?style=flat-square" alt="Release v1.0.0">
+  <img src="https://img.shields.io/badge/Release-v1.0.1-FF791A?style=flat-square" alt="Release v1.0.1">
   <img src="https://img.shields.io/badge/License-GPL--3.0-4C8DFF?style=flat-square" alt="GPL-3.0">
 </p>
 <p align="center">
@@ -253,6 +253,7 @@ Unregister-ScheduledTask -TaskName "SmoothOrbit-QuickStart" -Confirm:$false
 - **Без аккаунтов, телеметрии и скрытых запросов.** Профиль, заметки, история буфера и экранное время лежат локально в `%LOCALAPPDATA%\SmoothOrbit`.
 - **Локальный приём файлов** выключен по умолчанию, принимает только адреса из локальной/приватной сети, проверяет размер и имя файла (защита от path traversal и зарезервированных имён Windows) и всегда спрашивает подтверждение.
 - **Автообновление** проверяет SHA-256 по `SHA256SUMS.txt` нативно через **Windows CNG (`BCrypt`)** в памяти до записи файла на диск, ограничивает загрузки доверенными HTTPS-доменами GitHub и распаковывает архив с проверкой **Zip-Slip**.
+- **Подлинность сборок:** релизы собираются в GitHub Actions (`windows-latest` / MSVC) и заверяются **GitHub Artifact Attestation** (`gh attestation verify Smooth-Orbit-Standard.zip --owner NuLevka`). Политика подписи кода: [CODE_SIGNING.md](CODE_SIGNING.md).
 - **В сеть уходит только то, что ты включил сам:** проверка публичных релизов GitHub, погода (Open-Meteo), добавленные `.ics`-календари и публичный график GitHub.
 - Если включить 7-дневный график ИИ, Orbit локально (read-only) читает журналы совместимых ИИ-клиентов на этом ПК — наружу они не отправляются.
 
@@ -263,5 +264,6 @@ Unregister-ScheduledTask -TaskName "SmoothOrbit-QuickStart" -Confirm:$false
 - [BUILD.md](BUILD.md) — полная инструкция сборки из исходников (Rust, Go, .NET 10, Python)
 - [CHANGELOG.md](CHANGELOG.md) — история версий
 - [NOTICE.md](NOTICE.md) — происхождение форка и лицензии
+- [CODE_SIGNING.md](CODE_SIGNING.md) — политика подписи кода и проверка `gh attestation verify`
 - [Syncthing.md](Syncthing.md) · [LAN.txt](LAN.txt) · [Server.txt](Server.txt) — настройка синхронизации и AI-Memory
 - [Сообщить об ошибке](https://github.com/NuLevka/Smooth-Orbit/issues) — приложи версию Windows, редакцию (`Standard` / `Enhanced`), масштаб экрана и шаги воспроизведения (не публикуй личные пути и конфиги).

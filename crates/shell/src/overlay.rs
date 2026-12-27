@@ -116,8 +116,8 @@ pub struct Shown {
     pub tip: Option<Panel>,
     /// The colour preview outlives hover and the bar itself.
     pub picker: Option<Panel>,
-    /// An island under the pointer while it is being dragged, and the pointer's place.
-    pub held: Option<(Island, f32, f32)>,
+    /// An island under the pointer while it is being dragged (`monitor`, `island`, `center_x`, `top_y`).
+    pub held: Option<(isize, Island, f32, f32)>,
     pub cargo: Option<Cargo>,
 }
 
@@ -174,6 +174,7 @@ pub struct Overlay {
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
+    vanished: bool,
     hide_at: Option<Instant>,
 }
 
@@ -233,6 +234,7 @@ impl Overlay {
             alone: false,
             unseen: false,
             kept_off: false,
+            vanished: false,
             hide_at: None,
         };
         win::visible(show, true);
@@ -301,7 +303,7 @@ impl Overlay {
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
         let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.picker).or_else(|| mine(&shown.tip)));
         let grown = panel.as_ref().and_then(|p| Some((grows_from(st, &p.what)?, views::size(st, &sh, self.ctx, &p.what))));
-        let mut places = if let Some((i, center, _)) = shown.held {
+        let mut places = if let Some((_, i, center, _)) = shown.held.filter(|h| h.0 == self.m.id) {
             let order = layout::reordered(st,&sh,self.ctx,i,center);
             layout::preview(st,&sh,&mut self.ctx,grown,&order)
         } else { layout::islands(st,&sh,&mut self.ctx,grown) };
@@ -334,7 +336,7 @@ impl Overlay {
             match old.iter().position(|b| b.0 == *i) {
                 Some(k) => {
                     let (_, mut s) = old.remove(k);
-                    let held = shown.held.is_some_and(|h| h.0 == *i);
+                    let held = shown.held.is_some_and(|h| h.0 == self.m.id && h.1 == *i);
                     let opens = matches!(s.what, What::Island(_)) && !matches!(what, What::Island(_));
                     // Growing swings a little, going back does not.
                     let spring = match panel {
@@ -803,8 +805,11 @@ impl Overlay {
         }
     }
     /// For games: not even the thread at the edge stays.
-    pub fn vanish(&self, gone: bool) {
-        win::visible(self.input, !gone);
+    pub fn vanish(&mut self, gone: bool) {
+        if self.vanished != gone {
+            self.vanished = gone;
+            win::visible(self.input, !gone);
+        }
     }
 
     /// Finish what was scheduled. Returns when to look again.

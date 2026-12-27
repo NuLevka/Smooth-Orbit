@@ -34,6 +34,36 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.0.1",
+        build: "1.0.1",
+        date: "2026-12-27",
+        kind: "Patch",
+        title_ru: "Исправления для 2–3+ мониторов и аттестация сборки",
+        title_en: "Multi-monitor fixes and build provenance attestation",
+        added_ru: &[
+            "Криптографическая аттестация сборок GitHub Artifact Attestation (Sigstore) и политика CODE_SIGNING.md с готовой точкой подключения SignPath Foundation.",
+        ],
+        added_en: &[
+            "GitHub Artifact Attestation (Sigstore) build provenance in release workflow and CODE_SIGNING.md with ready-to-enable SignPath Foundation hook.",
+        ],
+        improved_ru: &[
+            "Автоскрытие и окно перехвата input теперь отслеживаются строго на каждом мониторе отдельно.",
+        ],
+        improved_en: &[
+            "Auto-hide reveal and input window visibility are now tracked strictly per monitor.",
+        ],
+        fixed_ru: &[
+            "Системные датчики (CPU/RAM/GPU/Сеть/Диски) и аудио-визуализатор больше не замирают на втором/третьем мониторе, когда на первом запущена полноэкранная игра (например, Deadlock).",
+            "Клик или переключение на обычное окно на втором мониторе возвращает Alt+Tab, медиа-клавиши и Win+V.",
+            "Перетаскивание островка на одном мониторе больше не двигает панель на остальных мониторах.",
+        ],
+        fixed_en: &[
+            "System meters (CPU/RAM/GPU/Network/Disk) and audio wave no longer freeze on secondary/tertiary monitors while a fullscreen game runs on another screen.",
+            "Focusing a normal window on a free monitor restores Alt+Tab, media keys and Win+V.",
+            "Dragging an island on one monitor no longer reorders or warps bars on other monitors.",
+        ],
+    },
+    Note {
         version: "1.0.0",
         build: "1.0.0",
         date: "2026-12-27",

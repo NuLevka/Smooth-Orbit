@@ -25,12 +25,12 @@ pub use smooth_shapes::{color, geom, rect, Rect};
 /// Product identity and semantic release metadata.
 pub const APP: &str = "Smooth Orbit";
 pub const BRAND: &str = APP;
-pub const VERSION: &str = "1.0.0";
-pub const BUILD: &str = "1.0.0";
+pub const VERSION: &str = "1.0.1";
+pub const BUILD: &str = "1.0.1";
 pub const EDITION_DESC: &str = "Smooth fork by Nulevka";
 pub const RELEASE_DATE: &str = "2026-12-27";
 pub const UPDATE_REPO: Option<&str> = Some("NuLevka/Smooth-Orbit");
-pub const HIGHLIGHTS: &str = "Modular Windows 11 glass bar with custom RGB/HEX accents, independent system meters, AI limits, Halo Battery, LocalSend v2 and verified GitHub updates.";
+pub const HIGHLIGHTS: &str = "Multi-monitor fixes (live meters during fullscreen games, per-monitor drag & game focus), GitHub build attestation and SignPath policy.";
 pub fn module(name:&str) -> bool {
     std::env::current_exe().is_ok_and(|p|p.with_file_name(name).is_file())
 }

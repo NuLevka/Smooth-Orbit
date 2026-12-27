@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build-msvc:
@@ -88,6 +90,38 @@ jobs:
             -p:PathMap="$($env:GITHUB_WORKSPACE)=/src"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Upload unsigned binaries for optional SignPath signing
+        id: upload-unsigned
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: smooth-orbit-unsigned-bin
+          path: |
+            out/bin/smooth.exe
+            out/bin/Silky/send.exe
+            out/bin/Silky/Silky.dll
+
+      - name: Sign binaries with SignPath Foundation
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
+          organization-id: '${{ vars.SIGNPATH_ORGANIZATION_ID }}'
+          project-slug: '${{ vars.SIGNPATH_PROJECT_SLUG || ''smooth-orbit'' }}'
+          signing-policy-slug: '${{ vars.SIGNPATH_SIGNING_POLICY || ''release-signing'' }}'
+          github-artifact-id: '${{ steps.upload-unsigned.outputs.artifact-id }}'
+          wait-for-completion: true
+          output-artifact-directory: './out/signed-bin'
+
+      - name: Apply signed binaries
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path out\signed-bin\smooth.exe) { Copy-Item -Force out\signed-bin\smooth.exe out\bin\smooth.exe }
+          if (Test-Path out\signed-bin\Silky\send.exe) { Copy-Item -Force out\signed-bin\Silky\send.exe out\bin\Silky\send.exe }
+          if (Test-Path out\signed-bin\Silky\Silky.dll) { Copy-Item -Force out\signed-bin\Silky\Silky.dll out\bin\Silky\Silky.dll }
+
       - name: Package and verify ZIPs
         shell: pwsh
         run: |
@@ -137,6 +171,14 @@ jobs:
             out/release/Smooth-Orbit-Standard.zip
             out/release/Smooth-Orbit-Enhanced.zip
             out/release/SHA256SUMS.txt
+            out/bin/smooth.exe
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            out/release/Smooth-Orbit-Standard.zip
+            out/release/Smooth-Orbit-Enhanced.zip
             out/bin/smooth.exe
 
       - name: Publish assets to GitHub Release
