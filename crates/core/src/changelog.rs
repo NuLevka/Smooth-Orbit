@@ -55,12 +55,12 @@ pub const NOTES: &[Note] = &[
         improved_ru: &[
             "Настройки перегруппированы в 4 логичных раздела боковой панели; страницы «Главная и уведомления» и «Пуск и клавиши» объединены через вкладки без дублирования переключателей.",
             "Переработана векторная иконка конвертера: чёткие многослойные карточки и плавные орбитальные дуги с антиалиасингом Direct2D.",
-            "Медиа-кодеки FFmpeg вынесены в отдельный подключаемый модуль (Orbit-Codecs.zip), чтобы не нагружать установку тем, кому нужна только работа с изображениями и PDF.",
+            "Единый модуль «Заряд, конвертер и предпросмотр» (Orbit-Engine.zip, ~117 МБ) включает FFmpeg, чтобы конвертация изображений, PDF, видео и аудио работала без межмодульных зависимостей.",
         ],
         improved_en: &[
             "Reorganized settings into 4 clear sidebar groups; merged Home/Notifications and Start/Shortcuts via tabs and removed duplicate toggles.",
             "Redesigned the Converter vector icon with layered cards and smooth Direct2D orbital arcs.",
-            "Split FFmpeg media codecs into an optional pack (Orbit-Codecs.zip) so image/PDF workflows stay lightweight.",
+            "Unified Battery/Converter/Preview pack (Orbit-Engine.zip, ~117 MB) bundles FFmpeg so image, PDF, audio and video conversion work with zero cross-pack dependencies.",
         ],
         fixed_ru: &[
             "Удалены неформальные упоминания из истории изменений; уточнена формулировка источников календаря (.ics).",

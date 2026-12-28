@@ -86,18 +86,16 @@ if(!$Update -and !$TestFolder -and !$Configured){
 
 # Determine which modular packs to install or carry forward.
 $selected=@{}
-$knownPacks=@('Transfer','Search','Engine','Codecs','CpuTemp','Sync')
+$knownPacks=@('Transfer','Search','Engine','CpuTemp','Sync')
 if($PSBoundParameters.ContainsKey('Packs')){
     foreach($p in ($Packs -split ',')){
         $name=$p.Trim()
         if($name -and ($knownPacks -contains $name)){$selected[$name]=$true}
     }
-    if($selected['Codecs']){$selected['Engine']=$true}
 } elseif($Update -and (Test-Path -LiteralPath $installDir)){
     if(Test-Path (Join-Path $installDir 'Silky\send.exe')){$selected['Transfer']=$true}
     if(Test-Path (Join-Path $installDir 'Search\Everything.exe')){$selected['Search']=$true}
     if(Test-Path (Join-Path $installDir 'Silky\Silky.exe')){$selected['Engine']=$true}
-    if(Test-Path (Join-Path $installDir 'Silky\ffmpeg.exe')){$selected['Codecs']=$true}
     if(Test-Path (Join-Path $installDir 'CPU-Temp.exe')){$selected['CpuTemp']=$true}
     if(Test-Path (Join-Path $installDir 'Syncthing.md')){$selected['Sync']=$true}
 } else {
@@ -236,7 +234,7 @@ function Expand-OrbitPack($packName,$destination) {
 }
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    foreach($packName in @('Transfer','Search','Engine','Codecs','CpuTemp','Sync')){
+    foreach($packName in @('Transfer','Search','Engine','CpuTemp','Sync')){
         if($selected[$packName]){Expand-OrbitPack $packName $stage}
     }
 } catch {
@@ -263,7 +261,7 @@ if(!$Update -or !$hadConfig){
     $settings=Set-SectionSetting $settings 'bar' 'show_converter' ([bool]$selected['Engine'])
     $settings=Set-SectionSetting $settings 'bar' 'file_preview' ([bool]$selected['Engine'])
     $settings=Set-SectionSetting $settings 'bar' 'paste_file' ([bool]$selected['Engine'])
-    $settings=Set-SectionSetting $settings 'bar' 'conversion_media' ([bool]$selected['Codecs'])
+    $settings=Set-SectionSetting $settings 'bar' 'conversion_media' ([bool]$selected['Engine'])
     $settings=Set-SectionSetting $settings 'search' 'everything' ([bool]$selected['Search'])
 }
 if(Test-Path -LiteralPath $installDir){

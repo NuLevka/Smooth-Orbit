@@ -586,7 +586,7 @@ fn rows(l: &mut List, p: Page) {
             );
 
             let eng_on = cfg.bar.show_halo || cfg.bar.conversion || cfg.bar.file_preview;
-            let eng_sub = tr("Device battery, Converter (images/PDF) and Ctrl+Space preview");
+            let eng_sub = tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview");
             l.pack_card(
                 ModulePack::Engine,
                 tr("Battery, converter and preview"),
@@ -611,20 +611,6 @@ fn rows(l: &mut List, p: Page) {
                 let cv_sub = if !cfg.bar.conversion { tr("Off").to_string() } else if cv_groups.is_empty() { tr("All groups are disabled").to_string() } else { cv_groups.join(" · ") };
                 l.button(tr("Converter"), &cv_sub, tr("Configure"), Act::Open(What::Settings(Page::Convert)));
             }
-
-            let codec_sub = if !ModulePack::Engine.installed() {
-                tr("Requires Battery/Converter engine").to_string()
-            } else {
-                tr("FFmpeg codecs for MP4, WebM, GIF, MP3, WAV, FLAC and M4A conversion").to_string()
-            };
-            l.pack_card(
-                ModulePack::Codecs,
-                tr("Converter media codecs"),
-                &codec_sub,
-                cfg.bar.conversion_media,
-                ModulePack::Engine.installed().then(|| Act::Set(Rc::new(|c| c.bar.conversion_media ^= true))),
-                ModulePack::Engine.installed().then_some(Page::Convert),
-            );
 
             let sens_sub = match (st.stats.cpu_temp, st.stats.gpu_temp) {
                 (Some(ct), Some(gt)) => format!("CPU {ct}°C · GPU {gt}°C"),
@@ -680,7 +666,7 @@ fn rows(l: &mut List, p: Page) {
             use crate::modules::ModulePack;
             if !ModulePack::Engine.installed() {
                 l.note(tr("Module is not installed yet"));
-                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Device battery, Converter (images/PDF) and Ctrl+Space preview"), false, None, Some(Page::Battery));
+                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview"), false, None, Some(Page::Battery));
                 return;
             }
             l.toggle(tr("Device battery"), "", cfg.bar.show_halo, |c| c.bar.show_halo ^= true);
@@ -748,7 +734,7 @@ fn rows(l: &mut List, p: Page) {
             use crate::modules::ModulePack;
             if !ModulePack::Engine.installed() {
                 l.note(tr("Module is not installed yet"));
-                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Device battery, Converter (images/PDF) and Ctrl+Space preview"), false, None, Some(Page::Convert));
+                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview"), false, None, Some(Page::Convert));
                 return;
             }
             l.toggle(tr("Converter"),tr("Convert files"),cfg.bar.conversion,|c|c.bar.conversion^=true);
@@ -757,17 +743,10 @@ fn rows(l: &mut List, p: Page) {
                 l.section(tr("What to show"));
                 l.toggle(tr("Images"),"PNG, JPG, WebP, BMP, TIFF",cfg.bar.conversion_images,|c|c.bar.conversion_images^=true);
                 l.toggle("PDF",tr("Office documents require Microsoft Office"),cfg.bar.conversion_pdf,|c|c.bar.conversion_pdf^=true);
-                if ModulePack::Codecs.installed() {
-                    l.toggle(tr("Audio and video"),"FFmpeg · MP4, WebM, GIF, MP3, WAV, FLAC, M4A",cfg.bar.conversion_media,|c|c.bar.conversion_media^=true);
-                } else {
-                    l.pack_card(ModulePack::Codecs, tr("Converter media codecs"), tr("FFmpeg codecs for MP4, WebM, GIF, MP3, WAV, FLAC and M4A conversion"), false, None, Some(Page::Convert));
-                }
+                l.toggle(tr("Audio and video"),"FFmpeg · MP4, WebM, GIF, MP3, WAV, FLAC, M4A",cfg.bar.conversion_media,|c|c.bar.conversion_media^=true);
                 l.toggle(tr("Open output folder"),tr("Save a new file beside the original"),cfg.bar.conversion_open_folder,|c|c.bar.conversion_open_folder^=true);
                 l.button(tr("Open converter"),"",tr("Open"),Act::Parcel("convert_dashboard".into()));
                 l.button(tr("Convert files"),tr("Save a new file beside the original"),tr("Choose files"),Act::Parcel("pick_convert".into()));
-            }
-            if ModulePack::Codecs.installed() {
-                l.pack_manage(ModulePack::Codecs);
             }
             l.pack_manage(ModulePack::Engine);
         }
@@ -789,7 +768,7 @@ fn rows(l: &mut List, p: Page) {
                     l.toggle(tr("Built-in preview priority"),tr("Use Orbit preview instead of PowerToys for supported files"),cfg.bar.preview_prefer_builtin,|c|c.bar.preview_prefer_builtin^=true);
                 }
             } else {
-                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Device battery, Converter (images/PDF) and Ctrl+Space preview"), false, None, Some(Page::Index));
+                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview"), false, None, Some(Page::Index));
             }
             if ModulePack::Search.installed() {
                 l.pack_manage(ModulePack::Search);

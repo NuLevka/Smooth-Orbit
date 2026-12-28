@@ -18,7 +18,7 @@ MARKERS = (
 )
 PACKS = (
     'Orbit-Transfer.zip', 'Orbit-Search.zip', 'Orbit-CpuTemp.zip',
-    'Orbit-Engine.zip', 'Orbit-Codecs.zip', 'Orbit-Sync.zip',
+    'Orbit-Engine.zip', 'Orbit-Sync.zip',
 )
 
 

@@ -242,11 +242,9 @@ impl App {
             cfg.bar.show_halo = false;
             cfg.bar.conversion = false;
             cfg.bar.show_converter = false;
+            cfg.bar.conversion_media = false;
             cfg.bar.file_preview = false;
             cfg.bar.paste_file = false;
-        }
-        if !crate::modules::ModulePack::Codecs.installed() {
-            cfg.bar.conversion_media = false;
         }
         if !crate::modules::ModulePack::Search.installed() {
             cfg.search.everything = false;
@@ -1235,6 +1233,7 @@ impl App {
                                     Some(Page::Convert) => {
                                         c.bar.conversion = true;
                                         c.bar.show_converter = true;
+                                        c.bar.conversion_media = true;
                                     }
                                     Some(Page::Index) => c.bar.file_preview = true,
                                     Some(Page::Clipboard) => c.bar.paste_file = true,
@@ -1242,12 +1241,10 @@ impl App {
                                         c.bar.show_halo = true;
                                         c.bar.conversion = true;
                                         c.bar.show_converter = true;
+                                        c.bar.conversion_media = true;
                                         c.bar.file_preview = true;
                                     }
                                 },
-                                crate::modules::ModulePack::Codecs => {
-                                    c.bar.conversion_media = true;
-                                }
                                 crate::modules::ModulePack::Sync => {
                                     c.bar.show_sync = true;
                                 }
@@ -1284,9 +1281,6 @@ impl App {
                                     c.bar.conversion_media = false;
                                     c.bar.file_preview = false;
                                     c.bar.paste_file = false;
-                                }
-                                crate::modules::ModulePack::Codecs => {
-                                    c.bar.conversion_media = false;
                                 }
                                 crate::modules::ModulePack::Sync => {
                                     c.bar.show_sync = false;

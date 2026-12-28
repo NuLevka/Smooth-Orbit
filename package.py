@@ -74,15 +74,8 @@ def build_packs(binaries, base, out):
             if not file.is_file():
                 continue
             rel = file.relative_to(base / 'engine').as_posix()
-            if rel.lower() == 'ffmpeg.exe':
-                continue
             z.write(file, 'Silky/' + rel)
     packs['Orbit-Engine.zip'] = engine
-
-    codecs = out / 'Orbit-Codecs.zip'
-    with ZipFile(codecs, 'w', ZIP_DEFLATED, compresslevel=6) as z:
-        z.write(base / 'engine/ffmpeg.exe', 'Silky/ffmpeg.exe')
-    packs['Orbit-Codecs.zip'] = codecs
 
     sync_src = base / 'syncthing.zip'
     with urlopen(SYNC_URL, timeout=120) as response, sync_src.open('wb') as target:
@@ -160,7 +153,7 @@ if __name__ == '__main__':
     text = packs_lines
     text += package_bundle(args.bin, args.out, 'Smooth-Orbit-Core.zip', 'Smooth-Orbit-Core', [], packs_sha, False)
 
-    std_packs = [packs['Orbit-Transfer.zip'], packs['Orbit-Search.zip'], packs['Orbit-CpuTemp.zip'], packs['Orbit-Engine.zip'], packs['Orbit-Codecs.zip']]
+    std_packs = [packs['Orbit-Transfer.zip'], packs['Orbit-Search.zip'], packs['Orbit-CpuTemp.zip'], packs['Orbit-Engine.zip']]
     enh_packs = [*std_packs, packs['Orbit-Sync.zip']]
     text += package_bundle(args.bin, args.out, 'Smooth-Orbit-Standard-Full.zip', 'Smooth-Orbit-Standard', std_packs, packs_sha, False)
     text += package_bundle(args.bin, args.out, 'Smooth-Orbit-Enhanced-Full.zip', 'Smooth-Orbit-Enhanced', enh_packs, packs_sha, True)

@@ -189,11 +189,10 @@ jobs:
             }
           }
 
-          # Smoke-test Engine-only image conversion (no ffmpeg.exe required).
+          # Smoke-test Engine-only image conversion (includes FFmpeg).
           $engOnly = Join-Path $env:RUNNER_TEMP 'orbit-engine-only'
           if (Test-Path $engOnly) { Remove-Item -Recurse -Force $engOnly }
           Expand-Archive -LiteralPath 'out\release\Orbit-Engine.zip' -DestinationPath $engOnly -Force
-          if (Test-Path "$engOnly\Silky\ffmpeg.exe") { throw 'Orbit-Engine.zip should not include ffmpeg.exe' }
           Copy-Item docs/logo.png "$engOnly\sample.png"
           $engResp = (ConvertTo-Json -Compress -InputObject @("$engOnly\sample.png")) | & "$engOnly\Silky\Silky.exe" webp
           if ($LASTEXITCODE -ne 0 -or !(Test-Path "$engOnly\sample.webp")) { throw "Engine-only WebP failed: $engResp" }
@@ -255,7 +254,6 @@ jobs:
             out/release/Orbit-Transfer.zip
             out/release/Orbit-Search.zip
             out/release/Orbit-Engine.zip
-            out/release/Orbit-Codecs.zip
             out/release/Orbit-CpuTemp.zip
             out/release/Orbit-Sync.zip
             out/release/Smooth-Orbit-Standard-Full.zip
@@ -272,7 +270,6 @@ jobs:
             out/release/Orbit-Transfer.zip
             out/release/Orbit-Search.zip
             out/release/Orbit-Engine.zip
-            out/release/Orbit-Codecs.zip
             out/release/Orbit-CpuTemp.zip
             out/release/Orbit-Sync.zip
             out/release/Smooth-Orbit-Standard-Full.zip
@@ -293,7 +290,6 @@ jobs:
             'out/release/Orbit-Transfer.zip',
             'out/release/Orbit-Search.zip',
             'out/release/Orbit-Engine.zip',
-            'out/release/Orbit-Codecs.zip',
             'out/release/Orbit-CpuTemp.zip',
             'out/release/Orbit-Sync.zip',
             'out/release/Smooth-Orbit-Standard-Full.zip',

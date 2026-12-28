@@ -75,8 +75,8 @@ class Wizard {
                 string folder=Path.GetFullPath(args[1]);
                 if(Directory.Exists(folder))return 2;
                 string packs = "";
-                if(args[0]=="--test-standard") packs = " -Packs \"Transfer,Search,Engine,Codecs,CpuTemp\"";
-                else if(args[0]=="--test-enhanced") packs = " -Packs \"Transfer,Search,Engine,Codecs,CpuTemp,Sync\"";
+                if(args[0]=="--test-standard") packs = " -Packs \"Transfer,Search,Engine,CpuTemp\"";
+                else if(args[0]=="--test-enhanced") packs = " -Packs \"Transfer,Search,Engine,CpuTemp,Sync\"";
                 else packs = " -Basic -Packs \"\"";
                 Install(packs+" -TestFolder "+Quote(folder));
                 return 0;
@@ -91,7 +91,6 @@ class Wizard {
             var modTransfer=Get<CheckBox>("ModTransfer");
             var modSearch=Get<CheckBox>("ModSearch");
             var modEngine=Get<CheckBox>("ModEngine");
-            var modCodecs=Get<CheckBox>("ModCodecs");
             var modCpu=Get<CheckBox>("ModCpu");
             var modSync=Get<CheckBox>("ModSync");
             var vpn=Get<CheckBox>("Vpn");
@@ -121,7 +120,6 @@ class Wizard {
                 modTransfer.IsChecked=File.Exists(Path.Combine(installed,@"Silky\send.exe"));
                 modSearch.IsChecked=File.Exists(Path.Combine(installed,@"Search\Everything.exe"));
                 modEngine.IsChecked=File.Exists(Path.Combine(installed,@"Silky\Silky.exe"));
-                modCodecs.IsChecked=File.Exists(Path.Combine(installed,@"Silky\ffmpeg.exe"));
                 modCpu.IsChecked=File.Exists(Path.Combine(installed,"CPU-Temp.exe"));
                 modSync.IsChecked=File.Exists(Path.Combine(installed,"Syncthing.md"));
             }
@@ -133,8 +131,7 @@ class Wizard {
                 var picked=new List<string>();
                 if(modTransfer.IsChecked==true){mb+=3;picked.Add("Transfer");if(!HasLocalPack("Transfer"))needsNet=true;}
                 if(modSearch.IsChecked==true){mb+=2;picked.Add("Search");if(!HasLocalPack("Search"))needsNet=true;}
-                if(modEngine.IsChecked==true){mb+=100;picked.Add("Engine");if(!HasLocalPack("Engine"))needsNet=true;}
-                if(modCodecs.IsChecked==true){mb+=17;picked.Add("Codecs");if(!HasLocalPack("Codecs"))needsNet=true;}
+                if(modEngine.IsChecked==true){mb+=117;picked.Add("Engine");if(!HasLocalPack("Engine"))needsNet=true;}
                 if(modCpu.IsChecked==true){mb+=26;picked.Add("CpuTemp");if(!HasLocalPack("CpuTemp"))needsNet=true;}
                 if(modSync.IsChecked==true){mb+=15;picked.Add("Sync");if(!HasLocalPack("Sync"))needsNet=true;}
                 if(vpn.IsChecked==true && !vpnExists){mb+=150;needsNet=true;}
@@ -149,25 +146,22 @@ class Wizard {
             lite.Checked+=delegate{
                 if(syncing)return;
                 syncing=true;
-                modTransfer.IsChecked=false;modSearch.IsChecked=false;modEngine.IsChecked=false;modCodecs.IsChecked=false;modCpu.IsChecked=false;modSync.IsChecked=false;
+                modTransfer.IsChecked=false;modSearch.IsChecked=false;modEngine.IsChecked=false;modCpu.IsChecked=false;modSync.IsChecked=false;
                 syncing=false;
                 refresh();
             };
             full.Checked+=delegate{
                 if(syncing)return;
                 syncing=true;
-                modTransfer.IsChecked=true;modSearch.IsChecked=true;modEngine.IsChecked=true;modCodecs.IsChecked=true;modCpu.IsChecked=true;
+                modTransfer.IsChecked=true;modSearch.IsChecked=true;modEngine.IsChecked=true;modCpu.IsChecked=true;
                 syncing=false;
                 refresh();
             };
             RoutedEventHandler onToggle=delegate{
                 if(syncing)return;
-                if(modCodecs.IsChecked==true && modEngine.IsChecked!=true){
-                    syncing=true;modEngine.IsChecked=true;syncing=false;
-                }
                 refresh();
             };
-            modTransfer.Click+=onToggle;modSearch.Click+=onToggle;modEngine.Click+=onToggle;modCodecs.Click+=onToggle;modCpu.Click+=onToggle;modSync.Click+=onToggle;vpn.Click+=onToggle;
+            modTransfer.Click+=onToggle;modSearch.Click+=onToggle;modEngine.Click+=onToggle;modCpu.Click+=onToggle;modSync.Click+=onToggle;vpn.Click+=onToggle;
             refresh();
 
             bool busy=false;
@@ -181,7 +175,6 @@ class Wizard {
                 if(modTransfer.IsChecked==true)packs.Add("Transfer");
                 if(modSearch.IsChecked==true)packs.Add("Search");
                 if(modEngine.IsChecked==true)packs.Add("Engine");
-                if(modCodecs.IsChecked==true)packs.Add("Codecs");
                 if(modCpu.IsChecked==true)packs.Add("CpuTemp");
                 if(modSync.IsChecked==true)packs.Add("Sync");
                 string flags="-Packs "+Quote(string.Join(",",packs.ToArray()))

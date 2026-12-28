@@ -22,7 +22,6 @@ pub enum ModulePack {
     Transfer,
     Search,
     Engine,
-    Codecs,
     CpuTemp,
     Sync,
 }
@@ -38,11 +37,10 @@ pub enum PackState {
 }
 
 impl ModulePack {
-    pub const ALL: [ModulePack; 6] = [
+    pub const ALL: [ModulePack; 5] = [
         ModulePack::Transfer,
         ModulePack::Search,
         ModulePack::Engine,
-        ModulePack::Codecs,
         ModulePack::CpuTemp,
         ModulePack::Sync,
     ];
@@ -52,7 +50,6 @@ impl ModulePack {
             ModulePack::Transfer => "Orbit-Transfer.zip",
             ModulePack::Search => "Orbit-Search.zip",
             ModulePack::Engine => "Orbit-Engine.zip",
-            ModulePack::Codecs => "Orbit-Codecs.zip",
             ModulePack::CpuTemp => "Orbit-CpuTemp.zip",
             ModulePack::Sync => "Orbit-Sync.zip",
         }
@@ -62,8 +59,7 @@ impl ModulePack {
         match self {
             ModulePack::Transfer => 3,
             ModulePack::Search => 2,
-            ModulePack::Engine => 100,
-            ModulePack::Codecs => 17,
+            ModulePack::Engine => 117,
             ModulePack::CpuTemp => 26,
             ModulePack::Sync => 15,
         }
@@ -73,8 +69,7 @@ impl ModulePack {
         match self {
             ModulePack::Transfer => 8,
             ModulePack::Search => 3,
-            ModulePack::Engine => 235,
-            ModulePack::Codecs => 38,
+            ModulePack::Engine => 270,
             ModulePack::CpuTemp => 55,
             ModulePack::Sync => 28,
         }
@@ -85,7 +80,6 @@ impl ModulePack {
             ModulePack::Transfer => smooth_core::module("Silky/send.exe"),
             ModulePack::Search => smooth_core::module("Search/Everything.exe"),
             ModulePack::Engine => smooth_core::module("Silky/Silky.exe"),
-            ModulePack::Codecs => smooth_core::module("Silky/ffmpeg.exe"),
             ModulePack::CpuTemp => smooth_core::module("CPU-Temp.exe"),
             ModulePack::Sync => smooth_core::module("Syncthing.md") || smooth_core::edition() == "Source",
         }
@@ -96,7 +90,6 @@ impl ModulePack {
             ModulePack::Transfer => "File transfer",
             ModulePack::Search => "Accelerated file search",
             ModulePack::Engine => "Battery, converter and preview",
-            ModulePack::Codecs => "Converter media codecs",
             ModulePack::CpuTemp => "CPU temperature sensor",
             ModulePack::Sync => "Folder sync",
         }
@@ -225,22 +218,8 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
             }
             let dst_dir = install_dir.join("Silky");
             std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
-            stop_processes_in(&dst_dir, &["Silky"]);
+            stop_processes_in(&dst_dir, &["Silky", "ffmpeg"]);
             copy_dir_recursive(&src_dir, &dst_dir)?;
-        }
-        ModulePack::Codecs => {
-            let src = extracted.join("Silky").join("ffmpeg.exe");
-            if !src.is_file() {
-                return Err("ffmpeg.exe not found in archive".into());
-            }
-            let dst_dir = install_dir.join("Silky");
-            std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
-            stop_processes_in(&dst_dir, &["ffmpeg"]);
-            std::fs::copy(&src, dst_dir.join("ffmpeg.exe")).map_err(|e| e.to_string())?;
-            let lic_src = extracted.join("Silky").join("licenses");
-            if lic_src.is_dir() {
-                copy_dir_recursive(&lic_src, &dst_dir.join("licenses"))?;
-            }
         }
         ModulePack::Sync => {
             let sync_src = extracted.join(SYNC_DIR_NAME);
@@ -354,14 +333,6 @@ pub fn uninstall(pack: ModulePack, link: Link) {
                 let silky = inst_dir.join("Silky");
                 stop_processes_in(&silky, &["Silky", "ffmpeg"]);
                 remove_engine_files_keeping_send(&silky)?;
-            }
-            ModulePack::Codecs => {
-                let silky = inst_dir.join("Silky");
-                stop_processes_in(&silky, &["ffmpeg"]);
-                let ff = silky.join("ffmpeg.exe");
-                if ff.is_file() {
-                    std::fs::remove_file(&ff).map_err(|e| e.to_string())?;
-                }
             }
             ModulePack::Search => {
                 let tools_ev = ddir.join("Tools").join(EVERYTHING_DIR_NAME);

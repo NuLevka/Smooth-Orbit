@@ -824,6 +824,7 @@ Module is not installed yet = Модуль ещё не установлен
 Lightweight mode: core only (~5 MB) = Лёгкий режим — установлено только ядро (~5 МБ)
 Installed modules = Установлено модулей
 Free up disk space anytime = Можно дозагрузить или удалить любой модуль в один клик
+Battery, Converter (photo/PDF/media with FFmpeg) and preview = Батарея, Конвертер (фото/PDF/видео с FFmpeg) и просмотр
 Device battery, Converter (images/PDF) and Ctrl+Space preview = Заряд устройств, Конвертер (фото/PDF) и просмотр Ctrl+Space
 PC visibility = Видимость ПК
 Ask before saving = Приём с подтверждением
