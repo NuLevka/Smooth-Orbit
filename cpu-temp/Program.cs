@@ -17,23 +17,29 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        if (args is ["--test"]) return Valid(65) && !Valid(float.NaN) && !Valid(200)
-            && Actual("CPU Core #1") && !Actual("CPU Core #1 Distance to TjMax") && !Actual("Core Max") ? 0 : 1;
+        bool test = args is ["--test"];
         bool worker = args is ["--sample"];
         try
         {
             var user = WindowsIdentity.GetCurrent();
+            if (test)
+            {
+                if (!Valid(65) || Valid(float.NaN) || Valid(200) || !Actual("CPU Core #1")
+                    || Actual("CPU Core #1 Distance to TjMax") || Actual("Core Max")) return 1;
+                return Setup(user.User!.Value, true);
+            }
             if (!new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator)) return 1;
             return worker ? Sample() : Setup(user.User!.Value);
         }
         catch (Exception e)
         {
-            if (!worker) MessageBox.Show(e.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (test) Console.Error.WriteLine(e);
+            else if (!worker) MessageBox.Show(e.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }
 
-    static int Setup(string sid)
+    static int Setup(string sid, bool test = false)
     {
         dynamic scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
         scheduler.Connect();
@@ -41,21 +47,7 @@ static class Program
         string name = "SmoothOrbit-CPU-" + sid;
         dynamic old = null;
         try { old = root.GetTask(name); }
-        catch (System.IO.FileNotFoundException) { }
-        var result = MessageBox.Show("Установить CPU Temp для текущего пользователя? Модуль будет читать датчики каждые 2 секунды с повышенными правами. Если нет драйвера PawnIO, откроется его официальный установщик." +
-            (old == null ? "" : "\n\nДа — обновить. Нет — удалить модуль. Драйвер останется в системе."), Title,
-            old == null ? MessageBoxButtons.OKCancel : MessageBoxButtons.YesNoCancel);
-        if (result == DialogResult.Cancel) return 2;
-        string previous = old == null ? null : old.Definition.Actions[1].Path;
-        if (result == DialogResult.No)
-        {
-            if (old.State == 4) old.Stop(0);
-            root.DeleteTask(name, 0);
-            Registry.CurrentUser.DeleteSubKeyTree(Key, false);
-            MessageBox.Show("Автозапуск удалён. Драйвер PawnIO оставлен для других приложений. Папку модуля можно удалить: " + Path.GetDirectoryName(previous), Title);
-            return 2;
-        }
-        EnsureDriver();
+        catch (Exception e) when (e.HResult == unchecked((int)0x80070002)) { }
         dynamic task = scheduler.NewTask(0);
         task.Principal.UserId = sid;
         task.Principal.LogonType = 3; // interactive token
@@ -70,6 +62,23 @@ static class Program
         action.Path = Target;
         action.Arguments = "--sample";
         action.WorkingDirectory = Folder;
+        // Validate the real COM task definition without registering or elevating in CI.
+        if (test) return task.Actions[1].Path == Target && task.Triggers.Count == 1 ? 0 : 1;
+        var result = MessageBox.Show("Установить CPU Temp для текущего пользователя? Модуль будет читать датчики каждые 2 секунды с повышенными правами. Если нет драйвера PawnIO, откроется его официальный установщик." +
+            (old == null ? "" : "\n\nДа — обновить. Нет — удалить модуль. Драйвер останется в системе."), Title,
+            old == null ? MessageBoxButtons.OKCancel : MessageBoxButtons.YesNoCancel);
+        if (result == DialogResult.Cancel) return 2;
+        string previous = old == null ? null : old.Definition.Actions[1].Path;
+        string cleanup = previous == null ? "" : "\nПредыдущую папку модуля можно удалить: " + Path.GetDirectoryName(previous);
+        if (result == DialogResult.No)
+        {
+            if (old.State == 4) old.Stop(0);
+            root.DeleteTask(name, 0);
+            Registry.CurrentUser.DeleteSubKeyTree(Key, false);
+            MessageBox.Show("Автозапуск удалён. Драйвер PawnIO оставлен для других приложений. Папку модуля можно удалить: " + Path.GetDirectoryName(previous), Title);
+            return 2;
+        }
+        EnsureDriver();
         string backup = old == null ? null : old.Xml;
         try
         {
@@ -91,7 +100,7 @@ static class Program
                 DateTimeOffset.UtcNow.ToUnixTimeSeconds() - time is >= 0 and <= 8 &&
                 int.TryParse(degrees, out var temp) && Valid(temp))
             {
-                MessageBox.Show("Датчик работает. В Smooth Orbit выбери «Температура ЦП» → «Везде» или «В плашке».", Title);
+                MessageBox.Show("Датчик работает. В Smooth Orbit выбери «Температура ЦП» → «Везде» или «В плашке»." + cleanup, Title);
                 return 0;
             }
         }

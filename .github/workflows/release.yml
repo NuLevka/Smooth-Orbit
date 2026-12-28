@@ -50,9 +50,10 @@ jobs:
           dotnet publish cpu-temp/CpuTemp.csproj -c Release -o out/cpu
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [IO.Compression.ZipFile]::CreateFromDirectory("$pwd/out/cpu", "$pwd/out/payload.zip")
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:out/payload.zip,payload /out:out/CPU-Temp.exe cpu-setup/Setup.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:out\payload.zip,payload /out:out\CPU-Temp.exe cpu-setup\Setup.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $test = Start-Process -FilePath 'out/CPU-Temp.exe'  -ArgumentList '--test' -Wait -PassThru
+          $test = Start-Process -FilePath 'out/CPU-Temp.exe' -ArgumentList '--test' -Wait -PassThru -RedirectStandardError out/cpu-test.log
+          Get-Content out/cpu-test.log
           if ($test.ExitCode -ne 0) { throw 'CPU Temp self-test failed' }
 
       - name: Test and build smooth.exe (MSVC)

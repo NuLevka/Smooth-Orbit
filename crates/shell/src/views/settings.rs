@@ -526,8 +526,12 @@ fn rows(l: &mut List, p: Page) {
                     picks!(m.gpu_temp, meters.gpu_temp; tr("Off") => TempShow::Off, tr("Panel") => TempShow::Panel, tr("Everywhere") => TempShow::Both),
                 );
             }
-            if (m.cpu && m.cpu_temp != TempShow::Off) || (m.gpu && m.gpu_temp != TempShow::Off) {
-                l.note(tr("CPU Temp.exe is optional and requires PawnIO and admin rights. Existing monitoring tools and ACPI are also supported."));
+            if m.cpu && m.cpu_temp != TempShow::Off {
+                l.button("CPU-Temp.exe", tr("Optional CPU sensor, requires PawnIO and admin rights"), tr("Open Releases"),
+                    Act::Url("https://github.com/NuLevka/Smooth-Orbit/releases/tag/v1.0.4".into()));
+            }
+            if m.gpu && m.gpu_temp != TempShow::Off {
+                l.note(tr("GPU temperature is detected automatically on supported hardware."));
             }
             if m.mode == MeterLayout::Combined {
                 l.toggle(tr("Dividers between blocks"), "", m.show_separators, |c| c.meters.show_separators ^= true);
