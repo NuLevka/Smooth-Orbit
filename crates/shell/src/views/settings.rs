@@ -948,7 +948,7 @@ fn rows(l: &mut List, p: Page) {
                     l.kv_pair((tr("Edition"), smooth_core::edition()), (tr("Build date"), smooth_core::RELEASE_DATE));
                     l.kv_pair((tr("Platform"), "Windows 11 · x64"), (tr("Updates"), upd_mode));
                     l.section(tr("What's new"));
-                    l.note(tr(smooth_core::HIGHLIGHTS));
+                    l.note(if smooth_core::i18n::russian() { "Настройки модулей, видимость устройств и лимиты ИИ." } else { smooth_core::HIGHLIGHTS });
                     l.button(tr("Full release history"), tr("What changed in every version"), tr("Patch notes"), Act::AboutTab(AboutTab::Notes));
                     l.section(tr("Actions"));
                     let diag = format!(

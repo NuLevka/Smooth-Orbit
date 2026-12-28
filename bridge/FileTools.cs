@@ -50,6 +50,25 @@ internal static class FileTools
         output.Write(bytes);
     }
 
+    internal static async Task<BitmapSource> PdfCover(string path)
+    {
+        var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(Path.GetFullPath(path));
+        var pdf = await Windows.Data.Pdf.PdfDocument.LoadFromFileAsync(file);
+        using var page = pdf.GetPage(0);
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var size = page.Size;
+        double scale = 1600 / Math.Max(size.Width, size.Height);
+        await page.RenderToStreamAsync(stream, new Windows.Data.Pdf.PdfPageRenderOptions {
+            DestinationWidth = (uint)Math.Clamp(size.Width * scale, 1, 1600),
+            DestinationHeight = (uint)Math.Clamp(size.Height * scale, 1, 1600)
+        });
+        stream.Seek(0);
+        using var input = stream.AsStreamForRead();
+        var bitmap = BitmapFrame.Create(input, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
     static void Preview(string path)
     {
         var window = new Window { Title = "Smooth Orbit · " + Path.GetFileName(path), Width = 780, Height = 560,
@@ -57,7 +76,16 @@ internal static class FileTools
         window.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) window.Close(); };
         bool folder = Directory.Exists(path);
         string ext = Path.GetExtension(path).ToLowerInvariant();
-        if (!folder && ext is (".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".tiff" or ".webp"))
+        if (!folder && ext == ".pdf")
+        {
+            window.Title += " · 1";
+            window.Loaded += async (_, _) =>
+            {
+                try { window.Content = new Image { Source = await PdfCover(path), Stretch = Stretch.Uniform }; }
+                catch (Exception) { window.Content = new TextBlock { Text = "PDF preview unavailable", Foreground = Brushes.White, Margin = new Thickness(24) }; }
+            };
+        }
+        else if (!folder && ext is (".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".tiff" or ".webp"))
         {
             using var input = File.OpenRead(path);
             var bitmap = new BitmapImage();

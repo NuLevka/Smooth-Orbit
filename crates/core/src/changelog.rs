@@ -36,8 +36,8 @@ pub const NOTES: &[Note] = &[
     Note {
         version:"1.1.0", build:"1.1.0", date:"2026-12-28", kind:"Minor",
         title_ru:"Настройки модулей и устройств", title_en:"Modules and device settings",
-        added_ru:&["Отдельные страницы модулей, управление устройствами Halo и поиск Everything."],
-        added_en:&["Individual module pages, Halo device controls and Everything search."],
+        added_ru:&["Единый установщик, настройки модулей и устройств Halo, поиск Everything и просмотр PDF."],
+        added_en:&["Unified installer, module settings, Halo device controls, Everything search and PDF previews."],
         improved_ru:&["Установка CPU Temp по выбору. Отключение LocalSend сбрасывает видимость ПК."],
         improved_en:&["Optional CPU Temp setup. Turning off LocalSend revokes receive permission."],
         fixed_ru:&["Подписи Gemini и значки сервисов в панели лимитов. Обновлена SQLite."],

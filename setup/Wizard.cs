@@ -90,11 +90,12 @@ class Wizard {
             };
             string installed=Path.Combine(Local,@"Programs\SmoothOrbit");
             if(!Enhanced)plus.Visibility=Visibility.Collapsed;
-            if(Enhanced && File.Exists(Path.Combine(installed,"Syncthing.md")))plus.IsChecked=true;
-            login.IsChecked=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run","Smooth Orbit",null)!=null;
-            bool exists=File.Exists(Path.Combine(Local,@"Programs\INCY\incy.exe"));
+            bool preview=args.Length==2 && args[0]=="--preview";
+            if(!preview && Enhanced && File.Exists(Path.Combine(installed,"Syncthing.md")))plus.IsChecked=true;
+            login.IsChecked=!preview && Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run","Smooth Orbit",null)!=null;
+            bool exists=!preview && File.Exists(Path.Combine(Local,@"Programs\INCY\incy.exe"));
             string pref=Path.Combine(Local,@"SmoothOrbit\incy-path.txt");
-            if(File.Exists(pref)) exists=File.Exists(File.ReadAllText(pref).Trim());
+            if(!preview && File.Exists(pref)) exists=File.Exists(File.ReadAllText(pref).Trim());
             if(exists) Get<TextBlock>("VpnText").Text="Использовать установленный клиент и его локальный профиль.";
             vpn.IsChecked=exists && File.Exists(Path.Combine(installed,"incy.enabled"));
             Action refresh=delegate{

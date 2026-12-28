@@ -6,7 +6,10 @@ pub fn peek_path()->Option<PathBuf>{
 }
 fn command(path:&Path,paste:bool)->Option<std::process::Command>{
     use std::os::windows::process::CommandExt;
-    if !paste {
+    let built_in = path.is_dir() || path.extension().and_then(|e| e.to_str()).is_some_and(|ext|
+        matches!(ext.to_ascii_lowercase().as_str(), "pdf"|"png"|"jpg"|"jpeg"|"gif"|"bmp"|"tiff"|"webp"|
+            "txt"|"md"|"csv"|"json"|"log"|"xml"|"toml"|"yml"|"yaml"|"rs"|"py"|"js"|"cs"|"html"));
+    if !paste && !built_in {
         if let Some(peek) = peek_path() {
             let mut cmd = std::process::Command::new(peek);
             cmd.arg(path);
@@ -33,8 +36,12 @@ mod tests{
         assert!(c.get_args().any(|a|a=="--paste"));
     }
     #[test] fn peek_arguments(){
+        let pdf = Path::new(r"D:\Example.PDF");
+        let c = command(pdf,false).unwrap();
+        assert!(c.get_args().any(|a|a=="--peek"));
+        assert_eq!(c.get_args().last(),Some(pdf.as_os_str()));
         if peek_path().is_some(){
-            let p=Path::new(r"D:\Фото и видео\Пример.png");
+            let p=Path::new(r"D:\Фото и видео\Пример.mp4");
             let c=command(p,false).unwrap();
             assert_eq!(c.get_args().collect::<Vec<_>>(),[p.as_os_str()]);
         }

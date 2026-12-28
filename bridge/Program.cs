@@ -7,6 +7,11 @@ if (args is ["--peek" or "--paste", var filePath]) {
     FileTools.Run(args[0], filePath);
     return;
 }
+if (args is ["--pdf-test", var pdfPath]) {
+    var image = await FileTools.PdfCover(pdfPath);
+    Console.WriteLine($"{image.PixelWidth}x{image.PixelHeight}");
+    return;
+}
 Console.InputEncoding = new UTF8Encoding(false);
 Console.OutputEncoding = new UTF8Encoding(false);
 if (args is ["--battery" or "--battery-test", var profile]) {

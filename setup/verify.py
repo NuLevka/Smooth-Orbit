@@ -38,6 +38,8 @@ def check(root):
         sha,name = line.split()
         if hashlib.sha256((root/name).read_bytes()).hexdigest() != sha:
             raise ValueError(f'Invalid checksum: {name}')
+    with ZipFile(root/'Orbit-Runtime.zip') as runtime:
+        audit(runtime)
     for ed in ('Standard','Enhanced'):
         for suffix in ('','-Full'):
             with ZipFile(root/f'Smooth-Orbit-{ed}{suffix}.zip') as z:

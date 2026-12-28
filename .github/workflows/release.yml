@@ -262,6 +262,6 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG_NAME @assets --repo $env:GITHUB_REPOSITORY --clobber
           } else {
-            gh release create $env:TAG_NAME @assets --repo $env:GITHUB_REPOSITORY --title "Smooth Orbit $($env:TAG_NAME.TrimStart('v'))" --generate-notes --latest
+            gh release create $env:TAG_NAME @assets --repo $env:GITHUB_REPOSITORY --title "Smooth Orbit $($env:TAG_NAME.TrimStart('v'))" --verify-tag --draft --notes-file RELEASE_NOTES.md
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

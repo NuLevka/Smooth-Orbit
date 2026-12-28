@@ -1,4 +1,4 @@
-# Сборка Smooth Orbit 1.0.5
+# Сборка Smooth Orbit 1.1.0
 
 Официальные релизы собираются автоматически в **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) на `windows-latest` родным компилятором Microsoft **MSVC (`x86_64-pc-windows-msvc`)** — это повышает прозрачность и снижает число ложных срабатываний антивирусов по сравнению с MinGW.
 
@@ -20,11 +20,14 @@ Pop-Location
 ./build-engine.ps1
 # Выполни команды шага «Build and test CPU Temp» из .github/workflows/release.yml.
 python package.py out/bin out/release
+python setup/verify.py out/release
 ```
 
 При любой ошибке останови сборку. Используй чистый каталог out, Git и PowerShell 7. Скрипт build-engine.ps1 получает закреплённые коммиты Halo Battery и Circularity. Для Silky он открывает доступ к внутренним классам движка Circularity через InternalsVisibleTo. Компоненты .NET публикуются вместе с рантаймом. Внешний FFmpeg извлекается из проверенного архива Circularity.
 
 CPU Temp собирается из cpu-temp и cpu-setup с проверкой SHA-256 и Authenticode официального установщика PawnIO. Сборка не устанавливает драйвер. Тесты движка используют синтетические устройства и локальную временную базу SQLite. Реальные датчики и UAC проверяй на физическом ПК.
+
+Для сборки WPF нужен .NET Framework 4.8 с csc.exe. Скрипт package.py проверяет SHA-256 Everything, собирает OrbitTools и единый Smooth-Orbit-Setup.exe с вложенным Enhanced Full. В режиме Standard установщик исключает Syncthing. Для проверки PDF используй `out/engine/Silky.exe --pdf-test путь-к-файлу.pdf`.
 
 package.py получает архив Syncthing 2.2.0, проверяет SHA-256 и формирует Orbit-Runtime.zip, четыре установочных архива и SHA256SUMS.txt. Full содержит Orbit-Runtime.zip. Уменьшенные пакеты загружают его с той же страницы релиза. Для локальной проверки компактного пакета через -TestFolder задай ORBIT_TEST_RUNTIME с полным путём к этой же сборке Orbit-Runtime.zip. В обычной установке переменная игнорируется.
 

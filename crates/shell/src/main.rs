@@ -61,7 +61,7 @@ fn main() {
         std::process::exit(2)
     }
     if first=="--check-extras" {
-        if extras::peek_path().is_none(){std::process::exit(4)}
+        if !std::env::current_exe().is_ok_and(|exe| exe.with_file_name("Silky").join("Silky.exe").is_file()){std::process::exit(4)}
         if smooth_platform::gpu::usage().is_none(){std::process::exit(5)}
         return;
     }

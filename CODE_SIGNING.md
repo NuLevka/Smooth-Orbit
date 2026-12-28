@@ -9,6 +9,7 @@
 Проверить подлинность скачанного архива или `smooth.exe` можно командой GitHub CLI:
 
 ```powershell
+gh attestation verify Smooth-Orbit-Setup.exe --repo NuLevka/Smooth-Orbit
 gh attestation verify Smooth-Orbit-Standard-Full.zip --repo NuLevka/Smooth-Orbit
 gh attestation verify Smooth-Orbit-Enhanced-Full.zip --repo NuLevka/Smooth-Orbit
 ```
