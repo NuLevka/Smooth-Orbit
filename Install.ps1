@@ -82,7 +82,7 @@ if(!$Update -and !$TestFolder){
     }
     $title=Add-Control Label 'Smooth Orbit' 28 20 326 46
     $title.Font=New-Object Drawing.Font('Segoe UI Semibold',22)
-    $badge=Add-Control Label "1.0.4   /   $edition" 366 35 180 28
+    $badge=Add-Control Label "1.0.5   /   $edition" 366 35 180 28
     $badge.ForeColor=[Drawing.Color]::SkyBlue
     $null=Add-Control Label 'Выбери модули для этого компьютера' 32 78 500 25
     $start=Add-Control CheckBox 'Запускать панель при входе в Windows' 32 118 492 30
@@ -172,7 +172,7 @@ function Set-IncyTray {
 }
 function Get-OrbitDirProcesses($dir){
     $prefix=(Resolve-OrbitPath $dir).TrimEnd('\')+'\'
-    @(Get-Process -Name 'smooth','send' -ErrorAction SilentlyContinue | Where-Object {
+    @(Get-Process -Name 'smooth','send','HaloBattery','HaloBattery.Settings','Silky','ffmpeg' -ErrorAction SilentlyContinue | Where-Object {
         $p=$null
         try{$p=$_.Path}catch{}
         $p -and (Resolve-OrbitPath $p).StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)
@@ -216,6 +216,34 @@ $null=New-Item -ItemType Directory -Force -Path $parent
 $stage=Join-Path $parent ('Orbit-stage-'+[guid]::NewGuid().ToString('N'))
 $backup=Join-Path $parent ('Orbit-backup-'+[guid]::NewGuid().ToString('N'))
 Copy-Item -LiteralPath '.\bin' -Destination $stage -Recurse
+function Expand-OrbitComponent($name, $url, $sha, $destination) {
+    $file=Join-Path $PSScriptRoot "modules\$name"
+    $download=!(Test-Path -LiteralPath $file)
+    if($download){
+        $file=Join-Path $stage $name
+        Write-Output "Downloading $name for Smooth Orbit"
+        $client=New-Object Net.WebClient
+        try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}
+    }
+    if((Get-OrbitHash $file) -ne $sha){throw "Checksum mismatch ($name)"}
+    [IO.Compression.ZipFile]::ExtractToDirectory($file,(Join-Path $stage $destination))
+    if($download){Remove-Item -LiteralPath $file}
+}
+try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    Expand-OrbitComponent 'halo.zip' 'https://github.com/HeyOkay/HaloBattery/releases/download/v2.1.1/HaloBattery-2.1.1.zip' '4c84326d32615a72b488d549fefa67e822f54ccfce40888bf0f6c3d483d4c064' '.'
+    Expand-OrbitComponent 'circ.zip' 'https://github.com/AtharvGogia/Circularity-for-Windows/releases/download/v0.8.1/Circularity-0.8.1-portable.zip' 'ba2bca60a54fd1f4c36980884bcbf1227f5d0316ce2a585d8c5f8c9a556ccf26' 'Silky/Circularity'
+    foreach($part in 'Silky.exe','Silky.dll','Silky.runtimeconfig.json','Silky.deps.json'){
+        Move-Item -LiteralPath "$stage\Silky\$part" -Destination "$stage\Silky\Circularity\$part"
+    }
+    foreach($need in 'HaloBattery\HaloBattery.exe','Silky\Circularity\Circularity.dll','Silky\Circularity\ffmpeg.exe','Silky\Circularity\hostfxr.dll'){
+        if(!(Test-Path -LiteralPath (Join-Path $stage $need) -PathType Leaf)){throw "Missing component $need"}
+    }
+} catch {
+    if($Update){Write-OrbitInstallError $_}
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    throw
+}
 if($withSync){Copy-Item '.\Syncthing.md','.\LAN.txt','.\Server.txt' $stage}
 if($withVpn){Copy-Item '.\modules\servers.py' $stage}
 Copy-Item '.\LICENSE','.\README.md','.\NOTICE.md' $stage

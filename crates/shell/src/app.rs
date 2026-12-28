@@ -228,6 +228,7 @@ impl App {
         let mut cfg = Config::load(&file("config.toml"));
         cfg.bar.show_sync &= smooth_core::module("Syncthing.md");
         cfg.bar.show_incy &= smooth_core::module("servers.py");
+        if cfg.bar.show_halo { crate::devices::enable_halo(true); }
         if cfg.bar.receive_files { crate::receive::enable(true); }
         let look = util::system_look();
         win::register()?;
@@ -2001,6 +2002,9 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if was.bar.show_halo != now.bar.show_halo {
+            crate::devices::enable_halo(now.bar.show_halo);
+        }
         if was.bar.receive_files != now.bar.receive_files {
             crate::receive::enable(now.bar.receive_files);
         }
@@ -2105,6 +2109,7 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        crate::devices::enable_halo(false);
         crate::receive::enable(false);
         self.screen_time();
         self.save();

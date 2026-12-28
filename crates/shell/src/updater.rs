@@ -9,10 +9,10 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW};
 
-const MAX_ZIP_BYTES: usize = 64 << 20;
+const MAX_ZIP_BYTES: usize = 256 << 20;
 const MAX_SUMS_BYTES: usize = 1 << 20;
 const MAX_API_BYTES: usize = 2 << 20;
-const INSTALLER_TIMEOUT: Duration = Duration::from_secs(90);
+const INSTALLER_TIMEOUT: Duration = Duration::from_secs(240);
 const INSTALLER_POLL: Duration = Duration::from_millis(250);
 const STAGE_PREFIX: &str = "SmoothOrbit-";
 const STALE_STAGE_AGE: Duration = Duration::from_secs(3600);

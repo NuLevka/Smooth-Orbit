@@ -1,9 +1,9 @@
 <p align="center"><img src="docs/logo.png" width="92" alt="Smooth Orbit"></p>
 <h1 align="center">Smooth Orbit</h1>
-<p align="center">Модульная плавающая панель задач и док для Windows 11 · x64 · v1.0.4</p>
+<p align="center">Модульная плавающая панель задач и док для Windows 11 · x64 · v1.0.5</p>
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-11%20x64-0078D4?style=flat-square" alt="Windows 11 x64">
-  <img src="https://img.shields.io/badge/Release-v1.0.4-FF791A?style=flat-square" alt="Release v1.0.4">
+  <img src="https://img.shields.io/badge/Release-v1.0.5-FF791A?style=flat-square" alt="Release v1.0.5">
   <img src="https://img.shields.io/badge/License-GPL--3.0-4C8DFF?style=flat-square" alt="GPL-3.0">
 </p>
 <p align="center">
@@ -160,7 +160,7 @@ winget install --id Obsidian.Obsidian -e
 #### Дополнительно (по желанию)
 
 - **Раскладка клавиатуры.** Рядом с часами виден язык активного окна. Нажми на код языка для перехода к настройкам Windows. Отключить индикатор можно в настройках панели.
-- **Температура CPU.** Скачай [CPU-Temp.exe](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.0.4/CPU-Temp.exe) отдельно для любой редакции. Запусти из своей учётной записи администратора, подтверди UAC и установку драйвера [PawnIO 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0), если его ещё нет. В системном виджете выбери «Температура ЦП» → «В плашке» или «Везде». Дополнительные приложения мониторинга не нужны.
+- **Температура CPU.** Скачай [CPU-Temp.exe](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.0.5/CPU-Temp.exe) отдельно для любой редакции. Запусти из своей учётной записи администратора, подтверди UAC и установку драйвера [PawnIO 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0), если его ещё нет. В системном виджете выбери «Температура ЦП» → «В плашке» или «Везде». Дополнительные приложения мониторинга не нужны.
   - Модуль запускается с повышенными правами при входе через Планировщик и каждые две секунды передаёт максимальную температуру датчиков CPU через HKCU. Через восемь секунд без обновления Orbit вернётся к доступным источникам HWiNFO64, MSI Afterburner, Core Temp или ACPI. Поддержка зависит от процессора и драйвера.
   - Для отключения запусти CPU-Temp.exe повторно и выбери «Нет». Путь к оставшейся папке будет показан после удаления задачи. PawnIO можно удалить отдельно через установленные приложения, если другие программы его не используют. Стандартная установка Orbit и автообновление не устанавливают модуль или драйвер.
 

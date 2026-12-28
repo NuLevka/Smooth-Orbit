@@ -97,10 +97,12 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          dotnet publish bridge/Silky.csproj -c Release --no-self-contained -o out/bin/Silky `
+          dotnet publish bridge/Silky.csproj -c Release -r win-x64 --self-contained -o out/bridge `
             -p:DebugType=None -p:DebugSymbols=false -p:Deterministic=true `
             -p:PathMap="$($env:GITHUB_WORKSPACE)=/src"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Copy-Item out/bridge/Silky.* out/bin/Silky/
 
       - name: Upload unsigned binaries for optional SignPath signing
         id: upload-unsigned
@@ -142,7 +144,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item 'out/CPU-Temp.exe' out/release/CPU-Temp.exe
           $hash = (Get-FileHash out/release/CPU-Temp.exe).Hash.ToLowerInvariant()
-          Add-Content out/release/SHA256SUMS.txt "$hash  CPU-Temp.exe" -Encoding ascii
+          Add-Content out/release/SHA256SUMS.txt "$hash  CPU-Temp.exe`n" -NoNewline -Encoding ascii
           Get-Content out\release\SHA256SUMS.txt
 
           # Check no debug symbols or runner paths leaked into binaries.
@@ -166,16 +168,23 @@ jobs:
           # Smoke-test Install.ps1 verification and staging for both editions.
           $tmp = Join-Path $env:RUNNER_TEMP 'orbit-smoke'
           if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
-          foreach ($ed in 'Standard', 'Enhanced') {
+          foreach ($ed in 'Standard', 'Enhanced', 'Standard-Full', 'Enhanced-Full') {
             $zip = "out\release\Smooth-Orbit-$ed.zip"
             $ext = Join-Path $tmp "ext-$ed"
             $stg = Join-Path $tmp "stg-$ed"
             Expand-Archive -LiteralPath $zip -DestinationPath $ext -Force
-            $pkg = Join-Path $ext "Smooth-Orbit-$ed"
+            $pkg = Join-Path $ext ("Smooth-Orbit-" + $ed.Split("-")[0])
             powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$pkg\Install.ps1" -VerifyOnly
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$pkg\Install.ps1" -TestFolder $stg
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $converter = Join-Path $stg 'program\Silky\Circularity\Silky.exe'
+            $source = Join-Path $stg 'sample.png'
+            Copy-Item docs/logo.png $source
+            $json = ConvertTo-Json -Compress -InputObject @($source)
+            $response = $json | & $converter webp
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path "$stg\sample.webp")) { throw "Circularity: $response" }
+            if (!(Test-Path "$stg\program\HaloBattery\HaloBattery.exe")) { throw 'Halo missing' }
           }
 
       - name: Upload build artifacts
@@ -183,6 +192,8 @@ jobs:
         with:
           name: smooth-orbit-msvc-release
           path: |
+            out/release/Smooth-Orbit-Standard-Full.zip
+            out/release/Smooth-Orbit-Enhanced-Full.zip
             out/release/CPU-Temp.exe
             out/release/Smooth-Orbit-Standard.zip
             out/release/Smooth-Orbit-Enhanced.zip
@@ -193,6 +204,8 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
+            out/release/Smooth-Orbit-Standard-Full.zip
+            out/release/Smooth-Orbit-Enhanced-Full.zip
             out/release/CPU-Temp.exe
             out/release/Smooth-Orbit-Standard.zip
             out/release/Smooth-Orbit-Enhanced.zip
@@ -209,6 +222,8 @@ jobs:
           $assets = @(
             'out/release/Smooth-Orbit-Standard.zip',
             'out/release/Smooth-Orbit-Enhanced.zip',
+            'out/release/Smooth-Orbit-Standard-Full.zip',
+            'out/release/Smooth-Orbit-Enhanced-Full.zip',
             'out/release/CPU-Temp.exe',
             'out/release/SHA256SUMS.txt'
           )

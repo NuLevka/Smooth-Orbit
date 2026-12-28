@@ -10,8 +10,8 @@ var outputs = new List<string>();
 try {
     var files=JsonSerializer.Deserialize<string[]>(Console.In.ReadToEnd())!;
     if (files.Length==0 || args.Length!=1) throw new Exception("Нет файлов");
-    var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@"AppData\Local\Programs\Circularity");
-    if(!File.Exists(Path.Combine(dir,"Circularity.dll"))) throw new Exception("Circularity не найдена");
+    var dir=AppContext.BaseDirectory;
+    if(!File.Exists(Path.Combine(dir,"Circularity.dll"))) throw new Exception("Переустанови Smooth Orbit из архива Full");
     AssemblyLoadContext.Default.Resolving+=(_,n)=>File.Exists(Path.Combine(dir,n.Name+".dll"))?Assembly.LoadFrom(Path.Combine(dir,n.Name+".dll")):null;
     var a=Assembly.LoadFrom(Path.Combine(dir,"Circularity.dll"));
     object Create(string type,params object[] parameters){

@@ -528,7 +528,7 @@ fn rows(l: &mut List, p: Page) {
             }
             if m.cpu && m.cpu_temp != TempShow::Off {
                 l.button("CPU-Temp.exe", tr("Optional CPU sensor, requires PawnIO and admin rights"), tr("Open Releases"),
-                    Act::Url("https://github.com/NuLevka/Smooth-Orbit/releases/tag/v1.0.4".into()));
+                    Act::Url("https://github.com/NuLevka/Smooth-Orbit/releases/tag/v1.0.5".into()));
             }
             if m.gpu && m.gpu_temp != TempShow::Off {
                 l.note(tr("GPU temperature is detected automatically on supported hardware."));

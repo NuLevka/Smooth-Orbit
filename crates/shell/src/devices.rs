@@ -563,12 +563,49 @@ pub fn request_refresh() -> bool {
     sent
 }
 
+// Only manage the child Orbit started. Halo's singleton prevents concurrent device probes.
+static HALO_CHILD: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::new(None);
+
+fn halo_profile() -> std::path::PathBuf {
+    smooth_platform::util::data_dir().join("HaloBattery")
+}
+
+pub fn enable_halo(on: bool) {
+    use std::io::Write;
+    let mut slot = HALO_CHILD.lock().unwrap_or_else(|e| e.into_inner());
+    if !on {
+        if let Some(mut child) = slot.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        return;
+    }
+    if slot.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) { return; }
+    let Ok(path) = std::env::current_exe() else { return };
+    let dir = path.with_file_name("HaloBattery");
+    let profile = halo_profile();
+    if !dir.join("HaloBattery.exe").is_file() || std::fs::create_dir_all(&profile).is_err() { return; }
+    if let Ok(mut config) = std::fs::File::create_new(profile.join("config.json")) {
+        let _ = config.write_all(br#"{"status_file":true,"display_mode":"tray","update_check":false,"update_auto":false}"#);
+    }
+    *slot = std::process::Command::new(dir.join("HaloBattery.exe"))
+        .current_dir(dir).arg("--profile-dir").arg(profile).spawn().ok();
+}
+
+fn halo_root() -> std::path::PathBuf {
+    let mut slot = HALO_CHILD.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) {
+        return halo_profile();
+    }
+    std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("HaloBattery")
+}
+
 pub fn cells() -> Cells {
     cells_with_ttl(HALO_TTL_SEC.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 pub fn cells_with_ttl(ttl_sec: u64) -> Cells {
-    let root = std::path::PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"AppData\Roaming\HaloBattery");
+    let root = halo_root();
     let read = |name: &str| std::fs::read(root.join(name)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or_default();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
     let status = read("status.json");

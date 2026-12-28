@@ -25,8 +25,8 @@ pub use smooth_shapes::{color, geom, rect, Rect};
 /// Product identity and semantic release metadata.
 pub const APP: &str = "Smooth Orbit";
 pub const BRAND: &str = APP;
-pub const VERSION: &str = "1.0.4";
-pub const BUILD: &str = "1.0.4";
+pub const VERSION: &str = "1.0.5";
+pub const BUILD: &str = "1.0.5";
 pub const EDITION_DESC: &str = "Smooth fork by Nulevka";
 pub const RELEASE_DATE: &str = "2026-12-28";
 pub const UPDATE_REPO: Option<&str> = Some("NuLevka/Smooth-Orbit");
@@ -36,6 +36,6 @@ pub fn module(name:&str) -> bool {
 }
 pub fn edition() -> &'static str { if module("Syncthing.md") {"Enhanced"} else {"Standard"} }
 pub fn update_asset() -> &'static str {
-    if module("Syncthing.md") {"Smooth-Orbit-Enhanced.zip"} else {"Smooth-Orbit-Standard.zip"}
+    if module("Syncthing.md") {"Smooth-Orbit-Enhanced-Full.zip"} else {"Smooth-Orbit-Standard-Full.zip"}
 }
 pub fn version_line() -> String { format!("{APP} v{VERSION} (build {BUILD} · {})",edition()) }

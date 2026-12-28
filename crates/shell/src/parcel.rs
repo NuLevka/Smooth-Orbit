@@ -36,8 +36,9 @@ fn job(action:&str,files:Vec<String>,peer:Option<Value>)->Result<Value,String>{
     let (mut cmd,payload)=if action=="scan"||action=="send"{
         (Command::new(dir.join("send.exe")),json!({"peer":peer,"files":files}))
     }else{
-        let mut cmd=Command::new(std::env::var_os("ProgramFiles").map(std::path::PathBuf::from).unwrap_or_default().join("dotnet").join("dotnet.exe"));
-        cmd.arg(dir.join("Silky.dll"));
+        let converter=dir.join("Circularity");
+        let mut cmd=Command::new(converter.join("Silky.exe"));
+        cmd.current_dir(converter);
         (cmd,json!(files))
     };
     let mut child=cmd.arg(action).creation_flags(0x08000000).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|e.to_string())?;

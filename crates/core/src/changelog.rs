@@ -34,6 +34,15 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.0.5", build: "1.0.5", date: "2026-12-28", kind: "Patch",
+        title_ru: "Halo Battery и Circularity в комплекте", title_en: "Bundled Halo Battery and Circularity",
+        added_ru: &["Полные архивы обеих редакций включают монитор батарей и конвертер с FFmpeg."],
+        added_en: &["Both full editions include the battery monitor and converter with FFmpeg."],
+        improved_ru: &["Панель запускает Halo Battery, конвертация работает без установки .NET."],
+        improved_en: &["Orbit starts Halo Battery and conversion uses the bundled runtime."],
+        fixed_ru: &[], fixed_en: &[],
+    },
+    Note {
         version: "1.0.4", build: "1.0.4", date: "2026-12-28", kind: "Patch",
         title_ru: "Раскладка и датчик CPU Temp", title_en: "Keyboard layout and CPU Temp",
         added_ru: &["Раскладка активного окна рядом с часами. Отдельный модуль CPU Temp доступен в релизе."],
