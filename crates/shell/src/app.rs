@@ -244,6 +244,7 @@ impl App {
         let gfx = Gfx::new()?;
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
+        st.devices.excluded.clone_from(&st.cfg.bar.halo_excluded);
         crate::devices::HALO_TTL_SEC.store(crate::devices::ttl_from_minutes(st.cfg.bar.halo_timeout_min), Relaxed);
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
@@ -636,7 +637,7 @@ impl App {
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
                 if self.st.cfg.search.files && q.chars().count() >= 2 {
-                    jobs::files(&self.link, q);
+                    jobs::files(&self.link, q, self.st.cfg.search.everything);
                 }
             }
             Tick::Towns => {
@@ -2014,6 +2015,12 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if was.bar.halo_excluded != now.bar.halo_excluded || was.bar.show_halo != now.bar.show_halo {
+            self.st.devices.excluded.clone_from(&now.bar.halo_excluded);
+            self.st.devices.merge_halo(&self.st.tray);
+            if !now.bar.show_halo { self.st.devices.cells.clear(); }
+            self.dirty |= topic::VIEW;
+        }
         crate::incy::configure(&now.bar);
         configure_sensors(&now.meters);
         if was.bar.show_halo != now.bar.show_halo {

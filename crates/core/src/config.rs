@@ -264,6 +264,9 @@ pub struct Bar {
     pub halo_in_status: bool,
     /// Minutes before sleeping Halo Battery devices hide (0 = never hide).
     pub halo_timeout_min: u32,
+    pub halo_excluded: Vec<String>,
+    pub conversion_pdf: bool,
+    pub conversion_media: bool,
     pub hide_idle_pill: bool,
     pub compact_meters: bool,
     pub start_hides_meters: bool,
@@ -457,6 +460,7 @@ pub struct WeatherCfg {
 pub struct SearchCfg {
     pub engine: Engine,
     pub files: bool,
+    pub everything: bool,
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
@@ -496,6 +500,7 @@ pub struct Ai {
     /// Read what T3 Code knows.
     pub t3: bool,
     pub codex: bool,
+    pub antigravity: Option<bool>,
     /// Files and https addresses with numbers of one's own.
     pub sources: Vec<String>,
     pub number: Number,
@@ -567,6 +572,9 @@ impl Default for Bar {
             show_halo: true,
             halo_in_status: true,
             halo_timeout_min: 30,
+            halo_excluded: vec![],
+            conversion_pdf: true,
+            conversion_media: true,
             hide_idle_pill: true,
             compact_meters: true,
             start_hides_meters: true,
@@ -595,7 +603,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true }
+        Self { engine: Engine::Google, files: true, everything: true, recent: true, all_apps: true }
     }
 }
 impl Default for Alerts {
@@ -616,7 +624,7 @@ impl Default for Feeds {
 
 impl Default for Ai {
     fn default() -> Self {
-        Self { t3: true, codex: true, sources: vec![], number: Number::Session, count: Count::Left, detail: Detail::Numbers, brand_colors: true, ring_logos: true, dual_rings: true, history: true, warn: true, accounts: BTreeMap::new() }
+        Self { t3: true, codex: true, antigravity: None, sources: vec![], number: Number::Session, count: Count::Left, detail: Detail::Numbers, brand_colors: true, ring_logos: true, dual_rings: true, history: true, warn: true, accounts: BTreeMap::new() }
     }
 }
 impl Ai {

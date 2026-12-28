@@ -22,6 +22,8 @@ pub type Cells = Vec<Cell>;
 #[derive(Default)]
 pub struct Devices {
     pub saved: Cells,
+    pub available: Cells,
+    pub excluded: Vec<String>,
     pub refreshing: bool,
     pub cells: Cells,
     /// `id -> saw_inactive`: `true` means the device was already seen offline/asleep after hiding,
@@ -413,6 +415,8 @@ impl Devices {
             self.hidden.remove(&hid);
         }
 
+        self.available = rows.clone();
+        rows.retain(|r| !self.excluded.contains(&r.id));
         let before = rows.len();
         rows.retain(|r| !self.hidden.contains_key(&r.id));
         self.suppressed = before.saturating_sub(rows.len());
@@ -982,6 +986,16 @@ fn manual_hide_until_reconnect() {
         active,
         asleep: !active,
     };
+
+    let mut permanent = Devices::default();
+    permanent.saved = vec![cell("h1","Headset",80,true)];
+    permanent.excluded.push("h1".into());
+    permanent.merge_halo(&[]);
+    assert!(permanent.cells.is_empty());
+    assert_eq!(permanent.available.len(),1);
+    permanent.excluded.clear();
+    permanent.merge_halo(&[]);
+    assert_eq!(permanent.cells.len(),1);
 
     // 1. Hiding an already-asleep device hides it immediately and unhides it when it wakes up.
     let mut d = Devices::default();

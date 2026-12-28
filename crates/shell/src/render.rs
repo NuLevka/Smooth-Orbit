@@ -38,6 +38,13 @@ pub fn run(args: &[String]) -> Result<()> {
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         let name = args.first().map_or("bar", |s| s.as_str());
+        if name == "widget-ai" && has("installed-icons") {
+            st.apps = os::apps::installed();
+        }
+        if name=="settings-battery" {
+            st.devices.saved=crate::devices::cells();
+            st.devices.merge_halo(&[]);
+        }
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
             let names: Vec<_> = args[2.min(args.len())..].iter().filter(|a| *a != "light" && *a != "ru" && !a.contains('=')).collect();
@@ -230,7 +237,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
-            Some(("settings", p)) => What::Settings(page(p)?),
+            Some(("settings", p)) => What::Settings(page(p).or_else(||Page::TOOLS.into_iter().find(|t|format!("{t:?}").to_lowercase()==p))?),
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {
@@ -676,7 +683,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let win = |label: &str, used, left, length| Window { label: label.into(), used, resets_at: utc + left, length };
     let plan = |id: &str, name: &str, maker: &str, windows, ago| Plan { id: id.into(), name: name.into(), maker: maker.into(), windows, seen: utc - ago, spare: 0 };
     st.accounts = vec![
-        plan("claude", "Claude", "Claude", vec![win("", 58.0, 7200, 18000), win("", 34.0, 4 * 86400, 7 * 86400)], 0),
+        plan("agy:other","Claude + GPT","Antigravity",vec![win("7d",42.,30000,7*86400)],20),
+        plan("agy:gemini", "Gemini", "Antigravity", vec![win("", 58.0, 7200, 18000), win("", 34.0, 4 * 86400, 7 * 86400)], 0),
         plan("codex", "Codex", "Codex", vec![win("", 81.0, 9000, 18000), win("", 61.0, 2 * 86400, 7 * 86400)], 4000),
     ];
     st.found = crate::jobs::Found { t3: Some(2), claude: true, codex: true, own: vec![] };

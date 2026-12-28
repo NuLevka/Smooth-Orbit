@@ -1,7 +1,7 @@
-﻿param([switch]$Update,[switch]$VerifyOnly,[switch]$Preview,[string]$TestFolder)
+﻿param([switch]$Update,[switch]$VerifyOnly,[switch]$Preview,[switch]$Configured,[switch]$Basic,[switch]$AtLogin,[switch]$InstallCpu,[switch]$ConnectVpn,[string]$TestFolder)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-$enhanced=Test-Path -LiteralPath '.\Syncthing.md'
+$enhanced=(!$Basic -and (Test-Path -LiteralPath '.\Syncthing.md'))
 $installDir=Join-Path $env:LOCALAPPDATA 'Programs\SmoothOrbit'
 $profileDir=Join-Path $env:LOCALAPPDATA 'SmoothOrbit'
 $edition=if($enhanced){'Enhanced'}else{'Standard'}
@@ -41,7 +41,7 @@ function Test-OrbitPackage {
         $rel=$f.FullName.Substring($root.Length+1).Replace('\','/')
         if($rel -ne 'SHA256SUMS' -and !$seen[$rel]){throw "Unknown file ($rel). Extract into a clean folder."}
     }
-    foreach($need in 'bin/smooth.exe','bin/Silky/send.exe','config.toml','Install.ps1','modules/runtime.sha256'){
+    foreach($need in 'Wizard.exe','bin/OrbitTools.exe','bin/Search/Everything.exe','bin/smooth.exe','bin/Silky/send.exe','config.toml','Install.ps1','modules/runtime.sha256'){
         if(!$seen[$need]){throw "Missing $need"}
     }
 }
@@ -58,84 +58,18 @@ $vpnFile=Join-Path $installDir 'incy.enabled'
 $syncFile=Join-Path $installDir 'Syncthing.md'
 $withVpn=(Test-Path $vpnFile) -or (Test-Path (Join-Path $installDir 'servers.py'))
 $withSync=$enhanced -and ((Test-Path $syncFile) -or !(Test-Path $live))
-$atLogin=$false
-$startIncy=$false
-$installCpu=$false
+
 $incyPath=Join-Path $env:LOCALAPPDATA 'Programs\INCY\incy.exe'
 $vpnPath=Join-Path $profileDir 'incy-path.txt'
 if(Test-Path $vpnPath){$incyPath=[IO.File]::ReadAllText($vpnPath).Trim()}
-if(!$Update -and !$TestFolder){
-    Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-    [Windows.Forms.Application]::EnableVisualStyles()
-    $form=New-Object Windows.Forms.Form
-    $form.Text="Smooth Orbit   /   $edition"
-    $form.StartPosition='CenterScreen';$form.FormBorderStyle='FixedDialog';$form.MaximizeBox=$false
-    $form.ClientSize=New-Object Drawing.Size(570,550)
-    $form.BackColor=[Drawing.Color]::FromArgb(24,27,34)
-    $form.ForeColor=[Drawing.Color]::White
-    $form.Font=New-Object Drawing.Font('Segoe UI',10)
-    $form.AutoScaleMode='Dpi'
-    function Add-Control($type,$text,$x,$y,$w,$h){
-        $ctrl=New-Object "Windows.Forms.$type"
-        $ctrl.Text=$text;$ctrl.SetBounds($x,$y,$w,$h)
-        $form.Controls.Add($ctrl)
-        return $ctrl
-    }
-    $title=Add-Control Label 'Smooth Orbit' 28 20 326 46
-    $title.Font=New-Object Drawing.Font('Segoe UI Semibold',22)
-    $badge=Add-Control Label "1.0.5   /   $edition" 366 35 180 28
-    $badge.ForeColor=[Drawing.Color]::SkyBlue
-    $included=if(Test-Path '.\modules\Orbit-Runtime.zip'){'Halo Battery и Circularity включены в архив'}else{'Halo Battery и Circularity загрузятся при установке'}
-    $null=Add-Control Label $included 32 78 510 36
-    $start=Add-Control CheckBox 'Запускать панель при входе в Windows' 32 118 492 30
-    $start.Checked=[bool](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).'Smooth Orbit'
-    $vpn=Add-Control CheckBox 'Управлять установленным Incy VPN' 32 162 498 29
-    $vpn.Checked=$withVpn
-    $tray=Add-Control CheckBox 'Запускать Incy в трее при входе в Windows' 54 196 470 28
-    $tray.Enabled=$vpn.Checked
-    $tray.Checked=Test-Path (Join-Path ([Environment]::GetFolderPath('Startup')) 'Orbit Incy.lnk')
-    $vpn.Add_CheckedChanged({$tray.Enabled=$vpn.Checked})
-    $info=Add-Control Label 'Добавляй профили в Incy. Список серверов уже встроен в Orbit.' 54 230 478 45
-    $info.ForeColor=[Drawing.Color]::LightGray
-    $sync=Add-Control CheckBox 'Синхронизация заметок через Syncthing' 32 282 500 30
-    $sync.Enabled=$enhanced;$sync.Checked=$withSync
-    $mode=Add-Control ComboBox '' 54 320 450 32
-    $mode.DropDownStyle='DropDownList'
-    [void]$mode.Items.AddRange(@('Локальная сеть · два устройства','Свой сервер · VPS или VDS'))
-    $mode.SelectedIndex=0;$mode.Enabled=$sync.Checked
-    $sync.Add_CheckedChanged({$mode.Enabled=$sync.Checked})
-    $desc=if($enhanced){'После установки откроется инструкция по подключению. Доступ получают только устройства, которые ты сам добавишь.'}else{'В Standard нет модуля синхронизации. Он доступен в Enhanced.'}
-    $label=Add-Control Label $desc 54 360 470 60
-    $label.ForeColor=[Drawing.Color]::LightGray
-    $cpu=Add-Control CheckBox 'Установить CPU Temp и PawnIO (права администратора)' 32 420 518 44
-    $cancel=Add-Control Button 'Отмена' 32 486 120 40
-    $cancel.FlatStyle='Flat';$cancel.DialogResult='Cancel'
-    $ok=Add-Control Button 'Установить и запустить' 274 486 264 40
-    $ok.FlatStyle='Flat';$ok.BackColor=[Drawing.Color]::FromArgb(190,219,255);$ok.ForeColor=[Drawing.Color]::Black
-    $ok.DialogResult='OK';$form.AcceptButton=$ok;$form.CancelButton=$cancel
-    if($Preview){
-        $form.ShowInTaskbar=$false
-        $form.StartPosition='Manual'
-        $form.Location=New-Object Drawing.Point(-10000,-10000)
-        $form.Show()
-        [Windows.Forms.Application]::DoEvents()
-        $form.PerformLayout()
-        $img=New-Object Drawing.Bitmap($form.Width,$form.Height)
-        $form.DrawToBitmap($img,(New-Object Drawing.Rectangle(0,0,$form.Width,$form.Height)))
-        $img.Save((Join-Path $env:TEMP 'orbit-setup-preview.png'))
-        exit 0
-    }
-    if($form.ShowDialog() -ne 'OK'){exit 0}
-    $installCpu=$cpu.Checked
-    $atLogin=$start.Checked;$withVpn=$vpn.Checked;$withSync=$sync.Checked
-    $startIncy=$withVpn -and $tray.Checked
-    if($withVpn -and !(Test-Path -LiteralPath $incyPath)){
-        $dialog=New-Object Windows.Forms.OpenFileDialog
-        $dialog.Title='Выбери установленный Incy';$dialog.Filter='Incy|incy.exe'
-        if($dialog.ShowDialog() -ne 'OK'){exit 0}
-        $incyPath=$dialog.FileName
-    }
-
+if(!$Update -and !$TestFolder -and !$Configured){
+    if($Preview){& .\Wizard.exe --preview (Join-Path $env:TEMP 'orbit-setup-preview') | Out-Null}
+    else{& .\Wizard.exe | Out-Null}
+    exit $LASTEXITCODE
+}
+if($Configured){
+    $withVpn=[bool]$ConnectVpn
+    $withSync=$enhanced
 }
 
 function Set-Setting($text,$name,$value){
@@ -149,27 +83,6 @@ function Set-OrbitShortcut($path,$target,$minimized){
     $link.TargetPath=$target;$link.WorkingDirectory=Split-Path $target
     if($minimized){$link.WindowStyle=7}
     $link.Save()
-}
-function Set-IncyTray {
-    $pref=Join-Path $env:APPDATA 'incy\preferences.json'
-    if(!(Test-Path -LiteralPath $pref)){throw 'Сначала один раз открой Incy и закрой через трей.'}
-    if(Get-Process incy -ErrorAction SilentlyContinue){throw 'Закрой Incy через трей и повтори установку, чтобы сохранить режим запуска.'}
-    $source=[IO.File]::ReadAllText($pref)
-    $new=$source
-    foreach($key in 'startMinimized','minimizeToTray'){
-        $rx='("'+$key+'"\s*:\s*)(true|false)'
-        if([regex]::Matches($new,$rx).Count -ne 1){throw 'Эта версия Incy не поддерживает настройки трея.'}
-        $new=[regex]::Replace($new,$rx,'$1true')
-    }
-    $parsed=ConvertFrom-Json -InputObject $new
-    if(!$parsed.startMinimized -or !$parsed.minimizeToTray){throw 'Ошибка настройки Incy'}
-    if($new -ne $source){
-        $tmp=$pref+'.orbit.tmp'
-        if(Test-Path $tmp){throw 'Проверь временный файл настроек Incy.'}
-        [IO.File]::WriteAllText($tmp,$new,$utf)
-        if([IO.File]::ReadAllText($pref) -cne $source){throw 'Настройки Incy изменились. Повтори попытку.'}
-        [IO.File]::Replace($tmp,$pref,($pref+'.orbit-'+[DateTime]::UtcNow.Ticks+'.bak'))
-    }
 }
 function Get-OrbitDirProcesses($dir){
     $prefix=(Resolve-OrbitPath $dir).TrimEnd('\')+'\'
@@ -209,7 +122,11 @@ if(!$TestFolder){
         if($Update){Write-OrbitInstallError $msg}
         throw $msg
     }
-    if($startIncy){Set-IncyTray}
+    if($Configured -and $withVpn -and !(Test-Path -LiteralPath $incyPath)){
+        $installer=Start-Process -FilePath '.\bin\OrbitTools.exe' -ArgumentList 'setup' -Wait -PassThru -WindowStyle Hidden
+        if($installer.ExitCode -ne 0 -or !(Test-Path $vpnPath)){throw 'Не удалось получить Incy. Повтори установку без VPN или подключи клиент в настройках.'}
+        $incyPath=[IO.File]::ReadAllText($vpnPath).Trim()
+    }
 }
 $null=New-Item -ItemType Directory -Force -Path $profileDir
 $parent=Split-Path $installDir
@@ -235,7 +152,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $runtimeHash=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'modules/runtime.sha256')).Trim()
     if($runtimeHash -notmatch '^[a-f0-9]{64}$'){throw 'Invalid runtime hash'}
-    Expand-OrbitComponent 'Orbit-Runtime.zip' 'https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.0.5/Orbit-Runtime.zip' $runtimeHash '.'
+    Expand-OrbitComponent 'Orbit-Runtime.zip' 'https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.1.0/Orbit-Runtime.zip' $runtimeHash '.'
     if($enhanced){
         $syncZip=Join-Path $PSScriptRoot 'modules/syncthing.zip'
         if((Get-OrbitHash $syncZip) -ne 'b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315'){throw 'Syncthing checksum mismatch'}
@@ -326,11 +243,4 @@ if(!$Update){
     $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     if($atLogin){Set-ItemProperty $run -Name 'Smooth Orbit' -Value ('"'+$live+'"')}
     else{Remove-ItemProperty $run -Name 'Smooth Orbit' -ErrorAction SilentlyContinue}
-    $linkPath=Join-Path ([Environment]::GetFolderPath('Startup')) 'Orbit Incy.lnk'
-    if($startIncy){Set-OrbitShortcut $linkPath $incyPath $true}
-    elseif(Test-Path -LiteralPath $linkPath){Remove-Item -LiteralPath $linkPath}
-    if($withSync){
-        $guide=if($mode.SelectedIndex -eq 1){'Server.txt'}else{'LAN.txt'}
-        Start-Process -FilePath notepad.exe -ArgumentList ('"'+(Join-Path $PSScriptRoot $guide)+'"')
-    }
 }

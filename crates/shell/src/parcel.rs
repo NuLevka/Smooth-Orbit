@@ -15,7 +15,7 @@ pub struct Parcel {
     pub output:Option<String>,
     pub offset:usize,
 }
-fn formats(files:&[String])->Vec<&'static str>{
+fn formats(files:&[String],bar:&smooth_core::config::Bar)->Vec<&'static str>{
     let mut list=vec!["jpg","png","webp","pdf","bmp","tiff","mp4","webm","gif","mp3","wav","flac","m4a"];
     for path in files {
         let ext=Path::new(path).extension().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
@@ -28,6 +28,13 @@ fn formats(files:&[String])->Vec<&'static str>{
             _=> &[],
         };
         list.retain(|v| options.contains(v) && *v!=ext && !(ext=="jpeg"&&*v=="jpg"));
+    }
+    if !bar.conversion_pdf {
+        if files.iter().any(|f| f.to_ascii_lowercase().ends_with(".pdf")) { list.clear(); }
+        list.retain(|f| *f!="pdf");
+    }
+    if !bar.conversion_media {
+        list.retain(|f| !matches!(*f,"mp4"|"webm"|"gif"|"mp3"|"wav"|"flac"|"m4a"));
     }
     list
 }
@@ -95,7 +102,7 @@ impl App{
             "next"=>{s.offset=if s.offset+3<s.peers.len(){s.offset+3}else{0};self.dirty|=topic::VIEW;return},
             "scan"=>{s.peers.clear();s.offset=0;s.note="Ищу устройства в локальной сети…".into()},
             "send" if peer.is_some()=>s.note=format!("Ожидаю приёма · {}",peer.as_ref().unwrap()["alias"].as_str().unwrap_or("LocalSend")),
-            format if bar.conversion && formats(&s.files).contains(&format)=>s.note=format!("Конвертирую в {}…",format.to_uppercase()),
+            format if bar.conversion && formats(&s.files,bar).contains(&format)=>s.note=format!("Конвертирую в {}…",format.to_uppercase()),
             _=>return,
         }
         s.busy=true;s.page="busy".into();s.generation+=1;
@@ -207,7 +214,7 @@ pub fn draw(ui:&mut Ui){
         if !s.busy{ui.button(a.cut_bottom(32.0),Some(g::BACK),"К действиям",Kind::Quiet,action("home"));}
     }else{
         if ui.st.cfg.bar.conversion {
-        let fs=formats(&s.files);
+        let fs=formats(&s.files,&ui.st.cfg.bar);
         let mut row=a.cut_top(26.0);
         ui.right("Circularity",row.cut_right(96.0),11.5,400,c.dim);
         ui.text("Конвертировать",row,13.5,600,c.text);

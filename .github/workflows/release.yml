@@ -142,6 +142,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Content out\release\SHA256SUMS.txt
 
+          python -X utf8 setup/verify.py out/release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($edition in 'standard','enhanced') {
+            $folder = Join-Path $env:RUNNER_TEMP ("setup-" + [guid]::NewGuid().ToString('N'))
+            $test = Start-Process out/release/Smooth-Orbit-Setup.exe -ArgumentList ("--test-" + $edition + ' "' + $folder + '"') -Wait -PassThru -WindowStyle Hidden
+            if ($test.ExitCode -ne 0 -or (Test-Path "$folder/program/Syncthing.md") -ne ($edition -eq 'enhanced')) { throw "Setup failed: $edition" }
+          }
+
           # Check no debug symbols or runner paths leaked into binaries.
           $pdbs = Get-ChildItem -Path out\bin -Recurse -Filter *.pdb
           if ($pdbs) {
@@ -149,6 +157,12 @@ jobs:
           }
           $badRx = [regex]::new('runneradmin|d:\\a\\|\.pdb', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
           foreach ($file in Get-ChildItem -Path out\bin -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll' }) {
+            # The signed portable vendor binary contains its own PDB reference.
+            if ($file.FullName -eq (Resolve-Path 'out/bin/Search/Everything.exe').Path) {
+              if ((Get-FileHash $file.FullName).Hash -ne 'F191F756996A14A11E5445FA7103D302EFD510CF2FBF920E6C0C8ED51D512E36' -or
+                  (Get-AuthenticodeSignature $file.FullName).Status -ne 'Valid') { throw 'Invalid Everything binary' }
+              continue
+            }
             $bytes = [IO.File]::ReadAllBytes($file.FullName)
             $latin = [Text.Encoding]::Latin1.GetString($bytes)
             $m = $badRx.Match($latin)
@@ -206,6 +220,7 @@ jobs:
         with:
           name: smooth-orbit-msvc-release
           path: |
+            out/release/Smooth-Orbit-Setup.exe
             out/release/Smooth-Orbit-Standard-Full.zip
             out/release/Smooth-Orbit-Enhanced-Full.zip
             out/release/Orbit-Runtime.zip
@@ -218,6 +233,7 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
+            out/release/Smooth-Orbit-Setup.exe
             out/release/Smooth-Orbit-Standard-Full.zip
             out/release/Smooth-Orbit-Enhanced-Full.zip
             out/release/Orbit-Runtime.zip
@@ -234,6 +250,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $assets = @(
+            'out/release/Smooth-Orbit-Setup.exe',
             'out/release/Smooth-Orbit-Standard.zip',
             'out/release/Smooth-Orbit-Enhanced.zip',
             'out/release/Smooth-Orbit-Standard-Full.zip',

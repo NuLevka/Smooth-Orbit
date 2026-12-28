@@ -3,6 +3,7 @@ from pathlib import Path
 from hashlib import sha256
 from zipfile import ZipFile, ZIP_DEFLATED
 import argparse
+from setup.build import wizard, compile_app
 import subprocess
 import tempfile
 import shutil
@@ -15,7 +16,24 @@ ROOT = Path(__file__).resolve().parent
 COMMON = ['Install.cmd','Install.ps1','README.md','NOTICE.md','CHANGELOG.md','LICENSE','config.toml','BUILD.md']
 RES = ['docs/logo.png','docs/settings-look.png','docs/dock.png','docs/localsend.png','docs/about.png']
 EXTRA = ['Syncthing.md','LAN.txt','Server.txt']
-BINS = ['smooth.exe','Silky/send.exe']
+BINS = ['smooth.exe','Silky/send.exe','OrbitTools.exe','Search/Everything.exe','Search/Everything.lng','Search/License.txt']
+
+def prepare_tools(binaries):
+    search=binaries/'Search'
+    search.mkdir(parents=True,exist_ok=True)
+    compile_app('OrbitTools',binaries/'OrbitTools.exe',{})
+    wizard(binaries.parent/'Wizard.exe')
+    with tempfile.TemporaryDirectory() as work:
+        archive=Path(work)/'everything.zip'
+        with urlopen('https://www.voidtools.com/Everything-1.4.1.1032.x64.zip',timeout=90) as r:
+            archive.write_bytes(r.read())
+        if digest(archive)!='698df475ec44e638f66f1b6a32d28fea613cec78d3b6310e6abe53431eeb940c':
+            raise RuntimeError('Everything checksum mismatch')
+        with ZipFile(archive) as z:
+            for name in ['Everything.exe','Everything.lng']:
+                (search/name).write_bytes(z.read('everything.exe' if name.endswith('.exe') else name))
+    shutil.copyfile(ROOT/'setup/Everything-License.txt',search/'License.txt')
+
 
 def digest(file):
     return sha256(file.read_bytes()).hexdigest()
@@ -24,7 +42,7 @@ def package(binaries, out, edition, components):
     name = 'Smooth-Orbit-' + edition
     with tempfile.TemporaryDirectory() as work:
         dest = Path(work)/name
-        manifest = {}
+        manifest = {'Wizard.exe':binaries.parent/'Wizard.exe'}
         for file in COMMON + RES + (EXTRA if edition=='Enhanced' else []):
             manifest[file] = ROOT/file
         manifest['modules/runtime.sha256'] = out.parent/'runtime.sha256'
@@ -56,6 +74,7 @@ if __name__ == '__main__':
     parser.add_argument('out',type=Path)
     args=parser.parse_args()
     args.out.mkdir(parents=True,exist_ok=True)
+    prepare_tools(args.bin)
     base = args.out.parent
     sync = base/'syncthing.zip'
     with urlopen(SYNC_URL, timeout=120) as response, sync.open("wb") as target:
@@ -77,6 +96,9 @@ if __name__ == '__main__':
             raise RuntimeError('Legacy update package too large')
         if (args.out/f'Smooth-Orbit-{edition}-Full.zip').stat().st_size >= 256 << 20:
             raise RuntimeError('Full package too large')
+    exe=args.out/'Smooth-Orbit-Setup.exe'
+    wizard(exe,args.out/'Smooth-Orbit-Enhanced-Full.zip')
+    text+=digest(exe)+'  '+exe.name+'\n'
     (args.out/'SHA256SUMS.txt').write_bytes(text.encode())
     print(text)
 

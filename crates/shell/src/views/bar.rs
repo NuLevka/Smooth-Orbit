@@ -693,12 +693,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
 }
 
 /// Find an installed app id matching an AI provider so its real logo can sit inside the radial ring.
-fn ai_icon_key(st: &State, name: &str, maker: &str) -> Option<String> {
+pub(super) fn ai_icon_key(st: &State, name: &str, maker: &str) -> Option<String> {
     let hay = format!("{name} {maker}").to_ascii_lowercase();
     let needles: &[&str] = if hay.contains("codex") || hay.contains("openai") || hay.contains("chatgpt") {
         &["codex", "chatgpt", "openai"]
     } else if hay.contains("antigravity") {
         &["antigravity"]
+    } else if hay.contains("gemini") {
+        &["gemini"]
     } else if hay.contains("claude") || hay.contains("anthropic") {
         &["claude"]
     } else if hay.contains("cursor") {

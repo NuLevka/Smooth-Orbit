@@ -240,6 +240,38 @@ pub fn t3(json: &str) -> Option<Plan> {
 
 /// Numbers somebody writes down for us: one account, a list of them, or `{"accounts": […]}`.
 /// `{"name": "…", "windows": [{"label": "…", "used": 42, "of": 100, "resets_at": …, "minutes": 10080}]}`
+pub fn gravity_label(p: &mut Plan) {
+    match p.name.as_str() {
+        "Antigravity" | "Antigravity - Gemini Models" => p.name = "Gemini".into(),
+        "Antigravity - Claude and GPT models" => p.name = "Claude + GPT".into(),
+        _ => return,
+    }
+    p.maker = "Antigravity".into();
+}
+
+pub fn gravity(json: &str, seen: i64) -> Vec<Plan> {
+    let Ok(data) = serde_json::from_str::<Value>(json) else {return vec![]};
+    let groups = data.pointer("/command/data/groups").or_else(|| data.get("groups"));
+    groups.and_then(Value::as_array).into_iter().flatten().filter_map(|g| {
+        let group = g.get("name")?.as_str()?;
+        let windows: Vec<_> = g.get("buckets")?.as_array()?.iter().filter_map(|b| {
+            let left = num(b,&["remaining_fraction","remainingFraction"])?;
+            if !(0.0..=1.0).contains(&left) || b["disabled"] == true {return None}
+            let tag = format!("{} {} {}",b["window"],b["id"],b["name"]).to_lowercase();
+            let (label,length) = if tag.contains("weekly") || tag.contains("7d") {("7d",7*DAY)}
+                else if tag.contains("5h") || tag.contains("five_hour") || tag.contains("five-hour") {("5h",18000)}
+                else if tag.contains("daily") || tag.contains("24h") {("24h",DAY)}
+                else {(b["name"].as_str().unwrap_or(""),0)};
+            Some(Window{label:label.into(),used:((1.0-left)*100.0) as f32,length,
+                resets_at:b.get("reset_time").or_else(||b.get("resetTime")).and_then(moment).unwrap_or(0)})
+        }).collect();
+        if windows.is_empty(){return None}
+        let mut p=Plan{id:format!("agy:{group}"),name:format!("Antigravity - {group}"),maker:"Antigravity".into(),windows,seen,spare:0};
+        gravity_label(&mut p);
+        Some(p)
+    }).collect()
+}
+
 pub fn own(json: &str, from: &str, seen: i64) -> Vec<Plan> {
     if let Some(p) = t3(json) {
         return vec![p];
@@ -731,6 +763,20 @@ mod tests {
     use super::*;
     fn win(used: f32, resets_at: i64, length: i64) -> Window {
         Window { label: String::new(), used, resets_at, length }
+    }
+    #[test]
+    fn gravity_groups_keep_visible_quota_and_identity() {
+        let p=gravity(r#"{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"window":"weekly","remainingFraction":0.65},{"disabled":true,"remaining_fraction":0.1}]},{"name":"Claude and GPT models","buckets":[{"name":"5h","remaining_fraction":0}]}]}}}"#,42);
+        assert_eq!(p.len(),2);
+        assert_eq!(p[0].name,"Gemini");
+        assert_eq!(p[0].windows.len(),1);
+        assert_eq!(p[0].windows[0].used,35.);
+        assert_eq!(p[1].name,"Claude + GPT");
+        assert_eq!(p[1].windows[0].used,100.);
+        let mut legacy=own(r#"{"name":"Antigravity","windows":[{"used":20}]}"#,"old",1).remove(0);
+        gravity_label(&mut legacy);
+        assert_eq!(legacy.id,"old#Antigravity");
+        assert_eq!(legacy.name,"Gemini");
     }
     #[test]
     fn reads_claude() {

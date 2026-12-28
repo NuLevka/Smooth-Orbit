@@ -5,7 +5,7 @@ use std::{path::PathBuf,process::{Command,Stdio},os::windows::process::CommandEx
  sync::mpsc::{self,SyncSender,RecvTimeoutError},time::{Duration,Instant}};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 const SETTINGS:&str=r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
-fn incy_exe()->String {
+pub fn incy_exe()->String {
  let chosen=util::data_dir().join("incy-path.txt");
  std::fs::read_to_string(chosen).ok().map(|p|p.trim().to_owned()).filter(|p|PathBuf::from(p).is_absolute())
  .unwrap_or_else(||format!(r"{}\Programs\INCY\incy.exe",std::env::var("LOCALAPPDATA").unwrap_or_default()))
@@ -106,7 +106,7 @@ pub fn start(link:Link)->SyncSender<bool>{
  std::thread::sleep(Duration::from_secs(8));}
  });
  let (tx,rx)=mpsc::sync_channel(1);
- if !available() { return tx; }
+
  util::thread("incy-status",move ||{
   let prefs=PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"AppData\Roaming\incy\preferences.json");
   let mut stamp=None;

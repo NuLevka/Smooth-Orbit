@@ -34,6 +34,16 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version:"1.1.0", build:"1.1.0", date:"2026-12-28", kind:"Minor",
+        title_ru:"Настройки модулей и устройств", title_en:"Modules and device settings",
+        added_ru:&["Отдельные страницы модулей, управление устройствами Halo и поиск Everything."],
+        added_en:&["Individual module pages, Halo device controls and Everything search."],
+        improved_ru:&["Установка CPU Temp по выбору. Отключение LocalSend сбрасывает видимость ПК."],
+        improved_en:&["Optional CPU Temp setup. Turning off LocalSend revokes receive permission."],
+        fixed_ru:&["Подписи Gemini и значки сервисов в панели лимитов. Обновлена SQLite."],
+        fixed_en:&["Gemini labels and provider icons in the limits panel. Updated SQLite."],
+    },
+    Note {
         version: "1.0.5", build: "1.0.5", date: "2026-12-28", kind: "Patch",
         title_ru: "Встроенные модули: Halo, Circularity, CPU Temp и Syncthing",
         title_en: "Bundled Halo, Circularity, CPU Temp and Syncthing",

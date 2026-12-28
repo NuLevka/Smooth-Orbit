@@ -54,6 +54,13 @@ impl App {
             self.close_menu();
         }
         match a {
+            Act::OrbitTool(action) => {
+                use std::os::windows::process::CommandExt;
+                let exe=std::env::current_exe().unwrap_or_default().with_file_name("OrbitTools.exe");
+                if std::process::Command::new(exe).arg(action).creation_flags(0x08000000).spawn().is_err() {
+                    self.say("Smooth Orbit", "OrbitTools.exe недоступен");
+                }
+            }
             Act::RefreshHalo=>{
                 if !self.st.cfg.bar.show_halo { return; }
                 if self.st.devices.refreshing{return}

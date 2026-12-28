@@ -283,7 +283,7 @@ pub fn wallpapers(link: &Link) {
 }
 
 static QUERY: AtomicU64 = AtomicU64::new(0);
-pub fn files(link: &Link, query: String) {
+pub fn files(link: &Link, query: String, everything: bool) {
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
@@ -291,7 +291,7 @@ pub fn files(link: &Link, query: String) {
         // Something else may be typed in the meantime.
         let current = || QUERY.load(SeqCst) == turn;
         if !current(){ return; }
-        if let Some(hits) = os::everything::search(&query, MAX) {
+        if let Some(hits) = everything.then(|| os::everything::search(&query, MAX)).flatten() {
             if current(){link.send(Msg::Files(query, hits));}
             return;
         }
@@ -419,12 +419,19 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
             all.extend(t3);
         }
         for s in &cfg.sources {
-            let own = match s.starts_with("https://") {
+            let mut own = match s.starts_with("https://") {
                 true => usage::own(&fetched(s), s, os::util::now()),
                 false => std::fs::read_to_string(s).map(|t| usage::own(&t, s, age(s.as_ref()).unwrap_or(0))).unwrap_or_default(),
             };
+            if s.to_ascii_lowercase().replace(char::from(92),"/").ends_with("/smoothantigravity/limits.json") {
+                if cfg.antigravity == Some(false) { own.clear(); }
+                for p in &mut own { usage::gravity_label(p); }
+            }
             found.own.push(own.len());
             all.extend(own);
+        }
+        if cfg.antigravity == Some(true) && !all.iter().any(|p|p.maker=="Antigravity" && p.name=="Gemini") {
+            all.extend(agy_limits().unwrap_or_default());
         }
         all = usage::merge(all);
         // Claude and Codex first, accounts of one service together.
@@ -450,6 +457,29 @@ fn fetched(url: &str) -> String {
     kept.push((url.into(), Instant::now(), text.clone()));
     text
 }
+fn agy_limits() -> Option<Vec<Plan>> {
+    use std::{io::Read,process::{Command,Stdio},os::windows::process::CommandExt};
+    let path=PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("agy/bin/agy.exe");
+    if !path.is_file(){return None}
+    let mut child=Command::new(path).args(["usage","--json"]).creation_flags(0x08000000)
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let out=child.stdout.take()?;
+    let reader=std::thread::spawn(move|| {
+        let mut text=String::new();
+        out.take(1<<20).read_to_string(&mut text).ok()?;
+        Some(text)
+    });
+    let deadline=Instant::now()+Duration::from_secs(10);
+    loop {
+        match child.try_wait(){
+            Ok(Some(s)) if s.success()=>break,
+            Ok(None) if Instant::now()<deadline=>std::thread::sleep(Duration::from_millis(100)),
+            _=>{let _=child.kill();let _=child.wait();return None}
+        }
+    }
+    Some(usage::gravity(&reader.join().ok()??,os::util::now()))
+}
+
 fn codex() -> Option<Plan> {
     use std::io::{Read, Seek, SeekFrom};
     let root = PathBuf::from(std::env::var_os("USERPROFILE")?).join(r".codex\sessions");

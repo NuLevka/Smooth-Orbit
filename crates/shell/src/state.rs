@@ -84,10 +84,12 @@ pub enum Page {
     Ai,
     Feeds,
     Privacy,
+    Modules, Battery, Transfer, Convert, Index, Vpn, Sync, Clipboard, Sensors,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Meters, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const TOOLS: [Page; 8] = [Page::Battery,Page::Transfer,Page::Convert,Page::Index,Page::Vpn,Page::Sync,Page::Clipboard,Page::Sensors];
+    pub const ALL: [Page; 13] = [Page::General, Page::Look, Page::Bar, Page::Meters, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::Modules, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -157,6 +159,7 @@ pub type Change = Rc<dyn Fn(&mut Config)>;
 /// What happens when something is clicked.
 #[derive(Clone)]
 pub enum Act {
+    OrbitTool(&'static str),
     Incy,
     RefreshHalo,
     HaloHide(String),
