@@ -6,6 +6,21 @@ $installDir=Join-Path $env:LOCALAPPDATA 'Programs\SmoothOrbit'
 $profileDir=Join-Path $env:LOCALAPPDATA 'SmoothOrbit'
 $edition=if($enhanced){'Enhanced'}else{'Standard'}
 $utf=New-Object System.Text.UTF8Encoding($false)
+try{[Console]::OutputEncoding=$utf;$OutputEncoding=$utf}catch{}
+function Resolve-OrbitPath($p){
+    if([string]::IsNullOrWhiteSpace($p)){return ''}
+    try {
+        if(Test-Path -LiteralPath $p){return (Get-Item -LiteralPath $p).FullName.TrimEnd('\')}
+        return [IO.Path]::GetFullPath($p).TrimEnd('\')
+    } catch {return $p.TrimEnd('\')}
+}
+function Write-OrbitInstallError($err){
+    try {
+        $null=New-Item -ItemType Directory -Force -Path $profileDir
+        $line='['+[DateTime]::Now.ToString('yyyy-MM-dd HH:mm:ss')+'] '+($err.ToString())
+        [IO.File]::AppendAllText((Join-Path $profileDir 'install-error.log'),($line+[Environment]::NewLine),$utf)
+    } catch {}
+}
 function Get-OrbitHash($name){
     $algo=[Security.Cryptography.SHA256]::Create()
     $stream=[IO.File]::OpenRead($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($name))
@@ -21,15 +36,16 @@ function Test-OrbitPackage {
         $seen[$file]=$true
         if((Get-OrbitHash $file) -ne $expected){throw "Checksum mismatch ($file)"}
     }
-    foreach($f in Get-ChildItem -File -Recurse){
-        $rel=$f.FullName.Substring($PSScriptRoot.Length+1).Replace('\','/')
+    $root=Resolve-OrbitPath $PSScriptRoot
+    foreach($f in Get-ChildItem -LiteralPath $root -File -Recurse){
+        $rel=$f.FullName.Substring($root.Length+1).Replace('\','/')
         if($rel -ne 'SHA256SUMS' -and !$seen[$rel]){throw "Unknown file ($rel). Extract into a clean folder."}
     }
     foreach($need in 'bin/smooth.exe','bin/Silky/send.exe','config.toml','Install.ps1','modules/servers.py'){
         if(!$seen[$need]){throw "Missing $need"}
     }
 }
-Test-OrbitPackage
+try{Test-OrbitPackage}catch{if($Update){Write-OrbitInstallError $_};throw}
 if($VerifyOnly){Write-Output "Verified Smooth Orbit $edition";exit 0}
 if($TestFolder){
     if(Test-Path -LiteralPath $TestFolder){throw 'Use a new empty test location'}
@@ -66,7 +82,7 @@ if(!$Update -and !$TestFolder){
     }
     $title=Add-Control Label 'Smooth Orbit' 28 20 326 46
     $title.Font=New-Object Drawing.Font('Segoe UI Semibold',22)
-    $badge=Add-Control Label "1.0.2   /   $edition" 366 35 180 28
+    $badge=Add-Control Label "1.0.3   /   $edition" 366 35 180 28
     $badge.ForeColor=[Drawing.Color]::SkyBlue
     $null=Add-Control Label 'Выбери модули для этого компьютера' 32 78 500 25
     $start=Add-Control CheckBox 'Запускать панель при входе в Windows' 32 118 492 30
@@ -154,9 +170,44 @@ function Set-IncyTray {
         [IO.File]::Replace($tmp,$pref,($pref+'.orbit-'+[DateTime]::UtcNow.Ticks+'.bak'))
     }
 }
+function Get-OrbitDirProcesses($dir){
+    $prefix=(Resolve-OrbitPath $dir).TrimEnd('\')+'\'
+    @(Get-Process -Name 'smooth','send' -ErrorAction SilentlyContinue | Where-Object {
+        $p=$null
+        try{$p=$_.Path}catch{}
+        $p -and (Resolve-OrbitPath $p).StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)
+    })
+}
+function Stop-OrbitDirProcesses($dir,$liveExe){
+    if(Test-Path -LiteralPath $liveExe){
+        try{& $liveExe --quit |Out-Null}catch{}
+    }
+    for($i=0;$i -lt 32;$i++){
+        if((Get-OrbitDirProcesses $dir).Count -eq 0){return}
+        Start-Sleep -Milliseconds 250
+    }
+    foreach($proc in Get-OrbitDirProcesses $dir){
+        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    }
+    for($i=0;$i -lt 20;$i++){
+        if((Get-OrbitDirProcesses $dir).Count -eq 0){return}
+        Start-Sleep -Milliseconds 250
+    }
+    $stuck=(Get-OrbitDirProcesses $dir | ForEach-Object {$_.ProcessName+' (PID '+$_.Id+')'}) -join ', '
+    if($stuck){throw "Не удалось закрыть процессы Smooth Orbit: $stuck"}
+}
 if(!$TestFolder){
-    $other=Get-Process smooth -ErrorAction SilentlyContinue|Where-Object {$_.Path -and $_.Path -ne $live}
-    if($other){throw 'Закрой другую редакцию Smooth перед установкой Orbit.'}
+    $liveCanon=Resolve-OrbitPath $live
+    $other=@(Get-Process smooth -ErrorAction SilentlyContinue | Where-Object {
+        $p=$null
+        try{$p=$_.Path}catch{}
+        $p -and ((Resolve-OrbitPath $p) -ine $liveCanon)
+    })
+    if($other.Count -gt 0){
+        $msg='Закрой другую редакцию Smooth перед установкой Orbit.'
+        if($Update){Write-OrbitInstallError $msg}
+        throw $msg
+    }
     if($startIncy){Set-IncyTray}
 }
 $null=New-Item -ItemType Directory -Force -Path $profileDir
@@ -169,9 +220,8 @@ if($withSync){Copy-Item '.\Syncthing.md','.\LAN.txt','.\Server.txt' $stage}
 if($withVpn){Copy-Item '.\modules\servers.py' $stage}
 Copy-Item '.\LICENSE','.\README.md','.\NOTICE.md' $stage
 if((Get-OrbitHash "$stage\smooth.exe") -ne (Get-OrbitHash '.\bin\smooth.exe')){throw 'Copy failed'}
-if((Test-Path $live) -and !$TestFolder){
-    & $live --quit |Out-Null
-    Start-Sleep -Seconds 3
+if((Test-Path -LiteralPath $installDir) -and !$TestFolder){
+    try{Stop-OrbitDirProcesses $installDir $live}catch{if($Update){Write-OrbitInstallError $_};throw}
 }
 $hadConfig=Test-Path $config
 if($hadConfig){$raw=[IO.File]::ReadAllText($config)}else{$raw=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'config.toml'))}
@@ -180,9 +230,26 @@ if(!$Update -or !$hadConfig){
     $settings=Set-Setting $settings 'show_incy' $withVpn
     $settings=Set-Setting $settings 'show_sync' $withSync
 }
-if(Test-Path $installDir){
-    if(!(Test-Path $live)){throw 'Найден посторонний каталог на месте установки.'}
-    Move-Item -LiteralPath $installDir -Destination $backup
+if(Test-Path -LiteralPath $installDir){
+    if(!(Test-Path -LiteralPath $live)){throw 'Найден посторонний каталог на месте установки.'}
+    $moved=$false
+    for($i=0;$i -lt 6;$i++){
+        try {
+            Move-Item -LiteralPath $installDir -Destination $backup -ErrorAction Stop
+            $moved=$true
+            break
+        } catch {
+            if($i -eq 5){
+                if($Update){Write-OrbitInstallError $_}
+                if(!$TestFolder -and (Test-Path -LiteralPath $live)){
+                    try{Start-Process -FilePath $live -WorkingDirectory $installDir |Out-Null}catch{}
+                }
+                throw
+            }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    if(!$moved){throw 'Не удалось переместить текущий каталог установки.'}
 }
 try {
     Move-Item -LiteralPath $stage -Destination $installDir
@@ -194,10 +261,11 @@ try {
     if($process.HasExited){throw 'Orbit не запустился.'}
     if(Test-Path -LiteralPath $backup){Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue}
 } catch {
-    if(Test-Path $installDir){Move-Item -LiteralPath $installDir -Destination ($stage+'.failed')}
-    if(Test-Path $backup){Move-Item -LiteralPath $backup -Destination $installDir}
+    if($Update){Write-OrbitInstallError $_}
+    if(Test-Path -LiteralPath $installDir){Move-Item -LiteralPath $installDir -Destination ($stage+'.failed')}
+    if(Test-Path -LiteralPath $backup){Move-Item -LiteralPath $backup -Destination $installDir}
     if($hadConfig){[IO.File]::WriteAllText($config,$raw,$utf)}
-    if(Test-Path $live){Start-Process -FilePath $live}
+    if(!$TestFolder -and (Test-Path -LiteralPath $live)){Start-Process -FilePath $live -WorkingDirectory $installDir}
     throw
 }
 Set-OrbitShortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Smooth Orbit.lnk') $live $false

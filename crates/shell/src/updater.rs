@@ -1,15 +1,21 @@
 //! Public, anonymous release checks.
 use crate::jobs::{Link, Msg};
 use smooth_core::changelog::is_newer;
-use smooth_platform::web;
+use smooth_platform::{util, web};
+use std::fs::OpenOptions;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use windows::Win32::System::Threading::{CREATE_NO_WINDOW, DETACHED_PROCESS};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use windows::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW};
 
 const MAX_ZIP_BYTES: usize = 64 << 20;
 const MAX_SUMS_BYTES: usize = 1 << 20;
 const MAX_API_BYTES: usize = 2 << 20;
+const INSTALLER_TIMEOUT: Duration = Duration::from_secs(90);
+const INSTALLER_POLL: Duration = Duration::from_millis(250);
+const STAGE_PREFIX: &str = "SmoothOrbit-";
+const STALE_STAGE_AGE: Duration = Duration::from_secs(3600);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseInfo {
@@ -245,7 +251,101 @@ fn find_install_ps1(dir: &Path) -> Option<PathBuf> {
     None
 }
 
+fn powershell_exe() -> PathBuf {
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        let full = PathBuf::from(root)
+            .join("System32")
+            .join("WindowsPowerShell")
+            .join("v1.0")
+            .join("powershell.exe");
+        if full.is_file() {
+            return full;
+        }
+    }
+    PathBuf::from("powershell.exe")
+}
+
+fn installer_creation_flags() -> u32 {
+    // CREATE_NO_WINDOW and DETACHED_PROCESS are mutually exclusive in CreateProcessW.
+    // CREATE_NO_WINDOW keeps a hidden console host so PowerShell runs reliably without flashing a window,
+    // while CREATE_NEW_PROCESS_GROUP isolates it from parent console signals.
+    CREATE_NO_WINDOW.0 | CREATE_NEW_PROCESS_GROUP.0
+}
+
+fn cleanup_stale_stages(temp_root: &Path, max_age: Duration) {
+    let Ok(entries) = std::fs::read_dir(temp_root) else {
+        return;
+    };
+    let now = SystemTime::now();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if !name_str.starts_with(STAGE_PREFIX) {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_dir() {
+            continue;
+        }
+        let old = max_age.is_zero()
+            || meta
+                .modified()
+                .ok()
+                .and_then(|m| now.duration_since(m).ok())
+                .is_some_and(|age| age >= max_age);
+        if old {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+fn is_ps_boilerplate(line: &str) -> bool {
+    let l = line.trim();
+    if l.is_empty() {
+        return true;
+    }
+    l.starts_with("At ")
+        || l.starts_with("в ")
+        || l.starts_with("+ ")
+        || l == "+"
+        || l.starts_with("CategoryInfo")
+        || l.starts_with("FullyQualifiedErrorId")
+        || l.chars().all(|c| matches!(c, '~' | '+' | '-' | ' ' | '\t'))
+}
+
+fn first_meaningful_line(log: &str) -> Option<String> {
+    let clean = log.trim_start_matches('\u{feff}');
+    for raw in clean.lines() {
+        let trimmed = raw.trim();
+        if is_ps_boilerplate(trimmed) {
+            continue;
+        }
+        let mut s: String = trimmed.chars().take(180).collect();
+        if trimmed.chars().count() > 180 {
+            s.push('…');
+        }
+        return Some(s);
+    }
+    None
+}
+
+fn summarize_installer_failure(code: Option<i32>, log: &str) -> String {
+    let detail = first_meaningful_line(log);
+    match (code, detail) {
+        (Some(0), None) => "Installer exited without restarting Orbit (see update.log)".into(),
+        (Some(c), Some(msg)) if c != 0 => format!("Installer failed (exit {c}): {msg}"),
+        (_, Some(msg)) => format!("Installer failed: {msg}"),
+        (Some(c), None) => format!("Installer failed (exit {c}) — see update.log"),
+        (None, None) => "Installer failed — see update.log".into(),
+    }
+}
+
 pub fn download_and_install(info: ReleaseInfo, link: Link) {
+    cleanup_stale_stages(&std::env::temp_dir(), STALE_STAGE_AGE);
 
     let expected_sha = info.sums_url.as_deref().and_then(|u| {
         download_asset_bytes(u, MAX_SUMS_BYTES, |_| {}).ok().and_then(|b| {
@@ -281,8 +381,8 @@ pub fn download_and_install(info: ReleaseInfo, link: Link) {
         }
     }
 
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
-    let stage = std::env::temp_dir().join(format!("SmoothOrbit-{}-{stamp}",std::process::id()));
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let stage = std::env::temp_dir().join(format!("{STAGE_PREFIX}{}-{stamp}", std::process::id()));
     if let Err(e) = std::fs::create_dir(&stage) {
         link.send(Msg::UpdateState(UpdateState::Error(e.to_string())));
         return;
@@ -294,23 +394,35 @@ pub fn download_and_install(info: ReleaseInfo, link: Link) {
         return;
     }
 
+    let ps = powershell_exe();
     let extract_dir = stage.join("unpacked");
     let zp = zip_path.display().to_string().replace('\'', "''");
     let ed = extract_dir.display().to_string().replace('\'', "''");
     let expand_cmd = format!(
         "$ErrorActionPreference='Stop';Add-Type -AssemblyName System.IO.Compression.FileSystem;$base=[IO.Path]::GetFullPath('{ed}')+'\\';[void][IO.Directory]::CreateDirectory($base);$z=[IO.Compression.ZipFile]::OpenRead('{zp}');try{{foreach($e in $z.Entries){{if([string]::IsNullOrEmpty($e.Name)){{continue}};$dest=[IO.Path]::GetFullPath([IO.Path]::Combine($base,$e.FullName));if(!$dest.StartsWith($base,[StringComparison]::OrdinalIgnoreCase)){{throw 'Invalid archive path'}};[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest));$in=$e.Open();try{{$out=[IO.File]::Create($dest);try{{$in.CopyTo($out)}}finally{{$out.Dispose()}}}}finally{{$in.Dispose()}}}}}}finally{{$z.Dispose()}}"
     );
-    let status = Command::new("powershell.exe")
+    match Command::new(&ps)
         .args(["-NoProfile", "-Command", &expand_cmd])
         .creation_flags(CREATE_NO_WINDOW.0)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    if !matches!(status, Ok(s) if s.success()) {
-        let _ = std::fs::remove_dir_all(&stage);
-        link.send(Msg::UpdateState(UpdateState::Error("Archive unpack failed".into())));
-        return;
+        .output()
+    {
+        Ok(out) if out.status.success() => {}
+        Ok(out) => {
+            let _ = std::fs::remove_dir_all(&stage);
+            let err_txt = String::from_utf8_lossy(&out.stderr);
+            let msg = match first_meaningful_line(&err_txt) {
+                Some(line) => format!("Archive unpack failed: {line}"),
+                None => "Archive unpack failed".into(),
+            };
+            link.send(Msg::UpdateState(UpdateState::Error(msg)));
+            return;
+        }
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&stage);
+            link.send(Msg::UpdateState(UpdateState::Error(format!("Archive unpack failed: {e}"))));
+            return;
+        }
     }
 
     let Some(install_ps1) = find_install_ps1(&extract_dir) else {
@@ -322,7 +434,23 @@ pub fn download_and_install(info: ReleaseInfo, link: Link) {
     link.send(Msg::UpdateState(UpdateState::Installing(info.tag.clone())));
 
     let work_dir = install_ps1.parent().unwrap_or(&extract_dir);
-    let spawn = Command::new("powershell.exe")
+    let data_dir = util::data_dir();
+    let _ = std::fs::create_dir_all(&data_dir);
+    let log_path = data_dir.join("update.log");
+    let (stdout_io, stderr_io) = match OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(&log_path)
+    {
+        Ok(out_file) => match out_file.try_clone() {
+            Ok(err_file) => (Stdio::from(out_file), Stdio::from(err_file)),
+            Err(_) => (Stdio::from(out_file), Stdio::null()),
+        },
+        Err(_) => (Stdio::null(), Stdio::null()),
+    };
+
+    let mut child = match Command::new(&ps)
         .args([
             "-NoProfile",
             "-ExecutionPolicy",
@@ -332,14 +460,52 @@ pub fn download_and_install(info: ReleaseInfo, link: Link) {
             "-Update",
         ])
         .current_dir(work_dir)
-        .creation_flags(CREATE_NO_WINDOW.0 | DETACHED_PROCESS.0)
+        .creation_flags(installer_creation_flags())
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    if let Err(e) = spawn {
-        let _ = std::fs::remove_dir_all(&stage);
-        link.send(Msg::UpdateState(UpdateState::Error(e.to_string())));
+        .stdout(stdout_io)
+        .stderr(stderr_io)
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&stage);
+            link.send(Msg::UpdateState(UpdateState::Error(format!("Installer launch failed: {e}"))));
+            return;
+        }
+    };
+
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                // Brief grace period in case a graceful quit signal is already shutting us down.
+                std::thread::sleep(Duration::from_millis(500));
+                let log_bytes = std::fs::read(&log_path).unwrap_or_default();
+                let log_text = String::from_utf8_lossy(&log_bytes);
+                let _ = std::fs::remove_dir_all(&stage);
+                let msg = summarize_installer_failure(status.code(), &log_text);
+                link.send(Msg::UpdateState(UpdateState::Error(msg)));
+                return;
+            }
+            Ok(None) => {
+                if started.elapsed() >= INSTALLER_TIMEOUT {
+                    let log_bytes = std::fs::read(&log_path).unwrap_or_default();
+                    let log_text = String::from_utf8_lossy(&log_bytes);
+                    let msg = match first_meaningful_line(&log_text) {
+                        Some(line) => format!("Installer timed out: {line}"),
+                        None => "Installer timed out — see update.log".into(),
+                    };
+                    link.send(Msg::UpdateState(UpdateState::Error(msg)));
+                    return;
+                }
+                std::thread::sleep(INSTALLER_POLL);
+            }
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&stage);
+                link.send(Msg::UpdateState(UpdateState::Error(format!("Installer monitor error: {e}"))));
+                return;
+            }
+        }
     }
 }
 
@@ -381,5 +547,52 @@ mod tests {
             sha256_hex(b"abc").unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn creation_flags_exclude_detached_process() {
+        use windows::Win32::System::Threading::DETACHED_PROCESS;
+        let flags = installer_creation_flags();
+        assert_ne!(flags & CREATE_NO_WINDOW.0, 0);
+        assert_ne!(flags & CREATE_NEW_PROCESS_GROUP.0, 0);
+        assert_eq!(flags & DETACHED_PROCESS.0, 0);
+    }
+
+    #[test]
+    fn installer_error_summary_extracts_message() {
+        let ps_err = "\r\nAt C:\\Temp\\Install.ps1:159 char:16\r\n+     throw 'Access denied'\r\n+     ~~~~~~~~~~~~~~~~~~~~~\r\nAccess to the path is denied.\r\n    + CategoryInfo : PermissionDenied\r\n";
+        assert_eq!(
+            summarize_installer_failure(Some(1), ps_err),
+            "Installer failed (exit 1): Access to the path is denied."
+        );
+        assert_eq!(
+            summarize_installer_failure(Some(0), ""),
+            "Installer exited without restarting Orbit (see update.log)"
+        );
+        assert_eq!(
+            summarize_installer_failure(Some(1), ""),
+            "Installer failed (exit 1) — see update.log"
+        );
+        let cyrillic = "Ошибка ".repeat(40);
+        let summary = summarize_installer_failure(Some(1), &cyrillic);
+        assert!(summary.starts_with("Installer failed (exit 1): Ошибка "));
+        assert!(summary.ends_with('…'));
+    }
+
+    #[test]
+    fn stale_stage_cleanup_only_removes_old_orbit_dirs() {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let root = std::env::temp_dir().join(format!("smooth-updater-test-{}-{stamp}", std::process::id()));
+        let orbit_dir = root.join("SmoothOrbit-999-1");
+        let other_dir = root.join("OtherApp-1");
+        std::fs::create_dir_all(&orbit_dir).unwrap();
+        std::fs::create_dir_all(&other_dir).unwrap();
+        cleanup_stale_stages(&root, Duration::from_secs(3600));
+        assert!(orbit_dir.is_dir());
+        assert!(other_dir.is_dir());
+        cleanup_stale_stages(&root, Duration::ZERO);
+        assert!(!orbit_dir.exists());
+        assert!(other_dir.is_dir());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

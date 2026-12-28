@@ -1,9 +1,9 @@
 <p align="center"><img src="docs/logo.png" width="92" alt="Smooth Orbit"></p>
 <h1 align="center">Smooth Orbit</h1>
-<p align="center">Модульная плавающая панель задач и док для Windows 11 · x64 · v1.0.2</p>
+<p align="center">Модульная плавающая панель задач и док для Windows 11 · x64 · v1.0.3</p>
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-11%20x64-0078D4?style=flat-square" alt="Windows 11 x64">
-  <img src="https://img.shields.io/badge/Release-v1.0.2-FF791A?style=flat-square" alt="Release v1.0.2">
+  <img src="https://img.shields.io/badge/Release-v1.0.3-FF791A?style=flat-square" alt="Release v1.0.3">
   <img src="https://img.shields.io/badge/License-GPL--3.0-4C8DFF?style=flat-square" alt="GPL-3.0">
 </p>
 <p align="center">

@@ -801,7 +801,7 @@ fn rows(l: &mut List, p: Page) {
                                 l.button(tr("You are up to date"), &format!("v{} ({})", smooth_core::VERSION, repo), tr("Check"), Act::CheckUpdate);
                             }
                             crate::updater::UpdateState::Error(msg) => {
-                                l.button(tr("Update check failed"), msg, tr("Retry"), Act::CheckUpdate);
+                                l.button(tr("Update failed"), msg, tr("Retry"), Act::CheckUpdate);
                                 l.button(tr("Open Releases"), repo, tr("Open"), Act::Url(format!("https://github.com/{repo}/releases")));
                             }
                             crate::updater::UpdateState::Idle => {

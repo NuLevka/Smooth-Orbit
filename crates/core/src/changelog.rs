@@ -34,6 +34,34 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.0.3",
+        build: "1.0.3",
+        date: "2026-12-28",
+        kind: "Patch",
+        title_ru: "Надёжное обновление внутри приложения",
+        title_en: "Reliable in-app updates and installer hardening",
+        added_ru: &[],
+        added_en: &[],
+        improved_ru: &[
+            "Установщик теперь записывает диагностику обновления в update.log внутри папки профиля SmoothOrbit и очищает старые временные каталоги %TEMP%\\SmoothOrbit-*.",
+            "Install.ps1 нормализует пути (включая короткие имена 8.3) и повторяет перенос каталога при кратковременной блокировке антивирусом, с безопасным перезапуском прежней версии при сбое.",
+        ],
+        improved_en: &[
+            "The updater now writes installer diagnostics to update.log in the SmoothOrbit profile folder and cleans up stale %TEMP%\\SmoothOrbit-* staging folders.",
+            "Install.ps1 now canonicalizes paths (including 8.3 short paths) and retries directory swaps on brief AV/handle locks, restarting the previous build safely on failure.",
+        ],
+        fixed_ru: &[
+            "Исправлен запуск PowerShell-установщика: удалён конфликтующий флаг DETACHED_PROCESS в сочетании с CREATE_NO_WINDOW (заменён на CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP).",
+            "Апдейтер теперь отслеживает завершение и таймаут установщика вместо бесконечного зависания на надписи «Установка обновления…» и показывает реальную причину сбоя.",
+            "Install.ps1 теперь дожидается завершения всех процессов из каталога установки (smooth.exe, сторожевой процесс --watch и LocalSend send.exe) перед заменой файлов.",
+        ],
+        fixed_en: &[
+            "Fixed PowerShell installer launch by removing the conflicting DETACHED_PROCESS flag paired with CREATE_NO_WINDOW (now uses CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP).",
+            "The updater now monitors installer exit status and timeout instead of staying stuck on 'Installing update...' forever, surfacing the actual error in Settings.",
+            "Install.ps1 now waits for all processes running inside the install directory (smooth.exe, the --watch guard, and LocalSend send.exe) to exit before swapping directories.",
+        ],
+    },
+    Note {
         version: "1.0.2",
         build: "1.0.2",
         date: "2026-12-27",
