@@ -36,7 +36,7 @@ fn job(action:&str,files:Vec<String>,peer:Option<Value>)->Result<Value,String>{
     let (mut cmd,payload)=if action=="scan"||action=="send"{
         (Command::new(dir.join("send.exe")),json!({"peer":peer,"files":files}))
     }else{
-        let converter=dir.join("Circularity");
+        let converter=dir;
         let mut cmd=Command::new(converter.join("Silky.exe"));
         cmd.current_dir(converter);
         (cmd,json!(files))

@@ -469,7 +469,7 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             if smooth_core::module("Syncthing.md") { l.toggle("Syncthing", "", cfg.bar.show_sync, |c| c.bar.show_sync ^= true); }
-            if smooth_core::module("servers.py") { l.toggle("Incy VPN", "", cfg.bar.show_incy, |c| c.bar.show_incy ^= true); }
+            if smooth_core::module("incy.enabled") { l.toggle("Incy VPN", "", cfg.bar.show_incy, |c| c.bar.show_incy ^= true); }
             l.note(tr("Drag islands along the bar; right-click to pin."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray && Meter::from_island(*i).is_none()) {
@@ -527,8 +527,11 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             if m.cpu && m.cpu_temp != TempShow::Off {
-                l.button("CPU-Temp.exe", tr("Optional CPU sensor, requires PawnIO and admin rights"), tr("Open Releases"),
-                    Act::Url("https://github.com/NuLevka/Smooth-Orbit/releases/tag/v1.0.5".into()));
+                if let Ok(exe) = std::env::current_exe() {
+                    let setup = exe.with_file_name("CPU-Temp.exe");
+                    l.button("CPU Temp", tr("Manage the CPU sensor and PawnIO"), tr("Open"),
+                        Act::Url(setup.to_string_lossy().into_owned()));
+                }
             }
             if m.gpu && m.gpu_temp != TempShow::Off {
                 l.note(tr("GPU temperature is detected automatically on supported hardware."));

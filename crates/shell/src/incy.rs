@@ -94,7 +94,7 @@ pub fn start(link:Link)->SyncSender<bool>{
  std::thread::sleep(Duration::from_secs(8));}
  });
  let (tx,rx)=mpsc::sync_channel(1);
- if !smooth_core::module("servers.py") { return tx; }
+ if !smooth_core::module("incy.enabled") { return tx; }
  util::thread("incy-status",move ||{
   let prefs=PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"AppData\Roaming\incy\preferences.json");
   let mut stamp=None;

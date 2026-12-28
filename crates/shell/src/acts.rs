@@ -40,12 +40,9 @@ impl App {
         d.busy=true;
         let link=self.link.clone();
         util::thread("servers",move||{
-            use std::{os::windows::process::CommandExt,process::{Command,Stdio},path::PathBuf};
-            let exe=std::env::var_os("SMOOTH_PYTHON").map(PathBuf::from).unwrap_or_else(||{
-                let scoop=PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"scoop\apps\python\current\python.exe");
-                if scoop.is_file(){scoop}else{PathBuf::from("python")}
-            });
-            let result=Command::new(exe).args(["-I","-B","-X","utf8"]).arg(std::env::current_exe().unwrap_or_default().with_file_name("servers.py")).arg(&k)
+            use std::{os::windows::process::CommandExt,process::{Command,Stdio}};
+            let exe=std::env::current_exe().unwrap_or_default().with_file_name("Silky").join("Silky.exe");
+            let result=Command::new(exe).arg("--servers").arg(&k)
                 .creation_flags(0x08000000).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().and_then(|v|serde_json::from_slice(&v.stdout).ok());
             link.send(jobs::Msg::Servers(result));
         });
@@ -101,15 +98,28 @@ impl App {
                 let link=self.link.clone();
                 let result=std::thread::Builder::new().name("syncthing".into()).spawn(move || {
                     use std::{os::windows::process::CommandExt,process::{Command,Stdio}};
-                    let code=Command::new("syncthing.exe").arg("browser")
-                        .creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+                    let local = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
+                    let bundled = std::env::current_exe().unwrap_or_default()
+                        .with_file_name("syncthing-windows-amd64-v2.2.0").join("syncthing.exe");
+                    let mut cmd=Command::new(bundled);
+                    // Never migrate an existing user's database. For a fresh install,
+                    // start the bundled server only on an explicit click.
+                    let external=local.join(r"Syncthing\config.xml").is_file()
+                        || std::env::var_os("STHOMEDIR").is_some() || std::env::var_os("STCONFDIR").is_some();
+                    if external {
+                        cmd.arg("browser");
+                    } else {
+                        cmd.arg("--home").arg(util::data_dir().join("SyncProfile")).args(["serve","--no-upgrade"]);
+                    }
+                    let code=cmd.creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
                         .spawn().ok().map(|mut child|{
-                            let deadline=Instant::now()+Duration::from_secs(90);
+                            let deadline=Instant::now()+Duration::from_secs(3);
                             loop {
                                 match child.try_wait(){
                                     Ok(Some(status))=>break status.code().unwrap_or(1),
                                     Ok(None) if Instant::now()<deadline=>std::thread::sleep(Duration::from_millis(100)),
-                                    _=>{let _=child.kill();let _=child.wait();break 8;}
+                                    Ok(None)=>break 0,
+                                    Err(_)=>break 8,
                                 }
                             }
                         }).unwrap_or(-1);

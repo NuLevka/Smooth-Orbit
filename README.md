@@ -7,9 +7,9 @@
   <img src="https://img.shields.io/badge/License-GPL--3.0-4C8DFF?style=flat-square" alt="GPL-3.0">
 </p>
 <p align="center">
-  <a href="https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Standard.zip"><b>Скачать Standard</b></a>
+  <a href="https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Standard-Full.zip"><b>Скачать Standard</b></a>
   ·
-  <a href="https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Enhanced.zip"><b>Скачать Enhanced</b></a>
+  <a href="https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Enhanced-Full.zip"><b>Скачать Enhanced</b></a>
   ·
   <a href="CHANGELOG.md">Что нового</a>
 </p>
@@ -21,8 +21,8 @@
 
 **Smooth Orbit** is an independent GPL-3.0 fork of [Smooth](https://github.com/fursonek/smooth) by **Nulevka** for Windows 11 x64. It replaces or complements the taskbar with floating glass islands: centered app dock, dynamic pill (media/timer/notifications/2FA codes), independent system meters (RAM, CPU, GPU, Network, Disk), AI usage rings & 7-day chart, clipboard stash, **Halo Battery** peripheral monitor, built-in **LocalSend v2** two-way file transfer, unified RGB/HEX accent picker, and draggable settings.
 
-- **Standard** (`Smooth-Orbit-Standard.zip`) — standalone desktop panel with all core features, LocalSend v2, and optional Incy VPN integration.
-- **Enhanced** (`Smooth-Orbit-Enhanced.zip`) — everything in Standard plus optional **Syncthing** launcher and guides (`LAN.txt`, `Server.txt`) for building a private cross-device **AI-Memory** (Obsidian + Syncthing) vault for AI coding assistants.
+- **Standard** (`Smooth-Orbit-Standard-Full.zip`) — standalone desktop panel with all core features, LocalSend v2, and optional Incy VPN integration.
+- **Enhanced** (`Smooth-Orbit-Enhanced-Full.zip`) — everything in Standard plus optional **Syncthing** launcher and guides (`LAN.txt`, `Server.txt`) for building a private cross-device **AI-Memory** (Obsidian + Syncthing) vault for AI coding assistants.
 - **Install**: download a ZIP from [Releases](https://github.com/NuLevka/Smooth-Orbit/releases/latest), verify its SHA-256 against `SHA256SUMS.txt`, extract into a clean folder, and run `Install.cmd` (no admin rights required). Full setup commands, firewall rules, and update safety table are below.
 - **Attribution**: based on [fursonek/smooth](https://github.com/fursonek/smooth). Source and build instructions: [BUILD.md](BUILD.md) · [NOTICE.md](NOTICE.md).
 
@@ -72,7 +72,7 @@
 | Возможность | Standard | Enhanced |
 | --- | :---: | :---: |
 | Вся панель, виджеты, датчики, единая RGB/HEX-палитра, лимиты ИИ | ✓ | ✓ |
-| Двусторонняя передача файлов **LocalSend v2** и мост **Circularity** | ✓ | ✓ |
+| Двусторонняя передача файлов **LocalSend v2** и встроенная конвертация **Circularity** | ✓ | ✓ |
 | Опциональная интеграция с **Incy VPN** (список серверов, пинг, запуск в трее) | По выбору | По выбору |
 | Кнопка **Syncthing** и руководства для **LAN** и **VPS/VDS** (база **AI-Memory**) | — | По выбору |
 
@@ -91,13 +91,16 @@
 
 ### 1. Базовая установка (права администратора НЕ нужны)
 
-1. Скачай **`Smooth-Orbit-Standard.zip`** или **`Smooth-Orbit-Enhanced.zip`** из [последнего релиза](https://github.com/NuLevka/Smooth-Orbit/releases/latest) (архив `Source code` нужен только для сборки из исходников).
+**Для установки без интернета выбирай Full.** Обе редакции включают Halo Battery 2.1.1 и Circularity 0.8.1 с FFmpeg и средой .NET. ZIP без суффикса Full нужен для совместимости с автообновлением 1.0.4. Он автоматически загружает те же два компонента из официальных релизов GitHub при установке. В обоих случаях установщик сверяет SHA-256 до распаковки и замены рабочей версии.
+
+
+1. Скачай **`Smooth-Orbit-Standard-Full.zip`** или **`Smooth-Orbit-Enhanced-Full.zip`** из [последнего релиза](https://github.com/NuLevka/Smooth-Orbit/releases/latest) (архив `Source code` нужен только для сборки из исходников).
 2. Распакуй архив в **новую пустую папку** и закрой другие версии Smooth.
 3. При желании проверь хэш (сравни с `SHA256SUMS.txt` из релиза) и сними метку Windows «из интернета» в **обычном PowerShell**:
 
 ```powershell
 # Проверка SHA-256 (подставь имя скачанного файла)
-Get-FileHash .\Smooth-Orbit-Standard.zip -Algorithm SHA256
+Get-FileHash .\Smooth-Orbit-Standard-Full.zip -Algorithm SHA256
 
 # Снять блокировку SmartScreen с распакованных файлов (из папки архива)
 Get-ChildItem -Recurse | Unblock-File
@@ -116,13 +119,14 @@ Smooth Orbit запускается на **чистой Windows 11 x64** без 
 
 - `bin/smooth.exe` — автономный нативный бинарник Windows 11 x64 (внешние DLL/рантаймы для самой панели не требуются).
 - `bin/Silky/send.exe` — автономный модуль **LocalSend v2** (работает сразу; для приёма файлов от телефона/Mac нужно только открыть порт `53317` в брандмауэре — см. шаг 3).
-- `bin/Silky/Silky.dll` (+ `.deps.json`, `.runtimeconfig.json`) — готовый мост конвертации для Circularity.
+- `modules/halo.zip` в Full содержит [Halo Battery](https://github.com/HeyOkay/HaloBattery/tree/v2.1.1). Включи или отключи его в настройках панели. Orbit запускает монитор отдельным процессом и использует свой профиль `%LOCALAPPDATA%\SmoothOrbit\HaloBattery`. Если уже запущена внешняя Halo, закрой её и переключи Halo в Orbit или включи запись status.json в своей копии.
+- `modules/circ.zip` в Full содержит [Circularity](https://github.com/AtharvGogia/Circularity-for-Windows/tree/v0.8.1). Перетащи файл в LocalSend и выбери формат. Silky запускает конвертер на время операции, интерфейс Circularity открывать не нужно. Для конвертации документов Word, Excel и PowerPoint в PDF нужен установленный Microsoft Office.
 - `modules/servers.py` — скрипт списка серверов для опционального модуля Incy VPN.
 - `Install.cmd`, `Install.ps1`, `SHA256SUMS`, базовый `config.toml` (+ `Syncthing.md`, `LAN.txt`, `Server.txt` в редакции Enhanced).
 
 ---
 
-### 2. Необходимые и дополнительные программы (с прямыми ссылками)
+### 2. Дополнительные программы
 
 > [!IMPORTANT]
 > **Про VPN при скачивании:** для загрузки **Everything** (`voidtools.com`), части пакетов через `winget`, а также отдельных утилит и релизов GitHub в зависимости от региона и провайдера **может потребоваться включённый VPN**.
@@ -133,9 +137,6 @@ Smooth Orbit запускается на **чистой Windows 11 x64** без 
 | --- | --- | --- |
 | **Everything** | Мгновенный поиск файлов по всему диску из «Пуска» (`Win`) | `winget install --id voidtools.Everything -e` · [voidtools.com](https://www.voidtools.com/) *(может потребоваться VPN)* |
 | **LocalSend** | Приложение на телефон, Mac или второй ПК для двустороннего обмена с панелью | `winget install --id LocalSend.LocalSend -e` · [localsend.org](https://localsend.org/) · [GitHub Releases](https://github.com/localsend/localsend/releases) |
-| **.NET Desktop Runtime 10** | Рантайм для моста конвертации `Silky.dll` | `winget install --id Microsoft.DotNet.DesktopRuntime.10 -e` · [dotnet.microsoft.com](https://dotnet.microsoft.com/download/dotnet/10.0) |
-| **Circularity `v0.8.1`** | Конвертация PNG / WebP / PDF / MP4 / MP3 прямо в панели LocalSend | [GitHub v0.8.1](https://github.com/AtharvGogia/Circularity-for-Windows/releases/tag/v0.8.1) *(ставить в `%LOCALAPPDATA%\Programs\Circularity`, отключить автообновление внутри Circularity — см. таблицу обновлений ниже)* |
-| **Halo Battery** | Заряд всех беспроводных мышей, гарнитур и геймпадов DualSense / Xbox + прогноз до 100% | [GitHub Releases](https://github.com/HeyOkay/HaloBattery/releases) · [halobattery.app](https://halobattery.app/) *(поставь `HaloBattery-*-setup.exe` и запусти — Orbit сам подхватит `%APPDATA%\HaloBattery\status.json`)* |
 
 Установка базовых `winget`-пакетов одной командой (в **обычном PowerShell**):
 
@@ -244,11 +245,8 @@ Unregister-ScheduledTask -TaskName "SmoothOrbit-QuickStart" -Confirm:$false
 | **Syncthing** | **Да, безопасно** | Открывается штатный веб-интерфейс `syncthing.exe browser`. |
 | **Obsidian** | **Да, безопасно** | Работает с обычными Markdown-файлами в твоей папке `AI-Memory`. |
 | **Python 3** | **Да, безопасно** | Используется только стандартная библиотека (`sqlite3`, `json`, `socket`) в `servers.py`. |
-| **.NET Desktop Runtime 10** | **Да, безопасно** | Минорные обновления рантайма обратно совместимы. |
 | **PowerToys (Peek)** | **Да, безопасно** | Опциональный предпросмотр по пробелу/кнопке из поиска. |
-| **Halo Battery** | **С осторожностью** | Smooth Orbit читает `status.json`, `history.json` и `day-history.json`. Если формат JSON изменится в мажорной версии — может потребоваться патч Smooth Orbit. |
 | **Incy VPN** | **С осторожностью** | Интеграция опирается на `preferences.json`, `incy.db` и URI `incy://toggle`. Режим TUN и Hiddify не поддерживаются. |
-| **Circularity** (`v0.8.1`) | **Не обновлять вслепую** | Мост `Silky.dll` обращается к внутренним классам `Circularity.Engine.*` через reflection. Отключи автообновление внутри Circularity — мажорное обновление может сломать конвертацию до выхода обновления `Silky.dll` ([Circularity v0.8.1](https://github.com/AtharvGogia/Circularity-for-Windows/releases/tag/v0.8.1)). |
 | **Smooth Orbit** (не путать с оригиналом!) | **Только из `NuLevka/Smooth-Orbit`** | **Не ставь поверх оригинальный `fursonek/smooth`** — он перезапишет панель и удалит все функции Orbit (виджеты, LocalSend v2, RGB-карточку, Halo Battery, AI-график). Обновляйся только кнопкой в «О программе» или из релизов этого репозитория. |
 
 ---
@@ -258,7 +256,7 @@ Unregister-ScheduledTask -TaskName "SmoothOrbit-QuickStart" -Confirm:$false
 - **Без аккаунтов, телеметрии и скрытых запросов.** Профиль, заметки, история буфера и экранное время лежат локально в `%LOCALAPPDATA%\SmoothOrbit`.
 - **Локальный приём файлов** выключен по умолчанию, принимает только адреса из локальной/приватной сети, проверяет размер и имя файла (защита от path traversal и зарезервированных имён Windows) и всегда спрашивает подтверждение.
 - **Автообновление** проверяет SHA-256 по `SHA256SUMS.txt` нативно через **Windows CNG (`BCrypt`)** в памяти до записи файла на диск, ограничивает загрузки доверенными HTTPS-доменами GitHub и распаковывает архив с проверкой **Zip-Slip**.
-- **Подлинность сборок:** релизы собираются в GitHub Actions (`windows-latest` / MSVC) и заверяются **GitHub Artifact Attestation** (`gh attestation verify Smooth-Orbit-Standard.zip --repo NuLevka/Smooth-Orbit`). Политика подписи кода: [CODE_SIGNING.md](CODE_SIGNING.md).
+- **Подлинность сборок:** релизы собираются в GitHub Actions (`windows-latest` / MSVC) и заверяются **GitHub Artifact Attestation** (`gh attestation verify Smooth-Orbit-Standard-Full.zip --repo NuLevka/Smooth-Orbit`). Политика подписи кода: [CODE_SIGNING.md](CODE_SIGNING.md).
 - **В сеть уходит только то, что ты включил сам:** проверка публичных релизов GitHub, погода (Open-Meteo), добавленные `.ics`-календари и публичный график GitHub.
 - Если включить 7-дневный график ИИ, Orbit локально (read-only) читает журналы совместимых ИИ-клиентов на этом ПК — наружу они не отправляются.
 

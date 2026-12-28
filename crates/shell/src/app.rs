@@ -227,7 +227,7 @@ impl App {
         let _ = std::fs::create_dir_all(util::data_dir());
         let mut cfg = Config::load(&file("config.toml"));
         cfg.bar.show_sync &= smooth_core::module("Syncthing.md");
-        cfg.bar.show_incy &= smooth_core::module("servers.py");
+        cfg.bar.show_incy &= smooth_core::module("incy.enabled");
         if cfg.bar.show_halo { crate::devices::enable_halo(true); }
         if cfg.bar.receive_files { crate::receive::enable(true); }
         let look = util::system_look();
@@ -908,8 +908,8 @@ impl App {
             Msg::SyncDone(code) => {
                 self.st.sync_state=if code==0{2}else if code==2{3}else{4};
                 let msg=match code{
-                    0=>"Управление папками и устройствами открыто в браузере",
-                    -1=>"Установи Syncthing и добавь его в PATH",
+                    0=>"Открываю управление папками и устройствами",
+                    -1=>"Проверь установку модуля Syncthing в Enhanced",
                     _=>"Запусти Syncthing и повтори попытку"
                 };
                 self.say("Syncthing",msg);

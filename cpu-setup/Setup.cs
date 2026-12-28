@@ -13,17 +13,18 @@ class Setup
     static int Main(string[] args)
     {
         bool test = args.Length == 1 && args[0] == "--test";
+        bool install = args.Length > 0 && args[0] == "--install";
         try
         {
             var user = WindowsIdentity.GetCurrent();
             if (!test && !new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator))
             {
-                if (args.Length != 0) return 1;
-                if (MessageBox.Show("CPU Temp использует драйвер PawnIO и запускается при входе в Windows. Для установки или удаления нужны права администратора текущей учётной записи. Продолжить?", "Smooth Orbit", MessageBoxButtons.OKCancel) != DialogResult.OK) return 0;
-                Process.Start(new ProcessStartInfo(Application.ExecutablePath, user.User.Value) { UseShellExecute = true, Verb = "runas" });
+                if (args.Length > (install ? 1 : 0)) return 1;
+                if (!install && MessageBox.Show("CPU Temp использует драйвер PawnIO и запускается при входе в Windows. Для установки или удаления нужны права администратора текущей учётной записи. Продолжить?", "Smooth Orbit", MessageBoxButtons.OKCancel) != DialogResult.OK) return 0;
+                Process.Start(new ProcessStartInfo(Application.ExecutablePath, (install ? "--install " : "") + user.User.Value) { UseShellExecute = true, Verb = "runas" });
                 return 0;
             }
-            if (!test && args.Length > 0 && args[0] != user.User.Value)
+            if (!test && args.Length > (install ? 1 : 0) && args[args.Length - 1] != user.User.Value)
                 throw new Exception("Запусти установку из своей учётной записи администратора.");
             string parent = test ? Path.GetTempPath() : Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             string dir = Path.Combine(parent, "SmoothOrbitCpu-" + Guid.NewGuid().ToString("N"));
@@ -32,7 +33,7 @@ class Setup
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload"))
             using (var zip = new ZipArchive(stream))
                 zip.ExtractToDirectory(dir);
-            var info = new ProcessStartInfo(Path.Combine(dir, "CPU Temp.exe"), test ? "--test" : "--setup")
+            var info = new ProcessStartInfo(Path.Combine(dir, "CPU Temp.exe"), test ? "--test" : install ? "--install" : "--setup")
                 { UseShellExecute = false, WorkingDirectory = dir };
             using (var child = Process.Start(info))
             {

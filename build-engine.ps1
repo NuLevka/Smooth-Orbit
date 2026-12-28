@@ -31,3 +31,5 @@ if($LASTEXITCODE -or (Get-Content out/test-profile/status.json -Raw | ConvertFro
 Copy-Item docs/logo.png out/check.png
 ConvertTo-Json -Compress -InputObject @("$pwd/out/check.png") | & out/engine/Silky.exe webp
 if($LASTEXITCODE -or !(Test-Path out/check.webp)){throw 'WebP conversion failed'}
+& out/engine/Silky.exe --servers-test
+if($LASTEXITCODE){throw 'Server profile test failed'}

@@ -3,13 +3,13 @@ using Microsoft.Win32;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Security.Principal;
-using System.Net.Http;
+
 
 static class Program
 {
     const string Key = @"Software\SmoothOrbit\CpuTemp";
     const string Title = "Smooth Orbit · CPU Temp";
-    const string Url = "https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe";
+
     const string Hash = "1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032";
     static readonly string Folder = AppContext.BaseDirectory;
     static readonly string Target = Environment.ProcessPath!;
@@ -29,7 +29,7 @@ static class Program
                 return Setup(user.User!.Value, true);
             }
             if (!new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator)) return 1;
-            return worker ? Sample() : Setup(user.User!.Value);
+            return worker ? Sample() : Setup(user.User!.Value, automatic: args is ["--install"]);
         }
         catch (Exception e)
         {
@@ -39,7 +39,7 @@ static class Program
         }
     }
 
-    static int Setup(string sid, bool test = false)
+    static int Setup(string sid, bool test = false, bool automatic = false)
     {
         dynamic scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
         scheduler.Connect();
@@ -64,7 +64,8 @@ static class Program
         action.WorkingDirectory = Folder;
         // Validate the real COM task definition without registering or elevating in CI.
         if (test) return task.Actions[1].Path == Target && task.Triggers.Count == 1 ? 0 : 1;
-        var result = MessageBox.Show("Установить CPU Temp для текущего пользователя? Модуль будет читать датчики каждые 2 секунды с повышенными правами. Если нет драйвера PawnIO, откроется его официальный установщик." +
+        if (automatic && old != null) return 2;
+        var result = automatic ? DialogResult.OK : MessageBox.Show("Установить CPU Temp для текущего пользователя? Модуль будет читать датчики каждые 2 секунды с повышенными правами. Если нет драйвера PawnIO, он будет установлен из комплекта Orbit." +
             (old == null ? "" : "\n\nДа — обновить. Нет — удалить модуль. Драйвер останется в системе."), Title,
             old == null ? MessageBoxButtons.OKCancel : MessageBoxButtons.YesNoCancel);
         if (result == DialogResult.Cancel) return 2;
@@ -100,7 +101,7 @@ static class Program
                 DateTimeOffset.UtcNow.ToUnixTimeSeconds() - time is >= 0 and <= 8 &&
                 int.TryParse(degrees, out var temp) && Valid(temp))
             {
-                MessageBox.Show("Датчик работает. В Smooth Orbit выбери «Температура ЦП» → «Везде» или «В плашке»." + cleanup, Title);
+                if (!automatic) MessageBox.Show("Датчик работает. В Smooth Orbit выбери «Температура ЦП» → «Везде» или «В плашке»." + cleanup, Title);
                 return 0;
             }
         }
@@ -112,20 +113,14 @@ static class Program
     {
         using var driver = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\PawnIO");
         if (driver != null) return;
-        Directory.CreateDirectory(Folder);
-        string file = Path.Combine(Folder, Guid.NewGuid() + ".exe");
-        using var client = new HttpClient();
-        var data = client.GetByteArrayAsync(Url).GetAwaiter().GetResult();
-        if (Convert.ToHexString(SHA256.HashData(data)) != Hash) throw new IOException("PawnIO SHA-256 mismatch");
-        File.WriteAllBytes(file, data);
-        try
-        {
-            using var setup = Process.Start(new ProcessStartInfo(file) { WorkingDirectory = Folder })!;
-            setup.WaitForExit();
-            if (setup.ExitCode != 0 || Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\PawnIO") == null)
-                throw new Exception("Установка PawnIO не завершена. При необходимости перезагрузи ПК и снова запусти CPU Temp.");
-        }
-        finally { File.Delete(file); }
+        string file = Path.Combine(Folder, "PawnIO_setup.exe");
+        using var stream = File.OpenRead(file);
+        if (Convert.ToHexString(SHA256.HashData(stream)) != Hash) throw new IOException("PawnIO SHA-256 mismatch");
+        using var setup = Process.Start(new ProcessStartInfo(file, "-install -silent") { WorkingDirectory = Folder })!;
+        setup.WaitForExit();
+        if (setup.ExitCode == 3010) MessageBox.Show("Для завершения установки PawnIO перезагрузи компьютер.", Title);
+        else if (setup.ExitCode != 0 || Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\PawnIO") == null)
+            throw new Exception($"Ошибка установки PawnIO ({setup.ExitCode}). После перезагрузки повтори установку из настроек Orbit.");
     }
 
     static bool Actual(string name) =>

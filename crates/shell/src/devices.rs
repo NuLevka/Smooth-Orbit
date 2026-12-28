@@ -542,6 +542,12 @@ fn pad_preserves_estimate() {
 }
 
 pub fn request_refresh() -> bool {
+    use std::io::Write;
+    if let Ok(mut slot) = HALO_CHILD.lock() {
+        if let Some(pipe) = slot.as_mut().and_then(|child| child.stdin.as_mut()) {
+            if writeln!(pipe, "refresh").is_ok() { return true; }
+        }
+    }
     use windows::Win32::{Foundation::{HWND, LPARAM, WPARAM}, UI::WindowsAndMessaging::*};
     unsafe extern "system" fn visit(h: HWND, p: LPARAM) -> windows::core::BOOL {
         let mut buf = [0u16; 80];
@@ -571,25 +577,29 @@ fn halo_profile() -> std::path::PathBuf {
 }
 
 pub fn enable_halo(on: bool) {
-    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
     let mut slot = HALO_CHILD.lock().unwrap_or_else(|e| e.into_inner());
     if !on {
         if let Some(mut child) = slot.take() {
-            let _ = child.kill();
-            let _ = child.wait();
+            drop(child.stdin.take());
+            std::thread::spawn(move || {
+                for _ in 0..30 {
+                    if matches!(child.try_wait(), Ok(Some(_))) { return; }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+            });
         }
         return;
     }
     if slot.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) { return; }
     let Ok(path) = std::env::current_exe() else { return };
-    let dir = path.with_file_name("HaloBattery");
-    let profile = halo_profile();
-    if !dir.join("HaloBattery.exe").is_file() || std::fs::create_dir_all(&profile).is_err() { return; }
-    if let Ok(mut config) = std::fs::File::create_new(profile.join("config.json")) {
-        let _ = config.write_all(br#"{"status_file":true,"display_mode":"tray","update_check":false,"update_auto":false}"#);
-    }
-    *slot = std::process::Command::new(dir.join("HaloBattery.exe"))
-        .current_dir(dir).arg("--profile-dir").arg(profile).spawn().ok();
+    let dir = path.with_file_name("Silky");
+    *slot = Command::new(dir.join("Silky.exe")).creation_flags(0x08000000)
+        .current_dir(dir).arg("--battery").arg(halo_profile())
+        .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok();
 }
 
 fn halo_root() -> std::path::PathBuf {

@@ -41,7 +41,7 @@ function Test-OrbitPackage {
         $rel=$f.FullName.Substring($root.Length+1).Replace('\','/')
         if($rel -ne 'SHA256SUMS' -and !$seen[$rel]){throw "Unknown file ($rel). Extract into a clean folder."}
     }
-    foreach($need in 'bin/smooth.exe','bin/Silky/send.exe','config.toml','Install.ps1','modules/servers.py'){
+    foreach($need in 'bin/smooth.exe','bin/Silky/send.exe','config.toml','Install.ps1','modules/runtime.sha256'){
         if(!$seen[$need]){throw "Missing $need"}
     }
 }
@@ -54,9 +54,9 @@ if($TestFolder){
 }
 $live=Join-Path $installDir 'smooth.exe'
 $config=Join-Path $profileDir 'config.toml'
-$vpnFile=Join-Path $installDir 'servers.py'
+$vpnFile=Join-Path $installDir 'incy.enabled'
 $syncFile=Join-Path $installDir 'Syncthing.md'
-$withVpn=Test-Path $vpnFile
+$withVpn=(Test-Path $vpnFile) -or (Test-Path (Join-Path $installDir 'servers.py'))
 $withSync=$enhanced -and ((Test-Path $syncFile) -or !(Test-Path $live))
 $atLogin=$false
 $startIncy=$false
@@ -84,7 +84,8 @@ if(!$Update -and !$TestFolder){
     $title.Font=New-Object Drawing.Font('Segoe UI Semibold',22)
     $badge=Add-Control Label "1.0.5   /   $edition" 366 35 180 28
     $badge.ForeColor=[Drawing.Color]::SkyBlue
-    $null=Add-Control Label 'Выбери модули для этого компьютера' 32 78 500 25
+    $included=if(Test-Path '.\modules\Orbit-Runtime.zip'){'Halo Battery и Circularity включены в архив'}else{'Halo Battery и Circularity загрузятся при установке'}
+    $null=Add-Control Label $included 32 78 510 36
     $start=Add-Control CheckBox 'Запускать панель при входе в Windows' 32 118 492 30
     $start.Checked=[bool](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).'Smooth Orbit'
     $vpn=Add-Control CheckBox 'Управлять установленным Incy VPN' 32 162 498 29
@@ -93,7 +94,7 @@ if(!$Update -and !$TestFolder){
     $tray.Enabled=$vpn.Checked
     $tray.Checked=Test-Path (Join-Path ([Environment]::GetFolderPath('Startup')) 'Orbit Incy.lnk')
     $vpn.Add_CheckedChanged({$tray.Enabled=$vpn.Checked})
-    $info=Add-Control Label 'Профили добавляются в Incy. Для выбора серверов нужен Python 3.' 54 230 478 45
+    $info=Add-Control Label 'Добавляй профили в Incy. Список серверов уже встроен в Orbit.' 54 230 478 45
     $info.ForeColor=[Drawing.Color]::LightGray
     $sync=Add-Control CheckBox 'Синхронизация заметок через Syncthing' 32 282 500 30
     $sync.Enabled=$enhanced;$sync.Checked=$withSync
@@ -105,7 +106,7 @@ if(!$Update -and !$TestFolder){
     $desc=if($enhanced){'После установки откроется инструкция по подключению. Доступ получают только устройства, которые ты сам добавишь.'}else{'В Standard нет модуля синхронизации. Он доступен в Enhanced.'}
     $label=Add-Control Label $desc 54 360 470 60
     $label.ForeColor=[Drawing.Color]::LightGray
-    $null=Add-Control Label 'Панель временно скрывает штатную панель задач. Выход через ПКМ.' 32 428 505 50
+    $null=Add-Control Label 'CPU Temp устанавливает драйвер PawnIO с запросом прав Windows. Сама панель работает без повышения прав.' 32 428 505 50
     $cancel=Add-Control Button 'Отмена' 32 486 120 40
     $cancel.FlatStyle='Flat';$cancel.DialogResult='Cancel'
     $ok=Add-Control Button 'Установить и запустить' 274 486 264 40
@@ -132,9 +133,7 @@ if(!$Update -and !$TestFolder){
         if($dialog.ShowDialog() -ne 'OK'){exit 0}
         $incyPath=$dialog.FileName
     }
-    if($withVpn -and !(Get-Command python.exe -ErrorAction SilentlyContinue)){
-        [void][Windows.Forms.MessageBox]::Show('Для списка серверов установи Python 3. Базовое переключение VPN доступно без него.')
-    }
+
 }
 
 function Set-Setting($text,$name,$value){
@@ -218,6 +217,7 @@ $backup=Join-Path $parent ('Orbit-backup-'+[guid]::NewGuid().ToString('N'))
 Copy-Item -LiteralPath '.\bin' -Destination $stage -Recurse
 function Expand-OrbitComponent($name, $url, $sha, $destination) {
     $file=Join-Path $PSScriptRoot "modules\$name"
+    if($TestFolder -and $env:ORBIT_TEST_RUNTIME -and !(Test-Path -LiteralPath $file)){$file=$env:ORBIT_TEST_RUNTIME}
     $download=!(Test-Path -LiteralPath $file)
     if($download){
         $file=Join-Path $stage $name
@@ -231,12 +231,16 @@ function Expand-OrbitComponent($name, $url, $sha, $destination) {
 }
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    Expand-OrbitComponent 'halo.zip' 'https://github.com/HeyOkay/HaloBattery/releases/download/v2.1.1/HaloBattery-2.1.1.zip' '4c84326d32615a72b488d549fefa67e822f54ccfce40888bf0f6c3d483d4c064' '.'
-    Expand-OrbitComponent 'circ.zip' 'https://github.com/AtharvGogia/Circularity-for-Windows/releases/download/v0.8.1/Circularity-0.8.1-portable.zip' 'ba2bca60a54fd1f4c36980884bcbf1227f5d0316ce2a585d8c5f8c9a556ccf26' 'Silky/Circularity'
-    foreach($part in 'Silky.exe','Silky.dll','Silky.runtimeconfig.json','Silky.deps.json'){
-        Move-Item -LiteralPath "$stage\Silky\$part" -Destination "$stage\Silky\Circularity\$part"
+    $runtimeHash=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'modules/runtime.sha256')).Trim()
+    if($runtimeHash -notmatch '^[a-f0-9]{64}$'){throw 'Invalid runtime hash'}
+    Expand-OrbitComponent 'Orbit-Runtime.zip' 'https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.0.5/Orbit-Runtime.zip' $runtimeHash '.'
+    if($withSync){
+        $syncZip=Join-Path $PSScriptRoot 'modules/syncthing.zip'
+        if((Get-OrbitHash $syncZip) -ne 'b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315'){throw 'Syncthing checksum mismatch'}
+        [IO.Compression.ZipFile]::ExtractToDirectory($syncZip,$stage)
+        if(!(Test-Path "$stage\syncthing-windows-amd64-v2.2.0\syncthing.exe")){throw 'Missing Syncthing'}
     }
-    foreach($need in 'HaloBattery\HaloBattery.exe','Silky\Circularity\Circularity.dll','Silky\Circularity\ffmpeg.exe','Silky\Circularity\hostfxr.dll'){
+    foreach($need in 'CPU-Temp.exe','Silky\Silky.exe','Silky\HaloBattery.Core.dll','Silky\Circularity.dll','Silky\ffmpeg.exe','Silky\hostfxr.dll'){
         if(!(Test-Path -LiteralPath (Join-Path $stage $need) -PathType Leaf)){throw "Missing component $need"}
     }
 } catch {
@@ -245,7 +249,7 @@ try {
     throw
 }
 if($withSync){Copy-Item '.\Syncthing.md','.\LAN.txt','.\Server.txt' $stage}
-if($withVpn){Copy-Item '.\modules\servers.py' $stage}
+if($withVpn){[IO.File]::WriteAllText((Join-Path $stage 'incy.enabled'),'1',$utf)}
 Copy-Item '.\LICENSE','.\README.md','.\NOTICE.md' $stage
 if((Get-OrbitHash "$stage\smooth.exe") -ne (Get-OrbitHash '.\bin\smooth.exe')){throw 'Copy failed'}
 if((Test-Path -LiteralPath $installDir) -and !$TestFolder){
@@ -296,6 +300,14 @@ try {
     if(!$TestFolder -and (Test-Path -LiteralPath $live)){Start-Process -FilePath $live -WorkingDirectory $installDir}
     throw
 }
+# No elevation for Orbit itself. The sensor has a separate administrative boundary.
+try {
+    $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if(!(Get-ScheduledTask -TaskName "SmoothOrbit-CPU-$sid" -ErrorAction SilentlyContinue)){
+        $setup=Join-Path $installDir 'CPU-Temp.exe'
+        Start-Process -FilePath $setup -ArgumentList '--install'
+    }
+} catch {Write-OrbitInstallError $_}
 Set-OrbitShortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Smooth Orbit.lnk') $live $false
 if(!$Update){
     $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'

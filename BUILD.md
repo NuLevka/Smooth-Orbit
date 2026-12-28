@@ -17,11 +17,12 @@ go test ./...
 go vet ./...
 go build -trimpath -buildvcs=false -ldflags "-s -w" -o ../out/bin/Silky/send.exe .
 Pop-Location
-dotnet publish bridge/Silky.csproj -c Release --no-self-contained -o out/bin/Silky -p:DebugType=None -p:DebugSymbols=false
+dotnet publish bridge/Silky.csproj -c Release -r win-x64 --self-contained -o out/bridge -p:DebugType=None -p:DebugSymbols=false
+Copy-Item out/bridge/Silky.* out/bin/Silky/
 python package.py out/bin out/release
 ```
 
-При любой ошибке останови сборку. Для GNU нужен линкер MinGW и windres. Оба пакета содержат один и тот же EXE. Мастер устанавливает только выбранные компоненты. Проверка без установки в распакованном каталоге выполняется командой `powershell -NoProfile -File .\Install.ps1 -VerifyOnly`.
+При любой ошибке останови сборку. Для GNU нужен линкер MinGW и windres. Для сборки package.py загружает два официальных архива, сверяет SHA-256 и создаёт по два ZIP каждой редакции. В Full находятся оба архива. Компактные пакеты загружают их при установке. Настольная среда .NET для Silky входит в дистрибутив Circularity. Мастер устанавливает только выбранные компоненты. Проверка без установки в распакованном каталоге выполняется командой `powershell -NoProfile -File .\Install.ps1 -VerifyOnly`.
 
 Рендеры для проверки интерфейса
 

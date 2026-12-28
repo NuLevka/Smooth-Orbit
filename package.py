@@ -8,13 +8,14 @@ import tempfile
 import shutil
 from urllib.request import urlopen
 
-COMPONENTS = [('halo.zip', 'https://github.com/HeyOkay/HaloBattery/releases/download/v2.1.1/HaloBattery-2.1.1.zip', '4c84326d32615a72b488d549fefa67e822f54ccfce40888bf0f6c3d483d4c064'), ('circ.zip', 'https://github.com/AtharvGogia/Circularity-for-Windows/releases/download/v0.8.1/Circularity-0.8.1-portable.zip', 'ba2bca60a54fd1f4c36980884bcbf1227f5d0316ce2a585d8c5f8c9a556ccf26')]
+SYNC_URL = 'https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-windows-amd64-v2.2.0.zip'
+SYNC_SHA = 'b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315'
 
 ROOT = Path(__file__).resolve().parent
 COMMON = ['Install.cmd','Install.ps1','README.md','NOTICE.md','CHANGELOG.md','LICENSE','config.toml','BUILD.md']
 RES = ['docs/logo.png','docs/settings-look.png','docs/dock.png','docs/localsend.png','docs/about.png']
 EXTRA = ['Syncthing.md','LAN.txt','Server.txt']
-BINS = ['smooth.exe','Silky/send.exe','Silky/Silky.exe','Silky/Silky.dll','Silky/Silky.deps.json','Silky/Silky.runtimeconfig.json']
+BINS = ['smooth.exe','Silky/send.exe']
 
 def digest(file):
     return sha256(file.read_bytes()).hexdigest()
@@ -26,7 +27,9 @@ def package(binaries, out, edition, components):
         manifest = {}
         for file in COMMON + RES + (EXTRA if edition=='Enhanced' else []):
             manifest[file] = ROOT/file
-        manifest['modules/servers.py'] = ROOT/'crates/shell/src/servers.py'
+        manifest['modules/runtime.sha256'] = out.parent/'runtime.sha256'
+        if edition == 'Enhanced':
+            manifest['modules/syncthing.zip'] = out.parent/'syncthing.zip'
         for f in BINS:
             manifest['bin/'+f] = binaries/f
         for source in components:
@@ -53,16 +56,27 @@ if __name__ == '__main__':
     parser.add_argument('out',type=Path)
     args=parser.parse_args()
     args.out.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory() as work:
-        components = []
-        for name, url, expected in COMPONENTS:
-            dest = Path(work)/name
-            with urlopen(url, timeout=120) as response, dest.open("wb") as target:
-                shutil.copyfileobj(response, target)
-            if digest(dest) != expected:
-                raise RuntimeError("Component checksum mismatch: "+name)
-            components.append(dest)
-        text=''.join(package(args.bin,args.out,e,files) for e in ('Standard','Enhanced') for files in ([], components))
+    base = args.out.parent
+    sync = base/'syncthing.zip'
+    with urlopen(SYNC_URL, timeout=120) as response, sync.open("wb") as target:
+        shutil.copyfileobj(response, target)
+    if digest(sync) != SYNC_SHA:
+        raise RuntimeError("Syncthing checksum mismatch")
+    runtime = args.out/'Orbit-Runtime.zip'
+    with ZipFile(runtime, 'w', ZIP_DEFLATED, compresslevel=6) as z:
+        z.write(base/'CPU-Temp.exe', 'CPU-Temp.exe', compress_type=0)
+        for file in sorted((base/'engine').rglob('*')):
+            if file.is_file():
+                z.write(file, 'Silky/'+file.relative_to(base/'engine').as_posix())
+    expected = digest(runtime)
+    (base/'runtime.sha256').write_bytes(expected.encode())
+    text = expected+'  '+runtime.name+'\n'
+    text += ''.join(package(args.bin,args.out,e,files) for e in ('Standard','Enhanced') for files in ([], [runtime]))
+    for edition in ('Standard','Enhanced'):
+        if (args.out/f'Smooth-Orbit-{edition}.zip').stat().st_size >= 64 << 20:
+            raise RuntimeError('Legacy update package too large')
+        if (args.out/f'Smooth-Orbit-{edition}-Full.zip').stat().st_size >= 256 << 20:
+            raise RuntimeError('Full package too large')
     (args.out/'SHA256SUMS.txt').write_bytes(text.encode())
     print(text)
 
