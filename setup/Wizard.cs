@@ -11,7 +11,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Markup;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyTitle("Установка Smooth Orbit")]
 class Wizard {

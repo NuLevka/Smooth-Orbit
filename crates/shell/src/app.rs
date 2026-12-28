@@ -236,7 +236,7 @@ impl App {
         crate::incy::configure(&cfg.bar);
         configure_sensors(&cfg.meters);
         if cfg.bar.show_halo { crate::devices::enable_halo(true); }
-        if cfg.bar.receive_files { crate::receive::enable(true); }
+        if cfg.bar.receive_files { crate::receive::enable(true, &cfg.bar.transfer_alias); }
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
@@ -929,10 +929,23 @@ impl App {
                 self.set(|c| c.look.accent = hex);
                 self.dirty |= topic::VIEW;
             }
-            Msg::PickedFiles(files) => {
+            Msg::PickedFiles(files, for_convert) => {
                 if !files.is_empty() && !self.st.parcel.busy {
-                    self.st.parcel=crate::parcel::Parcel{files,generation:self.st.parcel.generation+1,..Default::default()};
-                    self.open(What::Parcel,None,None);
+                    let convert_mode = for_convert && self.st.cfg.bar.conversion;
+                    self.st.parcel = crate::parcel::Parcel {
+                        files,
+                        convert_mode,
+                        generation: self.st.parcel.generation + 1,
+                        ..Default::default()
+                    };
+                    if convert_mode {
+                        self.open(What::Convert, None, None);
+                    } else {
+                        self.open(What::Parcel, None, None);
+                        if self.st.cfg.bar.localsend {
+                            self.parcel_action("scan".into());
+                        }
+                    }
                 }
             }
             Msg::Parcel(id,op,result)=>self.parcel_done(id,op,result),
@@ -1633,6 +1646,7 @@ impl App {
         }
         let island = match &what {
             What::Parcel => Island::Files,
+            What::Convert => Island::Convert,
             What::Widget(i) => *i,
             What::Home | What::Weather | What::Quick(_) => Island::Status,
             What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
@@ -1734,7 +1748,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::TransferAlias, &c.bar.transfer_alias)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -2026,8 +2040,10 @@ impl App {
         if was.bar.show_halo != now.bar.show_halo {
             crate::devices::enable_halo(now.bar.show_halo);
         }
-        if was.bar.receive_files != now.bar.receive_files {
-            crate::receive::enable(now.bar.receive_files);
+        if was.bar.receive_files != now.bar.receive_files
+            || (now.bar.receive_files && was.bar.transfer_alias != now.bar.transfer_alias)
+        {
+            crate::receive::enable(now.bar.receive_files, &now.bar.transfer_alias);
         }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
@@ -2131,7 +2147,7 @@ impl App {
     }
     fn leave(&mut self) {
         crate::devices::enable_halo(false);
-        crate::receive::enable(false);
+        crate::receive::enable(false, "");
         self.screen_time();
         self.save();
         audio::stop_listening();

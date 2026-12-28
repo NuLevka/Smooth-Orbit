@@ -38,7 +38,7 @@ try {
     var plan=files.Select(file=>{
         if(!Path.IsPathFullyQualified(file)||!File.Exists(file)) throw new Exception("Выбери обычный файл");
         var engine=engines.FirstOrDefault(e=>e.CanHandle(file,op));
-        if(engine==null) throw new Exception("Circularity не поддерживает эту пару форматов");
+        if(engine==null) throw new Exception("Конвертер не поддерживает эту пару форматов");
         return (file,engine);
     }).ToArray();
     foreach(var (file,engine) in plan){

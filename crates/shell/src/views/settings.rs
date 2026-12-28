@@ -29,14 +29,14 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::Modules => (g::APPS, tr("Modules")),
-        Page::Battery => (g::BOLT, "Halo Battery"),
-        Page::Transfer => (g::CAST, "LocalSend"),
-        Page::Convert => (g::FOLDER, "Circularity"),
-        Page::Index => (g::SEARCH, "Everything"),
-        Page::Vpn => (g::GLOBE, "Incy VPN"),
-        Page::Sync => (g::GLOBE, "Syncthing"),
+        Page::Battery => (g::BOLT, tr("Device battery")),
+        Page::Transfer => (g::CAST, tr("File transfer")),
+        Page::Convert => (g::RESTART, tr("Converter")),
+        Page::Index => (g::SEARCH, tr("Search and preview")),
+        Page::Vpn => (g::SHIELD, "Incy VPN"),
+        Page::Sync => (g::GLOBE, tr("Folder sync")),
         Page::Clipboard => (g::COPY, tr("Clipboard")),
-        Page::Sensors => (g::SPEED, tr("Temperature")),
+        Page::Sensors => (g::SPEED, tr("Sensors and temperature")),
         Page::About => (g::INFO, tr("About")),
     }
 }
@@ -376,10 +376,12 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
         Island::Gpu => tr("Graphics processor"),
-        Island::Stash=>"Stash", Island::Halo=>"Halo Battery",
+        Island::Stash => tr("Clipboard"),
+        Island::Halo => tr("Device battery"),
         Island::Vpn => "Incy VPN",
-        Island::Sync => "Syncthing",
-        Island::Files => "Файлы",
+        Island::Sync => tr("Folder sync"),
+        Island::Files => tr("File transfer"),
+        Island::Convert => tr("Converter"),
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
         Island::Ai => tr("AI limits"),
@@ -394,23 +396,93 @@ fn rows(l: &mut List, p: Page) {
     let cfg = &st.cfg;
     match p {
         Page::Modules => {
+            let bat_sub = if !cfg.bar.show_halo {
+                tr("Off").to_string()
+            } else if st.devices.cells.is_empty() {
+                tr("Device visibility and battery levels").to_string()
+            } else {
+                format!("{} · {}", tr("On"), plural(st.devices.cells.len() as u64, "item", "items"))
+            };
+            let tr_sub = if !cfg.bar.localsend {
+                tr("Off").to_string()
+            } else if cfg.bar.receive_files {
+                format!("{} · {}", tr("Receiving on"), "LocalSend v2")
+            } else {
+                tr("Send and receive files on the local network").to_string()
+            };
+            let mut cv_groups = Vec::new();
+            if cfg.bar.conversion_images { cv_groups.push(tr("Images")); }
+            if cfg.bar.conversion_pdf { cv_groups.push("PDF"); }
+            if cfg.bar.conversion_media { cv_groups.push(tr("Audio and video")); }
+            let cv_sub = if !cfg.bar.conversion {
+                tr("Off").to_string()
+            } else if cv_groups.is_empty() {
+                tr("All groups are disabled").to_string()
+            } else {
+                cv_groups.join(" · ")
+            };
+            let idx_sub = if cfg.search.everything && cfg.bar.file_preview {
+                "Everything · Ctrl + Space".to_string()
+            } else if cfg.search.everything {
+                "Everything".to_string()
+            } else if cfg.bar.file_preview {
+                "Ctrl + Space".to_string()
+            } else {
+                tr("File search and preview").to_string()
+            };
+            let clip_sub = match (cfg.feeds.clipboard, cfg.bar.paste_file) {
+                (true, true) => "Win + V · PNG · TXT".to_string(),
+                (true, false) => "Win + V".to_string(),
+                (false, true) => "PNG · TXT".to_string(),
+                (false, false) => tr("Off").to_string(),
+            };
+            let sens_sub = match (st.stats.cpu_temp, st.stats.gpu_temp) {
+                (Some(ct), Some(gt)) => format!("CPU {ct}°C · GPU {gt}°C"),
+                (Some(ct), None) => format!("CPU {ct}°C"),
+                (None, Some(gt)) => format!("GPU {gt}°C"),
+                (None, None) => tr("CPU Temp, PawnIO and GPU").to_string(),
+            };
+            let vpn_sub = if !crate::incy::available() {
+                tr("Official portable client · 150 MB").to_string()
+            } else if cfg.bar.show_incy {
+                tr("On").to_string()
+            } else {
+                tr("Off").to_string()
+            };
+            let sync_sub = if !(smooth_core::module("Syncthing.md") || smooth_core::edition() == "Source") {
+                "Enhanced".to_string()
+            } else if cfg.bar.show_sync {
+                format!("Enhanced · {}", tr("On"))
+            } else {
+                tr("Enhanced · Sync folders across devices").to_string()
+            };
             for (dest, sub) in [
-                (Page::Battery, "Device visibility and battery levels"),
-                (Page::Transfer, "Send and receive files on the local network"),
-                (Page::Convert, "Images, documents, audio and video"),
-                (Page::Index, "File search and preview"),
-                (Page::Clipboard, "History, shortcuts and saving to a file"),
-                (Page::Sensors, "CPU Temp, PawnIO and GPU"),
-                (Page::Vpn, "Client, subscription and servers"),
-                (Page::Sync, "Enhanced · Sync folders across devices"),
+                (Page::Battery, bat_sub),
+                (Page::Transfer, tr_sub),
+                (Page::Convert, cv_sub),
+                (Page::Index, idx_sub),
+                (Page::Clipboard, clip_sub),
+                (Page::Sensors, sens_sub),
+                (Page::Vpn, vpn_sub),
+                (Page::Sync, sync_sub),
             ] {
-                l.button(page(dest).1,tr(sub),tr("Configure"),Act::Open(What::Settings(dest)));
+                l.button(page(dest).1, &sub, tr("Configure"), Act::Open(What::Settings(dest)));
             }
         }
         Page::Battery => {
-            l.toggle("Halo Battery", "", cfg.bar.show_halo, |c| c.bar.show_halo ^= true);
+            l.toggle(tr("Device battery"), "", cfg.bar.show_halo, |c| c.bar.show_halo ^= true);
             if cfg.bar.show_halo {
                 l.toggle(tr("Halo Battery inside status"), tr("Show device rings inside the right status pill"), cfg.bar.halo_in_status, |c| c.bar.halo_in_status ^= true);
+                l.pick(
+                    tr("Low battery threshold"),
+                    "",
+                    picks!(cfg.bar.halo_low_threshold, bar.halo_low_threshold; "10%" => 10u8, "15%" => 15u8, "20%" => 20u8, "30%" => 30u8),
+                );
+                l.pick(
+                    tr("Devices shown on bar"),
+                    "",
+                    picks!(cfg.bar.halo_max_bar, bar.halo_max_bar; "2" => 2u8, "3" => 3u8, "4" => 4u8, "6" => 6u8),
+                );
                 l.pick(
                     tr("Hide sleeping devices after"),
                     "",
@@ -440,38 +512,62 @@ fn rows(l: &mut List, p: Page) {
             }
         }
         Page::Transfer => {
-            l.toggle("LocalSend",tr("Send and receive files on the local network"),cfg.bar.localsend,|c|c.bar.localsend^=true);
+            l.toggle(tr("File transfer"),tr("Send and receive files on the local network"),cfg.bar.localsend,|c|c.bar.localsend^=true);
             if cfg.bar.localsend {
+                l.toggle(tr("Show the file button on the bar"),"",cfg.bar.show_files,|c|c.bar.show_files^=true);
                 l.toggle(tr("Visible in LocalSend"), tr("Ask before saving to Downloads"), cfg.bar.receive_files, |c| c.bar.receive_files ^= true);
-                l.button(tr("Files"),"LocalSend v2",tr("Open"),Act::Parcel("dashboard".into()));
+                let host_hint = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Orbit PC".into());
+                l.field(tr("PC name on network"), tr("Leave empty to use Windows PC name"), Field::TransferAlias, &host_hint);
+                l.button(tr("Open transfer"), tr("Local transfer compatible with LocalSend v2"), tr("Open"), Act::Parcel("dashboard".into()));
+                l.button(tr("Downloads folder"), "", tr("Open"), Act::Parcel("downloads".into()));
             }
-            l.toggle(tr("Files"), tr("Show the file button on the bar"),cfg.bar.show_files,|c|c.bar.show_files^=true);
             l.note(tr("Disabling LocalSend also turns off receiving. Turning it back on does not make this PC visible."));
         }
         Page::Convert => {
-            l.toggle("Circularity",tr("Convert files"),cfg.bar.conversion,|c|c.bar.conversion^=true);
+            l.toggle(tr("Converter"),tr("Convert files"),cfg.bar.conversion,|c|c.bar.conversion^=true);
             if cfg.bar.conversion {
+                l.toggle(tr("Show converter button on the bar"),"",cfg.bar.show_converter,|c|c.bar.show_converter^=true);
+                l.section(tr("What to show"));
+                l.toggle(tr("Images"),"PNG, JPG, WebP, BMP, TIFF",cfg.bar.conversion_images,|c|c.bar.conversion_images^=true);
                 l.toggle("PDF",tr("Office documents require Microsoft Office"),cfg.bar.conversion_pdf,|c|c.bar.conversion_pdf^=true);
                 l.toggle(tr("Audio and video"),"FFmpeg · MP4, WebM, GIF, MP3, WAV, FLAC, M4A",cfg.bar.conversion_media,|c|c.bar.conversion_media^=true);
-                l.button(tr("Convert files"),tr("Save a new file beside the original"),tr("Choose files"),Act::Parcel("pick".into()));
+                l.toggle(tr("Open output folder"),tr("Save a new file beside the original"),cfg.bar.conversion_open_folder,|c|c.bar.conversion_open_folder^=true);
+                l.button(tr("Open converter"),"",tr("Open"),Act::Parcel("convert_dashboard".into()));
+                l.button(tr("Convert files"),tr("Save a new file beside the original"),tr("Choose files"),Act::Parcel("pick_convert".into()));
             }
         }
         Page::Index => {
             l.toggle(tr("Find files"),tr("Search from Start"),cfg.search.files,|c|c.search.files^=true);
-            l.toggle("Everything",tr("Use Windows Search when Everything is unavailable"),cfg.search.everything,|c|c.search.everything^=true);
+            l.toggle(tr("Search and preview"),tr("Use Windows Search when Everything is unavailable"),cfg.search.everything,|c|c.search.everything^=true);
             if cfg.search.everything {
                 l.button("Everything 1.4",tr("Open the index and its settings"),tr("Open"),Act::OrbitTool("search"));
+                l.button(tr("Start index in background"),tr("Silent startup without opening a window"),tr("Open"),Act::OrbitTool("search-bg"));
             }
             l.toggle(tr("File preview"),"Ctrl + Space",cfg.bar.file_preview,|c|c.bar.file_preview^=true);
+            if cfg.bar.file_preview {
+                l.toggle(tr("Built-in preview priority"),tr("Use Orbit preview instead of PowerToys for supported files"),cfg.bar.preview_prefer_builtin,|c|c.bar.preview_prefer_builtin^=true);
+            }
         }
         Page::Clipboard => {
+            l.toggle(tr("Show clipboard button on the bar"),"",cfg.home.stash,|c|c.home.stash^=true);
             l.toggle(tr("Remember what I copy"),tr("Existing entries stay on this PC"),cfg.feeds.clipboard,|c|c.feeds.clipboard^=true);
             l.toggle("Win + V",tr("What you copied"),cfg.general.clips_key,|c|c.general.clips_key^=true);
             l.toggle(tr("Paste clipboard into a file"),"PNG · TXT",cfg.bar.paste_file,|c|c.bar.paste_file^=true);
+            l.button(tr("Open history"),"",tr("Open"),Act::Toggle(What::Clips));
+            if !st.stash.items.is_empty() {
+                l.button(tr("Clear history"),"",tr("Delete"),Act::StashClear);
+            }
             l.button(tr("Privacy"),"",tr("Open"),Act::Open(What::Settings(Page::Privacy)));
         }
         Page::Sensors => {
             let m=&cfg.meters;
+            let cpu_now = match (st.stats.cpu_temp, st.stats.cpu_temp_source) {
+                (Some(t), Some(src)) => format!("{t}°C · {src}"),
+                (Some(t), None) => format!("{t}°C"),
+                (None, _) => "—".into(),
+            };
+            let gpu_now = st.stats.gpu_temp.map_or_else(|| "—".into(), |t| format!("{t}°C"));
+            l.kv_pair(("CPU", &cpu_now), ("GPU", &gpu_now));
             l.pick(tr("CPU temperature"),"",picks!(m.cpu_temp, meters.cpu_temp; tr("Off") => TempShow::Off, tr("Panel") => TempShow::Panel, tr("Everywhere") => TempShow::Both));
             l.pick(tr("GPU temperature"),"",picks!(m.gpu_temp, meters.gpu_temp; tr("Off") => TempShow::Off, tr("Panel") => TempShow::Panel, tr("Everywhere") => TempShow::Both));
             if let Ok(exe)=std::env::current_exe(){
@@ -584,10 +680,15 @@ fn rows(l: &mut List, p: Page) {
                 format!("{m_on}/5 · {}", m_names.join(" · "))
             };
             l.button(tr("System widget"), &m_sub, tr("Configure"), Act::Open(What::Settings(Page::Meters)));
-            l.button(tr("Modules"), "Halo Battery · LocalSend · Circularity · Everything", tr("Configure"), Act::Open(What::Settings(Page::Modules)));
-            l.toggle(tr("Files"), "", cfg.bar.show_files, |c| c.bar.show_files ^= true);
+            l.button(tr("Modules"), "Заряд · Передача · Конвертер · Поиск · Буфер · Датчики", tr("Configure"), Act::Open(What::Settings(Page::Modules)));
+            l.toggle(tr("File transfer"), "", cfg.bar.show_files, |c| c.bar.show_files ^= true);
+            l.toggle(tr("Converter"), "", cfg.bar.show_converter, |c| c.bar.show_converter ^= true);
+            l.toggle(tr("Clipboard"), "", cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("Keyboard layout"), tr("Show the input language next to the clock"), cfg.bar.show_input_language, |c| c.bar.show_input_language ^= true);
-            l.note(tr("Drag islands along the bar; right-click to pin."));
+            if !cfg.bar.positions.is_empty() || cfg.bar.order != smooth_core::config::Bar::default().order {
+                l.button(tr("Reset all widget positions"), "", tr("Reset"), Act::ResetAllIslands);
+            }
+            l.note(tr("Drag modules onto the bar; right-click to pin or configure."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray && Meter::from_island(*i).is_none()) {
                 let on = cfg.bar.order.contains(&i);
@@ -948,7 +1049,7 @@ fn rows(l: &mut List, p: Page) {
                     l.kv_pair((tr("Edition"), smooth_core::edition()), (tr("Build date"), smooth_core::RELEASE_DATE));
                     l.kv_pair((tr("Platform"), "Windows 11 · x64"), (tr("Updates"), upd_mode));
                     l.section(tr("What's new"));
-                    l.note(if smooth_core::i18n::russian() { "Настройки модулей, видимость устройств и лимиты ИИ." } else { smooth_core::HIGHLIGHTS });
+                    l.note(tr(smooth_core::HIGHLIGHTS));
                     l.button(tr("Full release history"), tr("What changed in every version"), tr("Patch notes"), Act::AboutTab(AboutTab::Notes));
                     l.section(tr("Actions"));
                     let diag = format!(

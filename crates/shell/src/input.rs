@@ -1255,40 +1255,73 @@ impl App {
                 self.at_the_edge(n);
                 let (x, y) = self.screens[n].point(x, y);
                 let on_pill = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
-                let on_files=matches!(self.screens[n].hit(&self.st,x,y),Some((Slot::Bar(Island::Files),_)));
-                if (on_files || on_pill) && (self.shown.panel.is_none() || (self.soft && self.panel()!=Some(&What::Parcel))) && !self.st.incoming.is_empty() && !self.st.parcel.busy {
-                    if let Some(r)=self.screens[n].island(Island::Files){
-                        self.st.parcel=crate::parcel::Parcel{files:self.st.incoming.clone(),generation:self.st.parcel.generation+1,..Default::default()};
-                        self.open_soft(What::Parcel,self.screens[n].m.id,r);
+                let on_files = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Files), _)));
+                let on_convert = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Convert), _)));
+                if on_convert && self.st.cfg.bar.conversion && (self.shown.panel.is_none() || (self.soft && self.panel() != Some(&What::Convert))) && !self.st.incoming.is_empty() && !self.st.parcel.busy {
+                    if let Some(r) = self.screens[n].island(Island::Convert) {
+                        self.st.parcel = crate::parcel::Parcel { files: self.st.incoming.clone(), convert_mode: true, generation: self.st.parcel.generation + 1, ..Default::default() };
+                        self.open_soft(What::Convert, self.screens[n].m.id, r);
                     }
-                } else if matches!(self.screens[n].hit(&self.st,x,y),Some((Slot::Bar(Island::Stash),_))) && self.shown.panel.is_none() {
-
+                } else if (on_files || on_pill) && (self.shown.panel.is_none() || (self.soft && !matches!(self.panel(), Some(What::Parcel | What::Convert)))) && !self.st.incoming.is_empty() && !self.st.parcel.busy {
+                    if on_files && self.st.cfg.bar.localsend {
+                        if let Some(r) = self.screens[n].island(Island::Files) {
+                            self.st.parcel = crate::parcel::Parcel { files: self.st.incoming.clone(), convert_mode: false, generation: self.st.parcel.generation + 1, ..Default::default() };
+                            self.open_soft(What::Parcel, self.screens[n].m.id, r);
+                        }
+                    } else if self.st.cfg.bar.conversion {
+                        if let Some(r) = self.screens[n].island(Island::Convert).or_else(|| self.screens[n].island(Island::Pill)) {
+                            self.st.parcel = crate::parcel::Parcel { files: self.st.incoming.clone(), convert_mode: true, generation: self.st.parcel.generation + 1, ..Default::default() };
+                            self.open_soft(What::Convert, self.screens[n].m.id, r);
+                        }
+                    } else if let Some(r) = self.screens[n].island(Island::Files) {
+                        self.st.parcel = crate::parcel::Parcel { files: self.st.incoming.clone(), convert_mode: false, generation: self.st.parcel.generation + 1, ..Default::default() };
+                        self.open_soft(What::Parcel, self.screens[n].m.id, r);
+                    }
+                } else if matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Stash), _))) && self.shown.panel.is_none() {
                     if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Stash)) {
                         self.open_soft(What::Clips, m, r);
                     }
                 }
-                if self.panel()==Some(&What::Parcel){self.point(n,Some((x,y)));}
+                if matches!(self.panel(), Some(What::Parcel | What::Convert)) { self.point(n, Some((x, y))); }
                 self.cancel(Tick::Unhover);
             }
             None => self.after(Tick::Unhover, 550),
         }
     }
-    pub fn dropped(&mut self, h: isize, files: Vec<String>, text: Option<String>, xy:(i32,i32)) {
+    pub fn dropped(&mut self, h: isize, files: Vec<String>, text: Option<String>, xy: (i32, i32)) {
         self.st.incoming.clear();
         if !files.is_empty() && !self.st.parcel.busy {
-            if let Some(n)=self.index(h) {
-                let (x,y)=self.screens[n].point(xy.0,xy.1);
-                let hit=self.screens[n].hit(&self.st,x,y);
-                let on_pill=matches!(hit,Some((Slot::Bar(Island::Pill | Island::Files),_)));
-                let panel=self.panel()==Some(&What::Parcel);
-                if panel || on_pill {
-                    let key=hit.and_then(|(slot,place)|self.screens[n].spot(slot,place?)).and_then(|(s,_)|match &s.act{
-                        Act::Parcel(k) if k!="pick" && !k.starts_with("peer:")=>Some(k.clone()),_=>None,
+            if let Some(n) = self.index(h) {
+                let (x, y) = self.screens[n].point(xy.0, xy.1);
+                let hit = self.screens[n].hit(&self.st, x, y);
+                let on_files = matches!(hit, Some((Slot::Bar(Island::Files), _)));
+                let on_convert = matches!(hit, Some((Slot::Bar(Island::Convert), _)));
+                let on_pill = matches!(hit, Some((Slot::Bar(Island::Pill), _)));
+                let in_parcel = self.panel() == Some(&What::Parcel);
+                let in_convert = self.panel() == Some(&What::Convert);
+                if on_convert || in_convert || (on_pill && self.st.cfg.bar.conversion) {
+                    let key = hit.and_then(|(slot, place)| self.screens[n].spot(slot, place?)).and_then(|(s, _)| match &s.act {
+                        Act::Parcel(k) if !matches!(k.as_str(), "pick" | "pick_send" | "pick_convert") && !k.starts_with("peer:") => Some(k.clone()),
+                        _ => None,
                     });
-                    self.st.parcel=crate::parcel::Parcel{files,generation:self.st.parcel.generation+1,..Default::default()};
-                    self.open(What::Parcel,Some(self.screens[n].m.id),None);
-                    if let Some(k)=key{self.parcel_action(k);}
-                    return
+                    self.st.parcel = crate::parcel::Parcel { files, convert_mode: true, generation: self.st.parcel.generation + 1, ..Default::default() };
+                    self.open(What::Convert, Some(self.screens[n].m.id), None);
+                    if let Some(k) = key { self.parcel_action(k); }
+                    return;
+                }
+                if on_files || in_parcel || on_pill {
+                    let key = hit.and_then(|(slot, place)| self.screens[n].spot(slot, place?)).and_then(|(s, _)| match &s.act {
+                        Act::Parcel(k) if !matches!(k.as_str(), "pick" | "pick_send" | "pick_convert") && !k.starts_with("peer:") => Some(k.clone()),
+                        _ => None,
+                    });
+                    self.st.parcel = crate::parcel::Parcel { files, convert_mode: false, generation: self.st.parcel.generation + 1, ..Default::default() };
+                    self.open(What::Parcel, Some(self.screens[n].m.id), None);
+                    if let Some(k) = key {
+                        self.parcel_action(k);
+                    } else if self.st.cfg.bar.localsend {
+                        self.parcel_action("scan".into());
+                    }
+                    return;
                 }
             }
         }

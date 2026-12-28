@@ -14,7 +14,7 @@ SYNC_SHA = 'b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315'
 
 ROOT = Path(__file__).resolve().parent
 COMMON = ['Install.cmd','Install.ps1','README.md','NOTICE.md','CHANGELOG.md','LICENSE','config.toml','BUILD.md','RELEASE_NOTES.md','SECURITY.md','CODE_SIGNING.md']
-RES = ['docs/logo.png','docs/settings-look.png','docs/dock.png','docs/localsend.png','docs/about.png','docs/installer.png','docs/modules.png','docs/ai.png']
+RES = ['docs/logo.png','docs/settings-look.png','docs/dock.png','docs/localsend.png','docs/converter.png','docs/about.png','docs/installer.png','docs/modules.png','docs/ai.png']
 EXTRA = ['Syncthing.md','LAN.txt','Server.txt']
 BINS = ['smooth.exe','Silky/send.exe','OrbitTools.exe','Search/Everything.exe','Search/Everything.lng','Search/License.txt']
 

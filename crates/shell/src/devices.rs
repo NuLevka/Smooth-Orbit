@@ -828,7 +828,7 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
                     "",
                     &x[2],
                     x[1].as_f64().unwrap_or_default() as u64,
-                    if x[3].as_u64().unwrap_or(0) & 2 != 0 { "Зарядка · по истории" } else { "История Halo" },
+                    if x[3].as_u64().unwrap_or(0) & 2 != 0 { "Зарядка · по истории" } else { "История заряда" },
                     false,
                     false,
                     x[3].as_u64().unwrap_or(0) & 2 != 0,
@@ -855,7 +855,7 @@ pub fn halo(ui: &mut Ui) {
     }
     h.cut_right(5.);
     ui.right(&format!("Устройства · {}", d.cells.len()), h.cut_right(105.), 12., 400, c.dim);
-    ui.text("Halo Battery", h, 18., 600, c.text);
+    ui.text(smooth_core::i18n::tr("Device battery"), h, 18., 600, c.text);
     if d.suppressed > 0 {
         let mut foot = a.cut_bottom(28.);
         ui.button(foot.cut_right(86.), None, "Показать", Kind::Quiet, Act::HaloUnhide);
@@ -863,13 +863,14 @@ pub fn halo(ui: &mut Ui) {
         a.cut_bottom(6.);
     }
     if d.cells.is_empty() {
-        ui.center("Нет активных устройств", a, 14., 400, c.dim);
+        ui.center(smooth_core::i18n::tr("Connect a wireless device and refresh readings"), a, 13.5, 400, c.dim);
     }
+    let low_thr = ui.st.cfg.bar.halo_low_threshold;
     for cell in &d.cells {
         let mut r = a.cut_top(78.).inset(0., 3.);
         ui.card(r);
         r = r.inset(14., 9.);
-        let base_tint = if cell.level <= 20 { c.accent } else { rgb(0x54DDA0) };
+        let base_tint = if cell.level <= low_thr { c.accent } else { rgb(0x54DDA0) };
         let tint = if cell.active { base_tint } else { base_tint.alpha(0.65) };
         ui.p.icon(cell.icon, r.cut_left(32.), 21., tint);
         r.cut_left(8.);

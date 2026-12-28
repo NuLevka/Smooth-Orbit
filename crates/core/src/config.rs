@@ -161,6 +161,7 @@ pub enum Island {
     Wallpaper,
     Tray,
     Files,
+    Convert,
     Sync,
     Vpn,
     Halo,
@@ -169,10 +170,10 @@ pub enum Island {
 
 impl Island {
     pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Gpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Tray, Island::Files, Island::Sync, Island::Vpn, Island::Halo, Island::Stash];
+        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Gpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Tray, Island::Files, Island::Convert, Island::Sync, Island::Vpn, Island::Halo, Island::Stash];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
-        matches!(self, Island::Pill | Island::Apps | Island::Status | Island::Files | Island::Sync | Island::Vpn | Island::Halo | Island::Stash)
+        matches!(self, Island::Pill | Island::Apps | Island::Status | Island::Files | Island::Convert | Island::Sync | Island::Vpn | Island::Halo | Island::Stash)
     }
 }
 
@@ -253,20 +254,27 @@ pub struct Bar {
     pub icon_size: f32,
     pub show_incy: bool,
     pub show_files: bool,
+    pub show_converter: bool,
     pub localsend: bool,
     pub conversion: bool,
     pub file_preview: bool,
+    pub preview_prefer_builtin: bool,
     pub paste_file: bool,
     pub receive_files: bool,
+    pub transfer_alias: String,
     pub show_sync: bool,
     pub show_input_language: bool,
     pub show_halo: bool,
     pub halo_in_status: bool,
-    /// Minutes before sleeping Halo Battery devices hide (0 = never hide).
+    /// Minutes before sleeping device batteries hide (0 = never hide).
     pub halo_timeout_min: u32,
+    pub halo_low_threshold: u8,
+    pub halo_max_bar: u8,
     pub halo_excluded: Vec<String>,
+    pub conversion_images: bool,
     pub conversion_pdf: bool,
     pub conversion_media: bool,
+    pub conversion_open_folder: bool,
     pub hide_idle_pill: bool,
     pub compact_meters: bool,
     pub start_hides_meters: bool,
@@ -562,19 +570,26 @@ impl Default for Bar {
             icon_size: 26.0,
             show_incy: false,
             show_files: true,
+            show_converter: true,
             localsend: true,
             conversion: true,
             file_preview: true,
+            preview_prefer_builtin: true,
             paste_file: true,
             receive_files: false,
+            transfer_alias: String::new(),
             show_sync: false,
             show_input_language: true,
             show_halo: true,
             halo_in_status: true,
             halo_timeout_min: 30,
+            halo_low_threshold: 20,
+            halo_max_bar: 4,
             halo_excluded: vec![],
+            conversion_images: true,
             conversion_pdf: true,
             conversion_media: true,
+            conversion_open_folder: false,
             hide_idle_pill: true,
             compact_meters: true,
             start_hides_meters: true,
@@ -743,6 +758,22 @@ impl Config {
             n if n > 1440 => 30,
             n => n,
         };
+        self.bar.halo_low_threshold = match self.bar.halo_low_threshold {
+            10 | 15 | 20 | 30 => self.bar.halo_low_threshold,
+            _ => 20,
+        };
+        self.bar.halo_max_bar = match self.bar.halo_max_bar {
+            2..=6 => self.bar.halo_max_bar,
+            _ => 4,
+        };
+        self.bar.transfer_alias = self
+            .bar
+            .transfer_alias
+            .trim()
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(48)
+            .collect();
         self.bar.positions.remove(&Island::Apps);
         for p in self.bar.positions.values_mut() {
             p.x = if p.x.is_finite() { p.x.clamp(0.0, 1.0) } else { 0.5 };
@@ -914,5 +945,39 @@ mod tests {
         let parsed = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert_eq!(parsed.meters.cpu_temp, TempShow::Both);
         assert_eq!(parsed.meters.gpu_temp, TempShow::Off);
+    }
+
+    #[test]
+    fn hub_120_defaults_round_trip_and_clamp() {
+        // Backward compatibility with configs that predate 1.2.0 fields.
+        let old = Config::parse("[bar]\nshow_files = true\nreceive_files = false\n");
+        assert!(old.bar.show_converter);
+        assert!(old.bar.conversion_images && old.bar.conversion_pdf && old.bar.conversion_media);
+        assert!(!old.bar.conversion_open_folder);
+        assert!(old.bar.preview_prefer_builtin);
+        assert!(old.bar.transfer_alias.is_empty());
+        assert_eq!(old.bar.halo_low_threshold, 20);
+        assert_eq!(old.bar.halo_max_bar, 4);
+
+        let mut c = Config::default();
+        c.bar.order.push(Island::Convert);
+        c.bar.show_converter = false;
+        c.bar.conversion_images = false;
+        c.bar.conversion_open_folder = true;
+        c.bar.preview_prefer_builtin = false;
+        c.bar.transfer_alias = "  Work\nPC\t".into();
+        c.bar.halo_low_threshold = 15;
+        c.bar.halo_max_bar = 6;
+        c.repair();
+        assert_eq!(c.bar.transfer_alias, "WorkPC");
+        let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(saved.bar, c.bar);
+
+        let bad = Config::parse("[bar]\nhalo_low_threshold = 99\nhalo_max_bar = 1\ntransfer_alias = \"\"\n");
+        assert_eq!(bad.bar.halo_low_threshold, 20);
+        assert_eq!(bad.bar.halo_max_bar, 4);
+        assert!(Config::parse("[bar]\nhalo_max_bar = 99\n").bar.halo_max_bar == 4);
+        let long = format!("[bar]\ntransfer_alias = \"{}\"\n", "A".repeat(80));
+        assert_eq!(Config::parse(&long).bar.transfer_alias.chars().count(), 48);
     }
 }

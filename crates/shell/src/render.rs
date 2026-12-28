@@ -88,14 +88,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "dock" => {
-            st.cfg.bar.order=vec![Island::Pill,Island::Memory,Island::Cpu,Island::Ai,Island::Apps,Island::Status];
+            st.cfg.bar.order=vec![Island::Pill,Island::Memory,Island::Cpu,Island::Ai,Island::Apps,Island::Files,Island::Convert,Island::Status];
             st.code=None;st.shot=None;st.timer=None;
             return Some(vec![])
         }
         "bar" => return Some(vec![]),
-        "localsend" | "airdrop" => What::Parcel,
+        "localsend" | "airdrop" | "transfer" => What::Parcel,
+        "converter" => What::Convert,
+        "converter-files" => {
+            st.parcel.files = vec!["Example.png".into()];
+            st.parcel.convert_mode = true;
+            What::Convert
+        }
         "parcel"|"nearby"=>{
             st.parcel.files=vec!["Example.png".into()];
+            st.parcel.convert_mode = false;
             if name=="nearby"{
                 st.parcel.page="peers".into();
                 st.parcel.peers=vec![serde_json::json!({"alias":"MacBook Air","deviceType":"desktop","ip":"192.0.2.8"}),serde_json::json!({"alias":"iPhone","deviceType":"mobile","ip":"192.0.2.14"})];
@@ -151,9 +158,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "about-update" => {
             st.about_tab = AboutTab::Overview;
             st.update = crate::updater::UpdateState::Available(crate::updater::ReleaseInfo {
-                tag: "v1.1".into(),
-                version: "1.1".into(),
-                title: "Smooth Orbit v1.1 (build 1.1.0)".into(),
+                tag: "v1.2".into(),
+                version: "1.2".into(),
+                title: "Smooth Orbit v1.2 (build 1.2.0)".into(),
                 notes: String::new(),
                 html_url: "https://example.com/releases".into(),
                 asset_url: "https://example.com/asset".into(),

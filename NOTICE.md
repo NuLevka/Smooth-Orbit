@@ -1,12 +1,14 @@
-# Smooth Orbit 1.1.0
+# Smooth Orbit 1.2.0
 
 Smooth Orbit is an independent, modified fork of [Smooth](https://github.com/fursonek/smooth) by fursonek and the Smooth contributors. It is not an official release of the upstream project.
 
-Modifications by Nulevka, 2026-12-28. Distributed under GPL-3.0-only. See [LICENSE](LICENSE). Existing author and component notices are preserved in the source tree. The compose, motion and shapes components retain their own license files where present.
+Modifications by Nulevka, 2026-12-29. Distributed under GPL-3.0-only. See [LICENSE](LICENSE). Existing author and component notices are preserved in the source tree. The compose, motion and shapes components retain their own license files where present.
 
-This distribution adds configurable widgets, file transfers, custom colour controls, an installer, optional integrations, a separate local profile, updated graphics and public release checks. The orbital mark was redrawn with a single satellite using geometric primitives, inspired by an Orbit icon on [SVG Repo](https://www.svgrepo.com/vectors/orbit/). The original SVG is not distributed.
+Smooth Orbit operates as an autonomous Windows hub: its built-in modules (device battery monitor, file converter, local file transfer server, fast search index, built-in preview/clipboard saver, CPU temperature sensor helper, and folder sync in Enhanced) run inside Orbit's own isolated profile with upstream auto-updaters disabled. They are updated only as part of Smooth Orbit releases. Original third-party projects are not affiliated with or endorsing Smooth Orbit, and all required licenses and notices remain preserved below.
 
-Corresponding source and build instructions are available in the [v1.1.0 source tree](https://github.com/NuLevka/Smooth-Orbit/tree/v1.1.0) and in the source archives on GitHub Releases. Obsidian and Incy are not bundled. No warranty is provided.
+This distribution adds configurable widgets, a standalone converter, file transfers, custom colour controls, a unified installer, optional integrations, a separate local profile, updated graphics and public release checks. The orbital mark was redrawn with a single satellite using geometric primitives, inspired by an Orbit icon on [SVG Repo](https://www.svgrepo.com/vectors/orbit/). The original SVG is not distributed.
+
+Corresponding source and build instructions are available in the [v1.2.0 source tree](https://github.com/NuLevka/Smooth-Orbit/tree/v1.2.0) and in the source archives on GitHub Releases. Obsidian and Incy are not bundled. No warranty is provided.
 
 Input language support adapted from koteykinoff/Smooth-Orbit (b5ddc53), with Core Temp and update ideas from 5c70879, GPL-3.0.
 The bundled CPU-Temp.exe includes [LibreHardwareMonitorLib 0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6) ([MPL 2.0](https://www.mozilla.org/MPL/2.0/), unmodified source at the linked tag), .NET and their dependencies. The unmodified [PawnIO Setup 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0) is redistributed under its installer permission. All rights reserved.

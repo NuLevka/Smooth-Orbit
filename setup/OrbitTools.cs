@@ -36,7 +36,7 @@ class OrbitTools {
             string zip=offline??Path.Combine(tmp,"incy.zip");
             if(offline==null){
                 using(var web=new WebClient()){
-                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.1";
+                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.2";
                     web.DownloadFile(Url,zip);
                 }
             }
@@ -79,6 +79,33 @@ class OrbitTools {
         win.Loaded+=delegate{input.Focus();};
         win.ShowDialog();
     }
+    static string EnsureSearch(){
+        var existing=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Everything","Everything.exe");
+        if(File.Exists(existing))return existing;
+        var bundled=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"Search\Everything.exe");
+        string dir=Path.Combine(Tools,"Everything-1.4.1.1032");
+        Directory.CreateDirectory(dir);
+        foreach(var file in new[]{"Everything.exe","Everything.lng","License.txt"}){
+            string dst=Path.Combine(dir,file);
+            string src=Path.Combine(Path.GetDirectoryName(bundled),file);
+            if(!File.Exists(dst))File.Copy(src,dst);
+            using(var hash=SHA256.Create()){
+                if(!System.Linq.Enumerable.SequenceEqual(hash.ComputeHash(File.ReadAllBytes(src)),hash.ComputeHash(File.ReadAllBytes(dst))))throw new IOException("Повреждён файл встроенного поиска.");
+            }
+        }
+        string ini=Path.Combine(dir,"Everything.ini");
+        if(!File.Exists(ini)){
+            File.WriteAllText(ini,
+                "[Everything]\r\n" +
+                "check_for_updates_on_startup=0\r\n" +
+                "auto_include_fixed_volumes=1\r\n" +
+                "start_menu_shortcuts=0\r\n" +
+                "desktop_shortcut=0\r\n" +
+                "quick_launch_shortcut=0\r\n" +
+                "run_in_background=1\r\n");
+        }
+        return Path.Combine(dir,"Everything.exe");
+    }
     [STAThread] static int Main(string[] args){
         if(args.Length<1)return 2;
         try{
@@ -95,22 +122,10 @@ class OrbitTools {
                 case "client":Launch(Client(),"");break;
                 case "subscription":Subscription();break;
                 case "search":
-                    var existing=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Everything","Everything.exe");
-                    var bundled=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"Search\Everything.exe");
-                    if(File.Exists(existing))Launch(existing,"");
-                    else {
-                        string dir=Path.Combine(Tools,"Everything-1.4.1.1032");
-                        Directory.CreateDirectory(dir);
-                        foreach(var file in new[]{"Everything.exe","Everything.lng","License.txt"}){
-                            string dst=Path.Combine(dir,file);
-                            string src=Path.Combine(Path.GetDirectoryName(bundled),file);
-                            if(!File.Exists(dst))File.Copy(src,dst);
-                            using(var hash=SHA256.Create()){
-                                if(!System.Linq.Enumerable.SequenceEqual(hash.ComputeHash(File.ReadAllBytes(src)),hash.ComputeHash(File.ReadAllBytes(dst))))throw new IOException("Everything: файл изменён.");
-                            }
-                        }
-                        Launch(Path.Combine(dir,"Everything.exe"),"");
-                    }
+                    Launch(EnsureSearch(),"");
+                    break;
+                case "search-bg":
+                    Launch(EnsureSearch(),"-startup");
                     break;
                 case "--test":
                     if(!Valid("https://example.org/sub")||Valid("file:///data")||Valid("https://example.org/\"")||Valid("https://localhost/a"))return 3;

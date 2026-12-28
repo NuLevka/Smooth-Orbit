@@ -501,7 +501,7 @@ impl App {
             Act::Peek(p) => {
                 if !self.st.cfg.bar.file_preview { return; }
                 self.expect();
-                if crate::extras::run(&p,false) {self.close(false);} else {self.say("Smooth Orbit", "Не удалось открыть предпросмотр");}
+                if crate::extras::run_with_pref(&p, false, self.st.cfg.bar.preview_prefer_builtin) { self.close(false); } else { self.say("Smooth Orbit", "Не удалось открыть предпросмотр"); }
             }
             Act::PasteFile(p) => {
                 if !self.st.cfg.bar.paste_file { return; }
@@ -819,7 +819,7 @@ impl App {
                     self.set_field(None);
                 } else { self.say("HEX / RGB", "#FF791A  ·  255, 121, 26"); }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::TransferAlias => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -829,6 +829,7 @@ impl App {
         match f {
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
+            Field::TransferAlias => self.set(|c| c.bar.transfer_alias = t),
             Field::Github => {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();

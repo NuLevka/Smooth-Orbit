@@ -74,7 +74,12 @@ pub fn preview(st:&State,sh:&Shared,ctx:&mut Ctx,grown:Option<(Island,(f32,f32))
             order.insert(at, kind);
         }
     };
-    place_opt(&mut order, Files, st.cfg.bar.show_files, &|o| o.iter().position(|x| *x == Apps).unwrap_or(o.len()));
+    place_opt(&mut order, Files, st.cfg.bar.localsend && st.cfg.bar.show_files, &|o| o.iter().position(|x| *x == Apps).unwrap_or(o.len()));
+    place_opt(&mut order, Convert, st.cfg.bar.conversion && st.cfg.bar.show_converter, &|o| {
+        o.iter()
+            .position(|x| *x == Apps)
+            .map_or(o.len(), |p| p + 1)
+    });
     place_opt(&mut order, Stash, st.cfg.home.stash, &|o| o.iter().position(|x| *x == Apps).unwrap_or(o.len()));
     place_opt(&mut order, Sync, st.cfg.bar.show_sync, &|o| {
         o.iter().position(|x| *x == Ai).or_else(|| o.iter().position(|x| *x == Apps)).map_or(o.len(), |p| p + 1)
@@ -725,7 +730,7 @@ mod tests {
         assert_eq!(ai1.y, ai2.y);
         assert_eq!(st1.y, st2.y);
         assert!(ai1.y > 900. && st1.y > 900.);
-        assert!((ap1.cx()-960.).abs()<1. && (ap2.cx()-960.).abs()<1.);
+        assert!((ap1.cx()-960.).abs()<1. && (ap2.cx()-960.).abs()<1., "ap1.cx()={} ap2.cx()={}", ap1.cx(), ap2.cx());
         assert_eq!(reordered(&st,&sh,ctx,Island::Ai,0.),st.cfg.bar.order);
         assert_eq!(reordered(&st,&sh,ctx,Island::Apps,0.),st.cfg.bar.order);
         let moved = reordered(&st,&sh,ctx,Island::Status,1920.);
@@ -734,5 +739,34 @@ mod tests {
         assert_eq!(v.iter().position(|p|p.0==Island::Ai),v2.iter().position(|p|p.0==Island::Ai));
         assert_eq!(v.iter().rev().find(|p|p.0!=Island::Ai).unwrap().0,Island::Status);
         assert!(v.windows(2).all(|p| p[0].1.right()+GAP <= p[1].1.x+0.1));
+    }
+
+    #[test]
+    fn files_and_converter_toggle_independently() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.bar.localsend = true;
+        st.cfg.bar.show_files = true;
+        st.cfg.bar.conversion = true;
+        st.cfg.bar.show_converter = true;
+        let both = islands(&st, &sh, &mut ctx, None);
+        assert!(both.iter().any(|p| p.0 == Island::Files));
+        assert!(both.iter().any(|p| p.0 == Island::Convert));
+
+        st.cfg.bar.localsend = false;
+        let conv_only = islands(&st, &sh, &mut ctx, None);
+        assert!(!conv_only.iter().any(|p| p.0 == Island::Files));
+        assert!(conv_only.iter().any(|p| p.0 == Island::Convert));
+
+        st.cfg.bar.localsend = true;
+        st.cfg.bar.show_converter = false;
+        let send_only = islands(&st, &sh, &mut ctx, None);
+        assert!(send_only.iter().any(|p| p.0 == Island::Files));
+        assert!(!send_only.iter().any(|p| p.0 == Island::Convert));
+
+        st.cfg.bar.conversion = false;
+        st.cfg.bar.show_converter = true;
+        let mod_off = islands(&st, &sh, &mut ctx, None);
+        assert!(!mod_off.iter().any(|p| p.0 == Island::Convert));
     }
 }

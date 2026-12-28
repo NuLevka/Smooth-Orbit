@@ -82,7 +82,7 @@ internal static class FileTools
             window.Loaded += async (_, _) =>
             {
                 try { window.Content = new Image { Source = await PdfCover(path), Stretch = Stretch.Uniform }; }
-                catch (Exception) { window.Content = new TextBlock { Text = "PDF preview unavailable", Foreground = Brushes.White, Margin = new Thickness(24) }; }
+                catch (Exception) { window.Content = new TextBlock { Text = "Не удалось открыть предпросмотр PDF", Foreground = Brushes.White, Margin = new Thickness(24) }; }
             };
         }
         else if (!folder && ext is (".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".tiff" or ".webp"))
@@ -100,7 +100,10 @@ internal static class FileTools
         {
             string body;
             if (folder) body = string.Join(Environment.NewLine, Directory.EnumerateFileSystemEntries(path).Take(250).Select(f => Path.GetFileName(f)));
-            else if (ext is ".txt" or ".md" or ".csv" or ".json" or ".log" or ".xml" or ".toml" or ".yml" or ".yaml" or ".rs" or ".py" or ".js" or ".cs" or ".html")
+            else if (ext is ".txt" or ".md" or ".csv" or ".json" or ".log" or ".xml" or ".toml" or ".yml" or ".yaml"
+                or ".rs" or ".py" or ".js" or ".ts" or ".tsx" or ".jsx" or ".cs" or ".html" or ".css"
+                or ".ini" or ".cfg" or ".conf" or ".ps1" or ".bat" or ".cmd" or ".sh" or ".sql"
+                or ".c" or ".cpp" or ".h" or ".hpp" or ".go" or ".java" or ".rb" or ".svg")
             {
                 using var input = File.OpenText(path);
                 var buf = new char[65536];

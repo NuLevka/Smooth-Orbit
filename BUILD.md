@@ -1,4 +1,4 @@
-# Сборка Smooth Orbit 1.1.0
+# Сборка Smooth Orbit 1.2.0
 
 Официальные релизы собираются автоматически в **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) на `windows-latest` родным компилятором Microsoft **MSVC (`x86_64-pc-windows-msvc`)** — это повышает прозрачность и снижает число ложных срабатываний антивирусов по сравнению с MinGW.
 
@@ -36,6 +36,7 @@ package.py получает архив Syncthing 2.2.0, проверяет SHA-2
 ```powershell
 out/bin/smooth.exe --render settings-look look.png ru scale=1 accent=#ff791a
 out/bin/smooth.exe --render localsend transfer.png ru scale=1 accent=#ff791a
+out/bin/smooth.exe --render converter converter.png ru scale=1 accent=#ff791a
 ```
 
 Для релиза публикуй исходники тега, ссылки на исходники зависимостей из NOTICE.md и все файлы out/release. Не включай рабочий профиль, настройки, ключи и журналы.

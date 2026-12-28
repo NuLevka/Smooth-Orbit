@@ -57,6 +57,7 @@ pub fn grows_from(st: &State, w: &What) -> Option<Island> {
 pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
         What::Parcel => Some(Island::Files),
+        What::Convert => Some(Island::Convert),
         What::Clips | What::Shot => Some(Island::Stash),
         What::Player | What::Start | What::Code => Some(Island::Pill),
         What::Home | What::Quick(_) => Some(Island::Status),

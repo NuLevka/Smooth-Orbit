@@ -34,6 +34,44 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.2.0",
+        build: "1.2.0",
+        date: "2026-12-29",
+        kind: "Minor",
+        title_ru: "Единый автономный хаб и отдельный конвертер",
+        title_en: "Autonomous built-in hub and standalone converter",
+        added_ru: &[
+            "Отдельная кнопка и виджет «Конвертер» с собственной иконкой и перетаскиванием файлов прямо на неё.",
+            "Настраиваемое имя ПК в сети для передачи файлов, порог низкого заряда и число значков устройств на панели.",
+            "Группа «Изображения» и автооткрытие папки результата в настройках конвертера; приоритет встроенного предпросмотра и фоновый запуск индекса поиска.",
+        ],
+        added_en: &[
+            "Standalone Converter button and popover with its own icon and direct drag-and-drop support.",
+            "Custom PC network alias for file transfer, configurable low-battery threshold and max device icons on the bar.",
+            "Images group toggle and auto-open output folder option in Converter; built-in preview priority and background index launch.",
+        ],
+        improved_ru: &[
+            "Из окна передачи файлов убрана лишняя кнопка «Загрузки» (доступ к папке сохранён в настройках модуля).",
+            "Собственные нативные названия встроенных модулей и живые подзаголовки состояния в разделе «Модули».",
+            "Встроенный поисковый индекс создаётся с отключёнными проверками сторонних обновлений и без лишних ярлыков.",
+            "Расширен список текстовых и исходных форматов в окне предпросмотра файлов.",
+        ],
+        improved_en: &[
+            "Removed the redundant Downloads button from the File transfer popup (still available in module settings).",
+            "Native built-in module names and live status summaries on the Modules settings page.",
+            "Built-in search index initializes with upstream update checks and extra shortcuts disabled.",
+            "Expanded text and source code extension support in the built-in file preview window.",
+        ],
+        fixed_ru: &[
+            "Отключение модуля передачи файлов теперь также скрывает его кнопку с панели.",
+            "Выбор файлов для отправки сразу открывает поиск устройств в локальной сети.",
+        ],
+        fixed_en: &[
+            "Disabling the file transfer module now also hides its bar button.",
+            "Picking files for transfer now immediately scans for nearby devices.",
+        ],
+    },
+    Note {
         version:"1.1.0", build:"1.1.0", date:"2026-12-28", kind:"Minor",
         title_ru:"Настройки модулей и устройств", title_en:"Modules and device settings",
         added_ru:&["Единый установщик, настройки модулей и устройств Halo, поиск Everything и просмотр PDF."],

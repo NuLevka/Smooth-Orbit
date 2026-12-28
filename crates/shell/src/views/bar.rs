@@ -92,7 +92,13 @@ pub fn draw(ui: &mut Ui, i: Island) {
             s.alt=Act::Toggle(What::Clips);
         }
         // Without words on it, it says them when pointed at.
-        s.tip = if i==Island::Vpn {Some(st.vpn.tip().into())} else if i==Island::Sync {Some(if st.sync_state==1 {"Открываю Syncthing…"}else{"Syncthing"}.into())} else if matches!(i, Island::Halo | Island::Cpu | Island::Memory | Island::Gpu | Island::Disk | Island::Network) {(!s.detail.is_empty()).then(|| s.detail.clone())} else {(i == Island::Ai && matches!(st.cfg.ai.detail, Detail::Rings | Detail::Numbers)).then(|| s.detail.clone())};
+        s.tip = if i==Island::Vpn {Some(st.vpn.tip().into())}
+            else if i==Island::Sync {Some(if st.sync_state==1 {"Открываю синхронизацию…"}else{tr("Folder sync")}.into())}
+            else if i==Island::Files {Some(whole.0.clone())}
+            else if i==Island::Convert {Some(tr("Converter").into())}
+            else if i==Island::Stash {Some(tr("Clipboard").into())}
+            else if matches!(i, Island::Halo | Island::Cpu | Island::Memory | Island::Gpu | Island::Disk | Island::Network) {(!s.detail.is_empty()).then(|| s.detail.clone())}
+            else {(i == Island::Ai && matches!(st.cfg.ai.detail, Detail::Rings | Detail::Numbers)).then(|| s.detail.clone())};
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
 }
@@ -191,10 +197,12 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Act::Toggle(What::Widget(Island::Cpu)),
         )),
         Island::Gpu => w("Graphics processor"),
-        Island::Vpn => w("Incy VPN"),Island::Stash=>Some(("Stash".into(),if st.shot.is_some(){Act::Open(What::Shot)}else{Act::Toggle(What::Clips)})),
-        Island::Halo=>w("Halo Battery"),
-        Island::Sync => Some(("Открыть Syncthing".into(),Act::SyncNow)),
-        Island::Files => Some(((if st.cfg.bar.localsend { "LocalSend · Отправка и приём" } else { tr("Files") }).into(),Act::Parcel("dashboard".into()))),
+        Island::Vpn => w("Incy VPN"),
+        Island::Stash => Some((tr("Clipboard").into(), if st.shot.is_some() { Act::Open(What::Shot) } else { Act::Toggle(What::Clips) })),
+        Island::Halo => w("Device battery"),
+        Island::Sync => Some((tr("Folder sync").into(), Act::SyncNow)),
+        Island::Files => Some(((if st.cfg.bar.receive_files { format!("{} · {}", tr("File transfer"), tr("Receiving on")) } else { tr("File transfer").to_string() }), Act::Parcel("dashboard".into()))),
+        Island::Convert => Some((tr("Converter").to_string(), Act::Parcel("convert_dashboard".into()))),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),
@@ -421,10 +429,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 return;
             }
             f.gap(10.);
-            for (idx, cell) in st.devices.cells.iter().take(4).enumerate() {
+            let max_dev = (st.cfg.bar.halo_max_bar as usize).clamp(2, 6);
+            let low_thr = st.cfg.bar.halo_low_threshold;
+            for (idx, cell) in st.devices.cells.iter().take(max_dev).enumerate() {
                 if idx > 0 { f.gap(8.); }
                 let v = cell.level as f32 / 100.0;
-                let base_col = if cell.level <= 20 { c.accent } else { smooth_core::color::rgb(0x54DDA0) };
+                let base_col = if cell.level <= low_thr { c.accent } else { smooth_core::color::rgb(0x54DDA0) };
                 let fresh = cell.active || cell.asleep;
                 let col = if fresh { base_col } else { base_col.alpha(0.65) };
                 let glyph = if cell.icon == g::BATTERY[7] { g::BATTERY[(cell.level as usize / 10).min(10)] } else { cell.icon };
@@ -435,9 +445,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(5.);
                 f.sized(&format!("{}%", cell.level), "88%", 12.5, 600, if fresh { c.text } else { c.dim });
             }
-            if st.devices.cells.len() > 4 {
+            if st.devices.cells.len() > max_dev {
                 f.gap(6.);
-                f.text(&format!("+{}", st.devices.cells.len() - 4), 12., 600, c.dim);
+                f.text(&format!("+{}", st.devices.cells.len() - max_dev), 12., 600, c.dim);
             }
             f.gap(12.);
             return;
@@ -483,6 +493,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             });
             return;
         }
+        Island::Convert => {
+            f.add(H, |ui, r| {
+                crate::parcel::convert_icon(ui, r, st.parcel.busy && st.parcel.convert_mode, c.accent);
+            });
+            return;
+        }
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::Status => {
@@ -505,14 +521,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             };
             if st.cfg.bar.show_halo && st.cfg.bar.halo_in_status {
                 let halo_tip = detail(st, Island::Halo);
-                chunk(f, "Halo Battery", halo_tip, Act::Toggle(What::Widget(Island::Halo)), true, &mut |f| {
+                let max_dev = (st.cfg.bar.halo_max_bar as usize).clamp(2, 6);
+                let low_thr = st.cfg.bar.halo_low_threshold;
+                chunk(f, tr("Device battery"), halo_tip, Act::Toggle(What::Widget(Island::Halo)), true, &mut |f| {
                     if st.devices.cells.is_empty() {
                         f.icon(g::BATTERY[0], 16.0, c.dim);
                     } else {
-                        for (idx, cell) in st.devices.cells.iter().take(4).enumerate() {
+                        for (idx, cell) in st.devices.cells.iter().take(max_dev).enumerate() {
                             if idx > 0 { f.gap(7.0); }
                             let v = cell.level as f32 / 100.0;
-                            let base_col = if cell.level <= 20 { c.accent } else { smooth_core::color::rgb(0x54DDA0) };
+                            let base_col = if cell.level <= low_thr { c.accent } else { smooth_core::color::rgb(0x54DDA0) };
                             let fresh = cell.active || cell.asleep;
                             let col = if fresh { base_col } else { base_col.alpha(0.65) };
                             let glyph = if cell.icon == g::BATTERY[7] { g::BATTERY[(cell.level as usize / 10).min(10)] } else { cell.icon };
@@ -523,9 +541,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                             f.gap(4.0);
                             f.sized(&format!("{}%", cell.level), "88%", 12.5, 600, if fresh { c.text } else { c.dim });
                         }
-                        if st.devices.cells.len() > 4 {
+                        if st.devices.cells.len() > max_dev {
                             f.gap(5.0);
-                            f.text(&format!("+{}", st.devices.cells.len() - 4), 11.5, 600, c.dim);
+                            f.text(&format!("+{}", st.devices.cells.len() - max_dev), 11.5, 600, c.dim);
                         }
                     }
                 });

@@ -106,12 +106,37 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Island(island) => {
             let mut v = vec![];
-            if *island == smooth_core::config::Island::Vpn {
-                v.push(i(g::GLOBE, tr("Toggle Incy VPN"), Act::Incy));
-                v.push(None);
-            } else if *island == smooth_core::config::Island::Stash {
-                v.push(i(g::STASH, tr("Clipboard history"), Act::Toggle(What::Clips)));
-                v.push(None);
+            match *island {
+                smooth_core::config::Island::Files => {
+                    v.push(i(g::CAST, tr("Send files"), Act::Parcel("pick_send".into())));
+                    v.push(i(g::GLOBE, tr("Receiving on"), Act::Parcel("receive".into())));
+                    v.push(i(g::SETTINGS, tr("Transfer settings"), Act::Open(What::Settings(Page::Transfer))));
+                    v.push(None);
+                }
+                smooth_core::config::Island::Convert => {
+                    v.push(i(g::FOLDER, tr("Choose files"), Act::Parcel("pick_convert".into())));
+                    v.push(i(g::SETTINGS, tr("Converter settings"), Act::Open(What::Settings(Page::Convert))));
+                    v.push(None);
+                }
+                smooth_core::config::Island::Halo => {
+                    v.push(i(g::RESTART, tr("Refresh devices"), Act::RefreshHalo));
+                    v.push(i(g::SETTINGS, tr("Battery settings"), Act::Open(What::Settings(Page::Battery))));
+                    v.push(None);
+                }
+                smooth_core::config::Island::Sync => {
+                    v.push(i(g::SETTINGS, tr("Sync settings"), Act::Open(What::Settings(Page::Sync))));
+                    v.push(None);
+                }
+                smooth_core::config::Island::Vpn => {
+                    v.push(i(g::GLOBE, tr("Toggle VPN"), Act::Incy));
+                    v.push(i(g::SETTINGS, tr("VPN settings"), Act::Open(What::Settings(Page::Vpn))));
+                    v.push(None);
+                }
+                smooth_core::config::Island::Stash => {
+                    v.push(i(g::STASH, tr("Clipboard history"), Act::Toggle(What::Clips)));
+                    v.push(None);
+                }
+                _ => {}
             }
             let pos = st.cfg.bar.positions.get(island);
             if pos.is_some_and(|p| p.locked) {

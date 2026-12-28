@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 pub enum What {
     Player,
     Parcel,
+    Convert,
     Island(Island),
     Home,
     Start,
@@ -122,6 +123,7 @@ pub enum Field {
     Name,
     Font,
     Accent,
+    TransferAlias,
     Filter,
     /// The search in what was copied.
     Clips,

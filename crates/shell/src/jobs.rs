@@ -29,7 +29,7 @@ pub enum Msg {
     Servers(Option<crate::devices::Servers>),
     SyncDone(i32),
     Accent(String),
-    PickedFiles(Vec<String>),
+    PickedFiles(Vec<String>, bool),
     Parcel(u64,String,Result<serde_json::Value,String>),
     Key(os::keys::Key),
     Track(Option<os::media::Track>),

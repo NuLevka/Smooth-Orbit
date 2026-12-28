@@ -152,7 +152,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $runtimeHash=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'modules/runtime.sha256')).Trim()
     if($runtimeHash -notmatch '^[a-f0-9]{64}$'){throw 'Invalid runtime hash'}
-    Expand-OrbitComponent 'Orbit-Runtime.zip' 'https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.1.0/Orbit-Runtime.zip' $runtimeHash '.'
+    Expand-OrbitComponent 'Orbit-Runtime.zip' 'https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.2.0/Orbit-Runtime.zip' $runtimeHash '.'
     if($enhanced){
         $syncZip=Join-Path $PSScriptRoot 'modules/syncthing.zip'
         if((Get-OrbitHash $syncZip) -ne 'b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315'){throw 'Syncthing checksum mismatch'}
