@@ -1,3 +1,11 @@
+## Smooth Orbit 1.3.1 · Windows 11 x64
+
+[**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.1/Smooth-Orbit-Setup.exe) · [Суммы SHA-256](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.1/SHA256SUMS.txt)
+
+- **Единый векторный стиль иконок.** Переработана иконка **Конвертер** (две симметричные скруглённые скобки со сплошными встречными стрелками); иконки **Передача файлов**, **Буфер обмена**, **Синхронизация** и **VPN** приведены к единой толщине линий и радиусу скруглений на базе новых примитивов Direct2D (`polygon`, `rounded_polyline`).
+- **Метаданные бинарников и доверие.** Добавлены полные `VERSIONINFO` / `AssemblyInfo` (издатель, описание, версия, авторские права GPL-3.0) во все EXE и DLL комплекта; шаг SignPath в `release.yml` расширен на `OrbitTools.exe` и `CPU-Temp.exe`.
+- **Чистка репозитория и документации.** Актуализированы `BUILD.md`, `NOTICE.md`, `CODE_SIGNING.md`, `README.md` и `RELEASE_NOTES.md` под модульную архитектуру `1.3.x`; удалены устаревшие ветки.
+
 ## Smooth Orbit 1.3.0 · Windows 11 x64
 
 [**Скачать установщик (~5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.0/Smooth-Orbit-Setup.exe) · [Суммы SHA-256](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.0/SHA256SUMS.txt)

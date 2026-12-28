@@ -34,6 +34,38 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.3.1",
+        build: "1.3.1",
+        date: "2026-12-29",
+        kind: "Patch",
+        title_ru: "Единый стиль иконок виджетов, новая иконка конвертера и метаданные бинарников",
+        title_en: "Unified widget icon pack, redesigned converter icon and binary metadata",
+        added_ru: &[
+            "Новые векторные примитивы Direct2D (закрашенные многоугольники и скруглённые ломаные) для чёткой геометрии на любом DPI.",
+            "Полные метаданные Win32 (издатель, описание, версия, авторские права GPL-3.0) во всех исполняемых файлах и библиотеках Orbit.",
+        ],
+        added_en: &[
+            "New Direct2D vector primitives (solid polygons and rounded polylines) for crisp geometry at any DPI.",
+            "Complete Win32 version metadata (publisher, description, version, GPL-3.0 copyright) across all Orbit binaries and libraries.",
+        ],
+        improved_ru: &[
+            "Полностью переработана иконка конвертера: две симметричные скруглённые скобки со сплошными встречными стрелками.",
+            "Иконки «Передача файлов», «Конвертер», «Буфер обмена», «Синхронизация» и «VPN» приведены к единому векторному стилю и толщине линий.",
+            "Актуализированы BUILD.md, NOTICE.md, CODE_SIGNING.md и README.md под модульную сборку 1.3.x; шаг SignPath расширен на OrbitTools.exe и CPU-Temp.exe.",
+        ],
+        improved_en: &[
+            "Redesigned the Converter icon into two symmetric rounded interlocking brackets with solid opposing arrowheads.",
+            "Unified File transfer, Converter, Clipboard, Sync and VPN icons into a single consistent vector stroke weight.",
+            "Updated BUILD.md, NOTICE.md, CODE_SIGNING.md and README.md for 1.3.x modular packaging; extended SignPath hook to OrbitTools.exe and CPU-Temp.exe.",
+        ],
+        fixed_ru: &[
+            "Исправлены устаревшие ссылки и якоря в документации репозитория.",
+        ],
+        fixed_en: &[
+            "Fixed outdated references and anchor links in repository documentation.",
+        ],
+    },
+    Note {
         version: "1.3.0",
         build: "1.3.0",
         date: "2026-12-29",

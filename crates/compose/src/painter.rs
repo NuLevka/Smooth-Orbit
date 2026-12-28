@@ -262,6 +262,61 @@ impl<'a> Painter<'a> {
             Some(g)
         }
     }
+    /// Closed solid polygon filled with `col`.
+    pub fn polygon(&self, pts: &[(f32, f32)], col: Color) {
+        if pts.len() < 3 {
+            return;
+        }
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(pts[0].0, pts[0].1), D2D1_FIGURE_BEGIN_FILLED);
+            for p in &pts[1..] {
+                s.AddLine(v2(p.0, p.1));
+            }
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe { self.dc.FillGeometry(&g, &b, None) }
+        }
+    }
+    /// Open stroke through `pts` with smoothly filleted corners and round caps.
+    pub fn rounded_polyline(&self, pts: &[(f32, f32)], radius: f32, width: f32, col: Color) {
+        if pts.len() < 2 {
+            return;
+        }
+        if pts.len() == 2 || radius <= 0.01 {
+            return self.polyline(pts, width, col);
+        }
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(pts[0].0, pts[0].1), D2D1_FIGURE_BEGIN_HOLLOW);
+            for i in 1..pts.len() - 1 {
+                let (ax, ay) = pts[i - 1];
+                let (bx, by) = pts[i];
+                let (cx, cy) = pts[i + 1];
+                let (dx1, dy1) = (ax - bx, ay - by);
+                let (dx2, dy2) = (cx - bx, cy - by);
+                let len1 = dx1.hypot(dy1);
+                let len2 = dx2.hypot(dy2);
+                if len1 < 0.01 || len2 < 0.01 {
+                    s.AddLine(v2(bx, by));
+                    continue;
+                }
+                let r = radius.min(len1 * 0.48).min(len2 * 0.48);
+                let p1 = v2(bx + dx1 / len1 * r, by + dy1 / len1 * r);
+                let p2 = v2(bx + dx2 / len2 * r, by + dy2 / len2 * r);
+                s.AddLine(p1);
+                s.AddQuadraticBezier(&D2D1_QUADRATIC_BEZIER_SEGMENT {
+                    point1: v2(bx, by),
+                    point2: p2,
+                });
+            }
+            let last = pts[pts.len() - 1];
+            s.AddLine(v2(last.0, last.1));
+            s.EndFigure(D2D1_FIGURE_END_OPEN);
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
+        }
+    }
     /// Open stroke through `pts` with round caps and joins.
     pub fn polyline(&self, pts: &[(f32, f32)], width: f32, col: Color) {
         if pts.len() < 2 {

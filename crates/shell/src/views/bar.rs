@@ -226,6 +226,58 @@ fn on_bar(st: &State) -> impl Iterator<Item = (&smooth_core::usage::Plan, smooth
         })
 }
 
+// Unified vector utility glyphs matching `convert_icon` and `waves_icon` weight.
+pub(super) fn stash_icon(ui: &Ui, r: Rect, ink: Color) {
+    let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
+    let (cx, cy) = (r.cx(), r.cy());
+    let body = rect(cx - 6.2 * k, cy - 5.4 * k, 12.4 * k, 13.8 * k);
+    ui.p.fill(body, 2.6 * k, ink.alpha(0.14));
+    ui.p.stroke(body, 2.6 * k, 1.85 * k, ink);
+    ui.p.fill(rect(cx - 3.2 * k, cy - 7.6 * k, 6.4 * k, 3.4 * k), 1.4 * k, ink);
+    ui.p.polyline(&[(cx - 3.0 * k, cy + 0.1 * k), (cx + 3.0 * k, cy + 0.1 * k)], 1.6 * k, ink);
+    ui.p.polyline(&[(cx - 3.0 * k, cy + 3.6 * k), (cx + 1.4 * k, cy + 3.6 * k)], 1.6 * k, ink);
+}
+
+pub(super) fn sync_icon(ui: &Ui, r: Rect, ink: Color) {
+    let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
+    let (cx, cy) = (r.cx(), r.cy());
+    let rad = 6.6 * k;
+    let sw = 1.9 * k;
+    for (from, to) in [(0.06_f32, 0.42_f32), (0.56_f32, 0.92_f32)] {
+        ui.p.arc(cx, cy, rad, sw, from, to, ink);
+        let a = to * std::f32::consts::TAU;
+        let (nx, ny) = (a.sin(), -a.cos());
+        let (tx, ty) = (a.cos(), a.sin());
+        let (ex, ey) = (cx + rad * nx, cy + rad * ny);
+        ui.p.polygon(
+            &[
+                (ex + 2.5 * k * tx, ey + 2.5 * k * ty),
+                (ex - 1.5 * k * tx + 2.6 * k * nx, ey - 1.5 * k * ty + 2.6 * k * ny),
+                (ex - 1.5 * k * tx - 2.6 * k * nx, ey - 1.5 * k * ty - 2.6 * k * ny),
+            ],
+            ink,
+        );
+    }
+}
+
+pub(super) fn vpn_shield_icon(ui: &Ui, r: Rect, filled: bool, ink: Color) {
+    let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
+    let (cx, cy) = (r.cx(), r.cy());
+    let pts = [
+        (cx, cy - 7.8 * k),
+        (cx + 6.4 * k, cy - 5.2 * k),
+        (cx + 5.6 * k, cy + 1.8 * k),
+        (cx, cy + 7.4 * k),
+        (cx - 5.6 * k, cy + 1.8 * k),
+        (cx - 6.4 * k, cy - 5.2 * k),
+        (cx, cy - 7.8 * k),
+    ];
+    if filled {
+        ui.p.polygon(&pts[..6], ink.alpha(0.20));
+    }
+    ui.p.rounded_polyline(&pts, 2.0 * k, 1.8 * k, ink);
+}
+
 // A dual-fan graphics card, drawn in DIPs at the same weight as the CPU glyph.
 pub(super) fn gpu_icon(ui: &Ui, r: Rect, col: Color) {
     let (x, y) = (r.cx() - 9.0, r.cy() - 6.0);
@@ -415,7 +467,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     ui.text("Скопировано",rect(r.x,20.,r.w,16.),11.5,400,c.dim);
                 });
             }else{
-                f.add(H,|ui,r|ui.p.icon(g::STASH,r,18.,c.accent));
+                f.add(H,|ui,r|stash_icon(ui,r,c.accent));
             }
             return;
         }
@@ -461,7 +513,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 Vpn::Pending=>c.accent,
             };
             f.gap(12.0);
-            f.icon(g::SHIELD,17.0,col);
+            f.add(20.0,|ui,r|vpn_shield_icon(ui,r,st.vpn==Vpn::On,col));
             f.gap(6.0);
             f.text("VPN",12.5,600,c.text);
             f.gap(8.0);
@@ -475,14 +527,17 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Sync => {
             f.add(44.0,|ui,r|{
+                if st.sync_state == 0 {
+                    sync_icon(ui, r, c.accent);
+                    return;
+                }
                 let (glyph,tint)=match st.sync_state {
                     1=>('\u{E712}',c.accent),
                     2=>(g::CHECK,smooth_core::color::rgb(0x53D69A)),
                     3=>('\u{E823}',c.accent),
-                    4=>('\u{E7BA}',smooth_core::color::rgb(0xFF886B)),
-                    _=>('\u{E895}',c.accent)
+                    _=>('\u{E7BA}',smooth_core::color::rgb(0xFF886B)),
                 };
-                if st.sync_state!=0 {ui.p.circle(r.cx(),r.cy(),15.5,tint.alpha(0.15));}
+                ui.p.circle(r.cx(),r.cy(),15.5,tint.alpha(0.15));
                 ui.p.icon(glyph,r,19.5,tint);
             });
             return;

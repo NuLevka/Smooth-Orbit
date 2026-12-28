@@ -12,9 +12,13 @@ using System.Windows.Media.Imaging;
 using System.Windows.Markup;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
+[assembly: AssemblyFileVersion("1.3.1.0")]
+[assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
-[assembly: AssemblyTitle("Установка Smooth Orbit")]
+[assembly: AssemblyTitle("Smooth Orbit Setup")]
+[assembly: AssemblyDescription("Smooth Orbit Modular Installer")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Nulevka (GPL-3.0)")]
 class Wizard {
     static readonly Assembly Assembly = typeof(Wizard).Assembly;
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;

@@ -7,7 +7,11 @@
     <Nullable>enable</Nullable>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
-    <Version>1.1.0</Version>
+    <Version>1.3.1</Version>
+    <Company>Nulevka</Company>
+    <Product>Smooth Orbit</Product>
+    <Description>Smooth Orbit Battery, Converter, Preview and Server Helper</Description>
+    <Copyright>Copyright (c) 2026 Nulevka (GPL-3.0)</Copyright>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../out/vendor/halo/src/HaloBattery.Core/HaloBattery.Core.csproj" />

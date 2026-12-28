@@ -8,6 +8,14 @@ using System.Security.Principal;
 using System.Diagnostics;
 using System.Windows.Forms;
 
+[assembly: AssemblyTitle("Smooth Orbit CPU Temp Setup")]
+[assembly: AssemblyDescription("Smooth Orbit CPU Temperature Sensor Installer")]
+[assembly: AssemblyCompany("Nulevka")]
+[assembly: AssemblyProduct("Smooth Orbit")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Nulevka (GPL-3.0)")]
+[assembly: AssemblyVersion("1.3.1.0")]
+[assembly: AssemblyFileVersion("1.3.1.0")]
+
 class Setup
 {
     [STAThread]

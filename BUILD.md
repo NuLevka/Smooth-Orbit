@@ -1,42 +1,49 @@
-# Сборка Smooth Orbit 1.2.0
+# Сборка Smooth Orbit 1.3.1
 
-Официальные релизы собираются автоматически в **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) на `windows-latest` родным компилятором Microsoft **MSVC (`x86_64-pc-windows-msvc`)** — это повышает прозрачность и снижает число ложных срабатываний антивирусов по сравнению с MinGW.
+Официальные релизы собираются автоматически в **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) на `windows-latest` родным компилятором Microsoft **MSVC (`x86_64-pc-windows-msvc`)** с флагом `/DEBUG:NONE` и аттестацией происхождения **Sigstore**.
 
-Windows 11 x64, Rust stable для Windows, Windows SDK с компилятором ресурсов, Go 1.27.5, .NET SDK 10 и Python 3.11+. Пакеты ZIP не содержат каталогов разработки или профиля сборщика. Обязательны Cargo.lock и установленный компилятор ресурсов, иначе EXE может оказаться без значка.
+## Требования
 
-Из корня исходников в PowerShell
+Windows 11 x64, Rust stable для Windows (MSVC), Windows SDK с компилятором ресурсов, Go 1.27+, .NET SDK 10, .NET Framework 4.8 (`csc.exe`) и Python 3.11+.
+
+## Команды сборки (PowerShell 7)
 
 ```powershell
-$env:CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=Builder"+[char]31+"--remap-path-prefix=$pwd=Orbit"
+$env:CARGO_ENCODED_RUSTFLAGS = "-Clink-arg=/DEBUG:NONE" + [char]31 + "--remap-path-prefix=$HOME=/user" + [char]31 + "--remap-path-prefix=$pwd=/src"
 cargo test --release --locked
-cargo build --release --locked
+cargo build --release --locked -p smooth-shell
 New-Item -ItemType Directory -Force out/bin/Silky
 Copy-Item target/release/smooth.exe out/bin/
+
 Push-Location send
 go test ./...
 go vet ./...
 go build -trimpath -buildvcs=false -ldflags "-s -w" -o ../out/bin/Silky/send.exe .
 Pop-Location
+
 ./build-engine.ps1
-# Выполни команды шага «Build and test CPU Temp» из .github/workflows/release.yml.
-python package.py out/bin out/release
-python setup/verify.py out/release
+# Сборка CPU Temp (см. шаг «Build and test CPU Temp» в .github/workflows/release.yml)
+
+python -X utf8 package.py out/bin out/release
+python -X utf8 setup/verify.py out/release
 ```
 
-При любой ошибке останови сборку. Используй чистый каталог out, Git и PowerShell 7. Скрипт build-engine.ps1 получает закреплённые коммиты Halo Battery и Circularity. Для Silky он открывает доступ к внутренним классам движка Circularity через InternalsVisibleTo. Компоненты .NET публикуются вместе с рантаймом. Внешний FFmpeg извлекается из проверенного архива Circularity.
+## Упаковка модулей
 
-CPU Temp собирается из cpu-temp и cpu-setup с проверкой SHA-256 и Authenticode официального установщика PawnIO. Сборка не устанавливает драйвер. Тесты движка используют синтетические устройства и локальную временную базу SQLite. Реальные датчики и UAC проверяй на физическом ПК.
+Скрипт `package.py` проверяет SHA-256 всех внешних зависимостей (`Everything`, `Syncthing`, `PawnIO`) и формирует:
 
-Для сборки WPF нужен .NET Framework 4.8 с csc.exe. Скрипт package.py проверяет SHA-256 Everything, собирает OrbitTools и единый Smooth-Orbit-Setup.exe с вложенным Enhanced Full. В режиме Standard установщик исключает Syncthing. Для проверенного вложенного архива мастер задаёт RemoteSigned только дочернему процессу Windows PowerShell. Настройки компьютера и пользователя не меняются. Для проверки PDF используй `out/engine/Silky.exe --pdf-test путь-к-файлу.pdf`.
+- `Smooth-Orbit-Core.zip` (~2.4 МБ) и единый установщик `Smooth-Orbit-Setup.exe` (~2.5 МБ);
+- **5 независимых модульных пакетов**: `Orbit-Transfer.zip`, `Orbit-Search.zip`, `Orbit-Engine.zip` (включая `FFmpeg`), `Orbit-CpuTemp.zip`, `Orbit-Sync.zip`;
+- автономные архивы `Smooth-Orbit-Standard-Full.zip` и `Smooth-Orbit-Enhanced-Full.zip` для офлайн-установки и обновления с `1.0.5–1.2.0`;
+- `SHA256SUMS.txt` со всеми контрольными суммами.
 
-package.py получает архив Syncthing 2.2.0, проверяет SHA-256 и формирует Orbit-Runtime.zip, четыре установочных архива и SHA256SUMS.txt. Full содержит Orbit-Runtime.zip. Уменьшенные пакеты загружают его с той же страницы релиза. Для локальной проверки компактного пакета через -TestFolder задай ORBIT_TEST_RUNTIME с полным путём к этой же сборке Orbit-Runtime.zip. В обычной установке переменная игнорируется.
+Для локальной проверки установки без публикации в релиз задай переменную `ORBIT_TEST_PACKS` с полным путём к `out/release` и используй `-TestFolder` (либо `Smooth-Orbit-Setup.exe --test-core / --test-standard / --test-enhanced`). В обычной установке эта переменная игнорируется.
 
-Рендеры для проверки интерфейса
+## Рендеры интерфейса
 
 ```powershell
-out/bin/smooth.exe --render settings-look look.png ru scale=1 accent=#ff791a
-out/bin/smooth.exe --render localsend transfer.png ru scale=1 accent=#ff791a
-out/bin/smooth.exe --render converter converter.png ru scale=1 accent=#ff791a
+out/bin/smooth.exe --render dock dock.png
+out/bin/smooth.exe --render converter converter.png
+out/bin/smooth.exe --render localsend localsend.png
+out/bin/smooth.exe --render settings-modules modules.png
 ```
-
-Для релиза публикуй исходники тега, ссылки на исходники зависимостей из NOTICE.md и все файлы out/release. Не включай рабочий профиль, настройки, ключи и журналы.

@@ -321,74 +321,78 @@ fn action(key: &str) -> Act {
 }
 
 pub fn waves_icon(ui: &Ui, r: smooth_core::Rect, receiving: bool, ink: smooth_core::color::Color) {
-    let c = ui.c;
-    let (x, y) = (r.cx(), r.cy() - 0.7);
-    for radius in [4.5, 8., 11.5] {
-        ui.p.arc(x, y, radius, 1.55, 0.61, 1.39, ink);
+    let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
+    let (x, y) = (r.cx(), r.cy() - 0.8 * k);
+    for radius in [4.3 * k, 7.6 * k, 10.9 * k] {
+        ui.p.arc(x, y, radius, 1.75 * k, 0.62, 1.38, ink);
     }
-    ui.p.circle(x, y, 1.6, ink);
+    ui.p.circle(x, y, 1.7 * k, ink);
+    ui.p.polygon(
+        &[
+            (x, y + 2.6 * k),
+            (x - 4.7 * k, y + 10.4 * k),
+            (x + 4.7 * k, y + 10.4 * k),
+        ],
+        ink,
+    );
     if receiving {
-        ui.p.circle(x + 10., y - 9., 3.2, c.good);
-    }
-    for i in 0..10 {
-        let dy = i as f32;
-        let half = 0.65 + 0.48 * dy;
-        ui.p.fill(rect(x - half, y + 3. + dy, 2. * half, 1.2), 0.6, ink);
+        ui.p.circle(x + 9.8 * k, y - 8.6 * k, 3.1 * k, ui.c.good);
     }
 }
 
-/// Layered morphing-card converter glyph with opposing clockwise orbital arcs.
+/// Unified converter glyph: two interlocking rounded U-brackets with solid opposing arrows.
 pub fn convert_icon(ui: &Ui, r: smooth_core::Rect, busy: bool, ink: smooth_core::color::Color) {
     let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
     let (cx, cy) = (r.cx(), r.cy());
-    let sw = 1.55 * k;
+    let sw = 2.15 * k;
+    let rad = 2.5 * k;
 
-    // Top-left source card (outline)
-    let src = rect(cx - 9.2 * k, cy - 8.6 * k, 8.8 * k, 8.8 * k);
-    ui.p.stroke(src, 2.5 * k, sw, ink.alpha(0.92));
-
-    // Bottom-right converted card (soft tinted fill + crisp outline)
-    let dst = rect(cx + 0.4 * k, cy - 0.2 * k, 8.8 * k, 8.8 * k);
-    ui.p.fill(dst, 2.5 * k, ink.alpha(0.24));
-    ui.p.stroke(dst, 2.5 * k, sw, ink);
-    ui.p.circle(dst.cx(), dst.cy(), 1.35 * k, ink);
-
-    // Top-right transfer arc (from 12→3 o'clock direction, 0.05..0.24)
-    let rad = 5.6 * k;
-    let acx = cx + 1.1 * k;
-    let acy = cy - 0.8 * k;
-    ui.p.arc(acx, acy, rad, sw, 0.04, 0.23, ink.alpha(0.9));
-    // Chevron at end of top-right arc (~0.23 turns = near 3 o'clock)
-    let ex1 = acx + rad * (0.23_f32 * std::f32::consts::TAU).sin();
-    let ey1 = acy - rad * (0.23_f32 * std::f32::consts::TAU).cos();
-    ui.p.polyline(
+    // Top-left open bracket turning right into a solid arrowhead.
+    ui.p.rounded_polyline(
         &[
-            (ex1 - 2.4 * k, ey1 - 2.2 * k),
-            (ex1, ey1),
-            (ex1 + 2.2 * k, ey1 - 2.4 * k),
+            (cx + 2.2 * k, cy - 3.6 * k),
+            (cx + 2.2 * k, cy - 6.8 * k),
+            (cx - 6.8 * k, cy - 6.8 * k),
+            (cx - 6.8 * k, cy + 2.0 * k),
+            (cx + 2.6 * k, cy + 2.0 * k),
         ],
+        rad,
         sw,
-        ink.alpha(0.92),
+        ink,
+    );
+    ui.p.polygon(
+        &[
+            (cx + 1.8 * k, cy - 0.7 * k),
+            (cx + 6.4 * k, cy + 2.0 * k),
+            (cx + 1.8 * k, cy + 4.7 * k),
+        ],
+        ink,
     );
 
-    // Bottom-left return arc (0.54..0.73)
-    let bcx = cx - 1.1 * k;
-    let bcy = cy + 0.8 * k;
-    ui.p.arc(bcx, bcy, rad, sw, 0.54, 0.73, ink.alpha(0.9));
-    let ex2 = bcx + rad * (0.73_f32 * std::f32::consts::TAU).sin();
-    let ey2 = bcy - rad * (0.73_f32 * std::f32::consts::TAU).cos();
-    ui.p.polyline(
+    // Bottom-right 180-degree symmetric bracket turning left into a solid arrowhead.
+    ui.p.rounded_polyline(
         &[
-            (ex2 + 2.4 * k, ey2 + 2.2 * k),
-            (ex2, ey2),
-            (ex2 - 2.2 * k, ey2 + 2.4 * k),
+            (cx - 2.2 * k, cy + 3.6 * k),
+            (cx - 2.2 * k, cy + 6.8 * k),
+            (cx + 6.8 * k, cy + 6.8 * k),
+            (cx + 6.8 * k, cy - 2.0 * k),
+            (cx - 2.6 * k, cy - 2.0 * k),
         ],
+        rad,
         sw,
-        ink.alpha(0.92),
+        ink,
+    );
+    ui.p.polygon(
+        &[
+            (cx - 1.8 * k, cy + 0.7 * k),
+            (cx - 6.4 * k, cy - 2.0 * k),
+            (cx - 1.8 * k, cy - 4.7 * k),
+        ],
+        ink,
     );
 
     if busy {
-        ui.p.circle(cx + 10.0 * k, cy - 9.0 * k, 3.2 * k, ui.c.good);
+        ui.p.circle(cx + 9.8 * k, cy - 8.6 * k, 3.1 * k, ui.c.good);
     }
 }
 

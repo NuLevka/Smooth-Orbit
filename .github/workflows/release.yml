@@ -110,6 +110,8 @@ jobs:
           name: smooth-orbit-unsigned-bin
           path: |
             out/bin/smooth.exe
+            out/bin/OrbitTools.exe
+            out/CPU-Temp.exe
             out/bin/Silky/send.exe
             out/engine/Silky.dll
 
@@ -131,6 +133,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           if (Test-Path out\signed-bin\smooth.exe) { Copy-Item -Force out\signed-bin\smooth.exe out\bin\smooth.exe }
+          if (Test-Path out\signed-bin\OrbitTools.exe) { Copy-Item -Force out\signed-bin\OrbitTools.exe out\bin\OrbitTools.exe }
+          if (Test-Path out\signed-bin\CPU-Temp.exe) { Copy-Item -Force out\signed-bin\CPU-Temp.exe out\CPU-Temp.exe }
           if (Test-Path out\signed-bin\Silky\send.exe) { Copy-Item -Force out\signed-bin\Silky\send.exe out\bin\Silky\send.exe }
           if (Test-Path out\signed-bin\Silky\Silky.dll) { Copy-Item -Force out\signed-bin\Silky\Silky.dll out\engine\Silky.dll }
 
