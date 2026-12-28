@@ -826,6 +826,7 @@ impl App {
     // The keyboard.
 
     fn peek_selected(&mut self)->bool{
+        if !self.st.cfg.bar.file_preview { return false; }
         if let Some(IconRef::File(p))=self.st.results.get(self.st.selected).map(|h|&h.icon){
             self.act(Act::Peek(p.clone()),self.keyboard()); return true;
         }

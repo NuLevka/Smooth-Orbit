@@ -51,7 +51,10 @@ fn job(action:&str,files:Vec<String>,peer:Option<Value>)->Result<Value,String>{
 }
 impl App{
     pub fn parcel_action(&mut self,action:String){
+        let bar = &self.st.cfg.bar;
+        if !bar.localsend && (matches!(action.as_str(), "receive" | "scan" | "send" | "next") || action.starts_with("peer:")) { return; }
         if action=="dashboard" {
+            if !bar.localsend { return self.parcel_action("pick".into()); }
             if self.panel()==Some(&What::Parcel) {self.close(true);return}
             if !self.st.parcel.busy {self.st.parcel.files.clear();self.st.parcel.page.clear();}
             self.open(What::Parcel,None,None);
@@ -92,7 +95,7 @@ impl App{
             "next"=>{s.offset=if s.offset+3<s.peers.len(){s.offset+3}else{0};self.dirty|=topic::VIEW;return},
             "scan"=>{s.peers.clear();s.offset=0;s.note="Ищу устройства в локальной сети…".into()},
             "send" if peer.is_some()=>s.note=format!("Ожидаю приёма · {}",peer.as_ref().unwrap()["alias"].as_str().unwrap_or("LocalSend")),
-            format if formats(&s.files).contains(&format)=>s.note=format!("Конвертирую в {}…",format.to_uppercase()),
+            format if bar.conversion && formats(&s.files).contains(&format)=>s.note=format!("Конвертирую в {}…",format.to_uppercase()),
             _=>return,
         }
         s.busy=true;s.page="busy".into();s.generation+=1;
@@ -107,6 +110,7 @@ impl App{
         s.busy=false;s.output=None;s.page="done".into();
         match result{
             Err(e)=>{s.page="error".into();s.note=e;}
+            Ok(_) if op=="scan" && !self.st.cfg.bar.localsend=>s.page.clear(),
             Ok(v) if op=="scan"=>{s.peers=v["peers"].as_array().cloned().unwrap_or_default();s.page="peers".into();s.note="Устройства рядом".into();}
             Ok(_) if op=="send"=>s.note=format!("Отправлено файлов: {}",s.files.len()),
             Ok(v)=>{s.output=v["outputs"][0].as_str().map(String::from);s.note=format!("{} · сохранено рядом с оригиналом",op.to_uppercase());}
@@ -202,6 +206,7 @@ pub fn draw(ui:&mut Ui){
         if let Some(path)=&s.output{ui.button(a.cut_top(34.0),Some(g::FOLDER),"Показать результат",Kind::Primary,Act::Reveal(path.clone()));}
         if !s.busy{ui.button(a.cut_bottom(32.0),Some(g::BACK),"К действиям",Kind::Quiet,action("home"));}
     }else{
+        if ui.st.cfg.bar.conversion {
         let fs=formats(&s.files);
         let mut row=a.cut_top(26.0);
         ui.right("Circularity",row.cut_right(96.0),11.5,400,c.dim);
@@ -215,7 +220,12 @@ pub fn draw(ui:&mut Ui){
             ui.p.fill(r,12.0,c.track);ui.spot(r,k,12.0,action(k));ui.center(&k.to_uppercase(),r,13.0,600,c.text);
         }
         a.cut_top(10.0);
+        }
         let mut row=a.cut_bottom(68.0);
+        if !ui.st.cfg.bar.localsend {
+            ui.button(row, Some(g::STASH), "Отложить", Kind::Normal, action("keep"));
+            return;
+        }
         let left=row.cut_left((row.w-9.0)*0.56);row.cut_left(9.0);
         for (r,gl,label,sub,key) in [(left,g::CAST,"LocalSend","Выбрать устройство","scan"),(row,g::STASH,"Отложить","В хранилище","keep")]{
             ui.p.fill(r,16.0,if key=="scan"{c.accent.alpha(0.18)}else{c.card});

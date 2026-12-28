@@ -86,15 +86,27 @@ fn toggle()->bool{
  Command::new(incy_exe()).arg("incy://toggle").creation_flags(0x08000000)
  .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok()
 }
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+static HALO: AtomicBool = AtomicBool::new(false);
+static VPN: AtomicBool = AtomicBool::new(false);
+
+pub fn available() -> bool {
+    smooth_core::module("incy.enabled") || PathBuf::from(incy_exe()).is_file()
+}
+pub fn configure(bar: &smooth_core::config::Bar) {
+    HALO.store(bar.show_halo, Relaxed);
+    VPN.store(bar.show_incy, Relaxed);
+}
+
 pub fn start(link:Link)->SyncSender<bool>{
  let battery=link.clone();
  util::thread("halo",move||{
  let mut last=vec![];
- loop{let cells=crate::devices::cells();if cells!=last{last=cells.clone();battery.send(Msg::Halo(cells));}
+ loop{let cells=if HALO.load(Relaxed) { crate::devices::cells() } else { vec![] };if cells!=last{last=cells.clone();battery.send(Msg::Halo(cells));}
  std::thread::sleep(Duration::from_secs(8));}
  });
  let (tx,rx)=mpsc::sync_channel(1);
- if !smooth_core::module("incy.enabled") { return tx; }
+ if !available() { return tx; }
  util::thread("incy-status",move ||{
   let prefs=PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"AppData\Roaming\incy\preferences.json");
   let mut stamp=None;
@@ -104,6 +116,12 @@ pub fn start(link:Link)->SyncSender<bool>{
   let mut guard_seconds=5;
   let mut guard:Option<Instant>=None;
   loop{
+   if !VPN.load(Relaxed) {
+    pending=None;
+    guard=None;
+    std::thread::sleep(Duration::from_millis(500));
+    continue;
+   }
    let modified=std::fs::metadata(&prefs).ok().and_then(|m|m.modified().ok());
    if modified!=stamp||stamp.is_none(){
     stamp=modified;

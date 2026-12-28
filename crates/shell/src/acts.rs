@@ -26,6 +26,7 @@ pub struct At {
 
 impl App {
     pub fn devices_action(&mut self,k:String){
+        if !self.st.cfg.bar.show_incy { return; }
         let d=&mut self.st.devices;
         if d.busy{return}
         self.dirty|=topic::VIEW;
@@ -54,6 +55,7 @@ impl App {
         }
         match a {
             Act::RefreshHalo=>{
+                if !self.st.cfg.bar.show_halo { return; }
                 if self.st.devices.refreshing{return}
                 self.st.devices.refreshing=true;
                 self.dirty|=topic::VIEW;
@@ -82,6 +84,7 @@ impl App {
             }
             Act::Devices(k)=>self.devices_action(k),
             Act::Incy => {
+                if !self.st.cfg.bar.show_incy { return; }
                 if self.st.devices.busy{return}
                 if self.st.vpn!=crate::incy::Vpn::Pending {
                     if self.incy.try_send(true).is_ok(){
@@ -91,6 +94,7 @@ impl App {
                 }
             }
             Act::SyncNow => {
+                if !self.st.cfg.bar.show_sync { return; }
                 if self.st.sync_state == 1 {return}
                 self.cancel(Tick::SyncReset);
                 self.st.sync_state=1;
@@ -488,10 +492,12 @@ impl App {
                 });
             }
             Act::Peek(p) => {
+                if !self.st.cfg.bar.file_preview { return; }
                 self.expect();
                 if crate::extras::run(&p,false) {self.close(false);} else {self.say("Smooth Orbit", "Не удалось открыть предпросмотр");}
             }
             Act::PasteFile(p) => {
+                if !self.st.cfg.bar.paste_file { return; }
                 self.expect();
                 if crate::extras::run(&p,true) {self.close(false);} else {self.say("Smooth Orbit", "Не удалось открыть диалог сохранения");}
             }

@@ -194,7 +194,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Vpn => w("Incy VPN"),Island::Stash=>Some(("Stash".into(),if st.shot.is_some(){Act::Open(What::Shot)}else{Act::Toggle(What::Clips)})),
         Island::Halo=>w("Halo Battery"),
         Island::Sync => Some(("Открыть Syncthing".into(),Act::SyncNow)),
-        Island::Files => Some(("LocalSend · Отправка и приём".into(),Act::Parcel("dashboard".into()))),
+        Island::Files => Some(((if st.cfg.bar.localsend { "LocalSend · Отправка и приём" } else { tr("Files") }).into(),Act::Parcel("dashboard".into()))),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),

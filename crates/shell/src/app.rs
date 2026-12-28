@@ -222,12 +222,19 @@ pub fn file(name: &str) -> PathBuf {
     util::data_dir().join(name)
 }
 
+fn configure_sensors(m: &smooth_core::config::Meters) {
+    use smooth_core::config::TempShow::Off;
+    os::stats::enable_temperatures(m.cpu && m.cpu_temp != Off, m.gpu && m.gpu_temp != Off);
+}
+
 impl App {
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
         let mut cfg = Config::load(&file("config.toml"));
         cfg.bar.show_sync &= smooth_core::module("Syncthing.md");
-        cfg.bar.show_incy &= smooth_core::module("incy.enabled");
+        cfg.bar.show_incy &= crate::incy::available();
+        crate::incy::configure(&cfg.bar);
+        configure_sensors(&cfg.meters);
         if cfg.bar.show_halo { crate::devices::enable_halo(true); }
         if cfg.bar.receive_files { crate::receive::enable(true); }
         let look = util::system_look();
@@ -1013,7 +1020,7 @@ impl App {
                 }
                 self.dirty |= topic::STATS;
             }
-            Msg::Copied(c) => self.copied(c),
+            Msg::Copied(c) => if self.st.cfg.feeds.clipboard { self.copied(c); },
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
             Msg::Icon(k, p) => {
@@ -1086,6 +1093,11 @@ impl App {
                     let key = q.to_lowercase();
                     st.results.extend(v.iter().enumerate().map(|(i,f)| {
                         let mut h = crate::search::file_hit(f);
+                        h.more.retain(|(_,_,act)| match act {
+                            Act::Peek(_) => st.cfg.bar.file_preview,
+                            Act::PasteFile(_) => st.cfg.bar.paste_file,
+                            _ => true,
+                        });
                         let n = f.name.to_lowercase();
                         h.score = if f.folder && n == key { 925 } else if f.folder && n.starts_with(&key) { 750 } else { 60 } - i as i32;
                         h
@@ -2002,6 +2014,8 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        crate::incy::configure(&now.bar);
+        configure_sensors(&now.meters);
         if was.bar.show_halo != now.bar.show_halo {
             crate::devices::enable_halo(now.bar.show_halo);
         }
@@ -2049,7 +2063,7 @@ impl App {
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
         }
-        if was.bar.halo_timeout_min != now.bar.halo_timeout_min {
+        if now.bar.show_halo && was.bar.halo_timeout_min != now.bar.halo_timeout_min {
             let ttl = crate::devices::ttl_from_minutes(now.bar.halo_timeout_min);
             crate::devices::HALO_TTL_SEC.store(ttl, Relaxed);
             let link = self.link.clone();

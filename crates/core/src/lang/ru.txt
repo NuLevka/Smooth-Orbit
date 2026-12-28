@@ -699,3 +699,7 @@ Open update log = Открыть журнал обновления
 GPU temperature is detected automatically on supported hardware. = На поддерживаемых видеокартах температура определяется автоматически.
 Manage the CPU sensor and PawnIO = Управление датчиком ЦП и драйвером PawnIO
 Check CPU Temp in System widget settings = Проверь CPU Temp в настройках системного виджета
+Send and receive files on the local network = Отправка и приём файлов в локальной сети
+Convert files = Преобразование файлов
+File preview = Предпросмотр файлов
+Paste clipboard into a file = Вставка из буфера в файл

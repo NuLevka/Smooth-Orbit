@@ -416,19 +416,28 @@ fn orbit_sample_rejects_stale_future_and_invalid_data() {
 }
 
 impl TempSampler {
-    pub fn sample(&mut self, hw_gpu: Option<u32>) -> Readings {
-        let mut cpu = crate::util::reg_text(
+    pub fn sample(&mut self, cpu_on: bool, gpu_on: bool) -> Readings {
+        let hw_gpu = gpu_on.then(crate::gpu::temperature).flatten();
+        if !cpu_on {
+            self.pdh = None;
+            self.acpi_baseline = None;
+            self.acpi_live = false;
+            if !gpu_on || hw_gpu.is_some() {
+                return Readings { gpu: hw_gpu, ..Default::default() };
+            }
+        }
+        let mut cpu = if cpu_on { crate::util::reg_text(
             windows::Win32::System::Registry::HKEY_CURRENT_USER, r"Software\SmoothOrbit\CpuTemp", "Sample",
         ).and_then(|value| {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?;
             orbit_sample(&value, now.as_secs())
-        });
+        }) } else { None };
         let mut cpu_source = cpu.map(|_| "CPU Temp");
         let mut sh_gpu = None;
 
         if let Some(m) = MappedMemory::open(&[r"Global\HWiNFO_SENS_SM2", r"Local\HWiNFO_SENS_SM2"]) {
             let (c, g) = parse_hwinfo(m.bytes());
-            if cpu.is_none() && c.is_some() {
+            if cpu_on && cpu.is_none() && c.is_some() {
                 cpu = c;
                 cpu_source = Some("HWiNFO64");
             }
@@ -436,10 +445,10 @@ impl TempSampler {
                 sh_gpu = g;
             }
         }
-        if cpu.is_none() || (hw_gpu.is_none() && sh_gpu.is_none()) {
+        if cpu_on && cpu.is_none() || (gpu_on && hw_gpu.is_none() && sh_gpu.is_none()) {
             if let Some(m) = MappedMemory::open(&["MAHMSharedMemory", r"Global\MAHMSharedMemory"]) {
                 let (c, g) = parse_afterburner(m.bytes());
-                if cpu.is_none() && c.is_some() {
+                if cpu_on && cpu.is_none() && c.is_some() {
                     cpu = c;
                     cpu_source = Some("MSI Afterburner");
                 }
@@ -448,7 +457,7 @@ impl TempSampler {
                 }
             }
         }
-        if cpu.is_none() {
+        if cpu_on && cpu.is_none() {
             if let Some(m) = MappedMemory::open(&["CoreTempMappingObjectEx", r"Global\CoreTempMappingObjectEx", "CoreTempMappingObject", r"Global\CoreTempMappingObject"]) {
                 if let Some(c) = parse_coretemp(m.bytes()) {
                     cpu = Some(c);
@@ -456,7 +465,7 @@ impl TempSampler {
                 }
             }
         }
-        if cpu.is_none() && !self.pdh_failed {
+        if cpu_on && cpu.is_none() && !self.pdh_failed {
             if self.pdh.is_none() {
                 match ThermalZoneQuery::open() {
                     Ok(q) => self.pdh = Some(q),
@@ -491,13 +500,18 @@ impl TempSampler {
             }
         }
 
-        Readings { cpu, gpu: hw_gpu.or(sh_gpu), cpu_source }
+        Readings { cpu, gpu: hw_gpu.or(sh_gpu).filter(|_| gpu_on), cpu_source }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_sensors_return_no_readings() {
+        assert_eq!(TempSampler::default().sample(false, false), Readings::default());
+    }
 
     fn put_str(dst: &mut [u8], s: &str) {
         let bytes = s.as_bytes();

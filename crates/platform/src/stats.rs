@@ -58,6 +58,12 @@ pub struct Sampler {
     process_total: u64,
 }
 
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+static SENSORS: AtomicU8 = AtomicU8::new(3);
+pub fn enable_temperatures(cpu: bool, gpu: bool) {
+    SENSORS.store(cpu as u8 | ((gpu as u8) << 1), Relaxed);
+}
+
 fn ft(t: FILETIME) -> u64 {
     (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64
 }
@@ -90,7 +96,8 @@ impl Sampler {
         self.net = Some((rx,tx,now,iface));
         let mut disks = disks();
         self.activity(&mut disks);
-        let tr = self.temps.sample(crate::gpu::temperature());
+        let sensors = SENSORS.load(Relaxed);
+        let tr = self.temps.sample(sensors & 1 != 0, sensors & 2 != 0);
         Stats { link_load:link_load(down,up,rx_rate,tx_rate),gpu_top: None, gpu_error: None, gpu: crate::gpu::usage(), gpu_temp: tr.gpu, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, cpu_temp: tr.cpu, cpu_temp_source: tr.cpu_source, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
     }
 

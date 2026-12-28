@@ -456,7 +456,13 @@ fn rows(l: &mut List, p: Page) {
                 format!("{m_on}/5 · {}", m_names.join(" · "))
             };
             l.button(tr("System widget"), &m_sub, tr("Configure"), Act::Open(What::Settings(Page::Meters)));
-            l.toggle(tr("Visible in LocalSend"), tr("Ask before saving to Downloads"), cfg.bar.receive_files, |c| c.bar.receive_files ^= true);
+            l.toggle("LocalSend", tr("Send and receive files on the local network"), cfg.bar.localsend, |c| c.bar.localsend ^= true);
+            if cfg.bar.localsend {
+                l.toggle(tr("Visible in LocalSend"), tr("Ask before saving to Downloads"), cfg.bar.receive_files, |c| c.bar.receive_files ^= true);
+            }
+            l.toggle("Circularity", tr("Convert files"), cfg.bar.conversion, |c| c.bar.conversion ^= true);
+            l.toggle(tr("File preview"), "Ctrl + Space", cfg.bar.file_preview, |c| c.bar.file_preview ^= true);
+            l.toggle(tr("Paste clipboard into a file"), "", cfg.bar.paste_file, |c| c.bar.paste_file ^= true);
             l.toggle(tr("Files"), "", cfg.bar.show_files, |c| c.bar.show_files ^= true);
             l.toggle(tr("Keyboard layout"), tr("Show the input language next to the clock"), cfg.bar.show_input_language, |c| c.bar.show_input_language ^= true);
             l.toggle("Halo Battery", "", cfg.bar.show_halo, |c| c.bar.show_halo ^= true);
@@ -469,7 +475,7 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             if smooth_core::module("Syncthing.md") { l.toggle("Syncthing", "", cfg.bar.show_sync, |c| c.bar.show_sync ^= true); }
-            if smooth_core::module("incy.enabled") { l.toggle("Incy VPN", "", cfg.bar.show_incy, |c| c.bar.show_incy ^= true); }
+            if crate::incy::available() { l.toggle("Incy VPN", "", cfg.bar.show_incy, |c| c.bar.show_incy ^= true); }
             l.note(tr("Drag islands along the bar; right-click to pin."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray && Meter::from_island(*i).is_none()) {
@@ -526,7 +532,7 @@ fn rows(l: &mut List, p: Page) {
                     picks!(m.gpu_temp, meters.gpu_temp; tr("Off") => TempShow::Off, tr("Panel") => TempShow::Panel, tr("Everywhere") => TempShow::Both),
                 );
             }
-            if m.cpu && m.cpu_temp != TempShow::Off {
+            if smooth_core::module("CPU-Temp.exe") {
                 if let Ok(exe) = std::env::current_exe() {
                     let setup = exe.with_file_name("CPU-Temp.exe");
                     l.button("CPU Temp", tr("Manage the CPU sensor and PawnIO"), tr("Open"),

@@ -23,7 +23,7 @@
 
 - **Standard** (`Smooth-Orbit-Standard-Full.zip`) — standalone desktop panel with all core features, LocalSend v2, and optional Incy VPN integration.
 - **Enhanced** (`Smooth-Orbit-Enhanced-Full.zip`) — everything in Standard plus bundled **Syncthing 2.2.0** and guides (`LAN.txt`, `Server.txt`) for building a private cross-device **AI-Memory** (Obsidian + Syncthing) vault for AI coding assistants.
-- **Install**: download a ZIP from [Releases](https://github.com/NuLevka/Smooth-Orbit/releases/latest), verify its SHA-256 against `SHA256SUMS.txt`, extract into a clean folder, and run `Install.cmd` (CPU Temp requests elevation). Full setup commands, firewall rules, and update safety table are below.
+- **Install**: download a ZIP from [Releases](https://github.com/NuLevka/Smooth-Orbit/releases/latest), verify its SHA-256 against `SHA256SUMS.txt`, extract into a clean folder, and run `Install.cmd` (optional CPU Temp requests elevation). Full setup commands, firewall rules, and update safety table are below.
 - **Attribution**: based on [fursonek/smooth](https://github.com/fursonek/smooth). Source and build instructions: [BUILD.md](BUILD.md) · [NOTICE.md](NOTICE.md).
 
 </details>
@@ -97,7 +97,7 @@
 
 1. Скачай [Standard Full](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Standard-Full.zip) или [Enhanced Full](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Enhanced-Full.zip). Full работает без интернета. ZIP без Full нужен для совместимости с автообновлением 1.0.4. Он загружает `Orbit-Runtime.zip` с той же страницы релиза и проверяет его SHA-256. Вручную скачивать этот файл не нужно.
 2. Сравни результат `Get-FileHash .\Smooth-Orbit-Standard-Full.zip -Algorithm SHA256` с `SHA256SUMS.txt`, подставив имя своего архива. Распакуй ZIP в пустую папку. Закрой другие редакции Smooth.
-3. Запусти **Install.cmd** и выбери модули. Для самой панели достаточно обычных прав. На первом запуске установщик отдельно запрашивает повышение прав Windows для CPU Temp и драйвера [PawnIO 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0). Подтверждай запрос только для проверенного дистрибутива.
+3. Запусти **Install.cmd** и выбери модули. Для самой панели достаточно обычных прав. Только при выборе CPU Temp установщик запрашивает повышение прав Windows для CPU Temp и драйвера [PawnIO 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0). Подтверждай запрос только для проверенного дистрибутива.
 4. Температуру можно включить в «Настройки → Системный виджет → Температура ЦП». При отказе от UAC панель продолжит работу с доступными датчиками. Для повторной установки или удаления задания открой CPU Temp там же. Драйвер можно удалить через приложения Windows, если он больше никому не нужен.
 
 ### 2. Что в комплекте
@@ -106,7 +106,7 @@
 | --- | --- |
 | Halo Battery 2.1.1 | Включается в настройках панели. Внутренний процесс Silky опрашивает устройства через HaloBattery.Core, хранит историю в `%LOCALAPPDATA%\SmoothOrbit\HaloBattery` и завершается вместе с панелью. Отдельная Halo не нужна. Если она уже работает, включи в ней запись status.json или закрой её и переключи Halo в Orbit. |
 | Circularity 0.8.1 | Перетащи файл в LocalSend и выбери формат. Движок, FFmpeg и среда .NET включены. Конвертация документов Office в PDF требует установленного Word, Excel или PowerPoint. |
-| CPU Temp | Устанавливается вместе с Orbit. При входе пользователя Планировщик запускает модуль с повышенными правами. Он читает датчики через LibreHardwareMonitor и PawnIO. Поддержка зависит от процессора. Через восемь секунд без обновления Orbit проверяет HWiNFO64, MSI Afterburner, Core Temp и ACPI. |
+| CPU Temp | Устанавливается по желанию из комплекта Orbit. При входе пользователя Планировщик запускает модуль с повышенными правами. Он читает датчики через LibreHardwareMonitor и PawnIO. Поддержка зависит от процессора. Через восемь секунд без обновления Orbit проверяет HWiNFO64, MSI Afterburner, Core Temp и ACPI. |
 | LocalSend v2 | Приём и отправка уже работают на стороне Orbit. Клиент LocalSend нужен на другом устройстве. |
 | Поиск, просмотр и буфер обмена | Поиск использует Windows и локальные папки. Everything ускоряет поиск, если уже запущен. Ctrl+Space показывает текст, изображения, папки или сведения о файле. Установленный PowerToys Peek имеет приоритет. Из буфера в выбранную папку можно сохранить текст или PNG без перезаписи файлов. |
 | Syncthing 2.2.0 | В Enhanced включи модуль и нажми его значок. При отсутствии прежней конфигурации запускается встроенный сервер с отдельным профилем. Существующую службу запускай как прежде. Папки и устройства подтверждаешь сам. Obsidian для синхронизации не требуется. |
@@ -212,3 +212,9 @@ Unregister-ScheduledTask -TaskName "SmoothOrbit-QuickStart" -Confirm:$false
 - [CODE_SIGNING.md](CODE_SIGNING.md) — политика подписи кода и проверка `gh attestation verify`
 - [Syncthing.md](Syncthing.md) · [LAN.txt](LAN.txt) · [Server.txt](Server.txt) — настройка синхронизации и AI-Memory
 - [Сообщить об ошибке](https://github.com/NuLevka/Smooth-Orbit/issues) — приложи версию Windows, редакцию (`Standard` / `Enhanced`), масштаб экрана и шаги воспроизведения (не публикуй личные пути и конфиги).
+
+## Управление модулями в локальной сборке после 1.0.5
+
+В настройках панели отдельно переключаются LocalSend, видимость ПК, Circularity, предпросмотр, вставка из буфера в файл и Halo Battery. Отключение LocalSend сбрасывает согласие на приём. Уже начатые отправки и конвертации могут завершиться. «Файлы» управляет только значком. Запись истории буфера отключается в разделе конфиденциальности. Сохранённая история остаётся на диске.
+
+В Enhanced Syncthing доступен и после установки со снятым флажком. Переключатель управляет кнопкой панели. Синхронизация запущенного сервера продолжается до его остановки в интерфейсе Syncthing. Аналогично, отключение интеграции Incy не разрывает соединение. Отключение вывода температуры не удаляет фоновое задание. Для управления им открой CPU Temp.

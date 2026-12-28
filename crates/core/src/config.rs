@@ -253,6 +253,10 @@ pub struct Bar {
     pub icon_size: f32,
     pub show_incy: bool,
     pub show_files: bool,
+    pub localsend: bool,
+    pub conversion: bool,
+    pub file_preview: bool,
+    pub paste_file: bool,
     pub receive_files: bool,
     pub show_sync: bool,
     pub show_input_language: bool,
@@ -553,6 +557,10 @@ impl Default for Bar {
             icon_size: 26.0,
             show_incy: false,
             show_files: true,
+            localsend: true,
+            conversion: true,
+            file_preview: true,
+            paste_file: true,
             receive_files: false,
             show_sync: false,
             show_input_language: true,
@@ -680,6 +688,7 @@ impl Config {
         c
     }
     pub fn repair(&mut self) {
+        self.bar.receive_files &= self.bar.localsend;
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
@@ -748,6 +757,17 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn disabled_localsend_revokes_receive_until_new_consent() {
+        let mut cfg = super::Config::default();
+        cfg.bar.receive_files = true;
+        cfg.bar.localsend = false;
+        cfg.repair();
+        assert!(!cfg.bar.receive_files && cfg.bar.conversion);
+        cfg.bar.localsend = true;
+        cfg.repair();
+        assert!(!cfg.bar.receive_files);
+    }
     use super::*;
     #[test]
     fn middle_click_keeps_the_old_default_and_remembers_the_choice() {

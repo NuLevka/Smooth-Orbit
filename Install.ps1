@@ -60,6 +60,7 @@ $withVpn=(Test-Path $vpnFile) -or (Test-Path (Join-Path $installDir 'servers.py'
 $withSync=$enhanced -and ((Test-Path $syncFile) -or !(Test-Path $live))
 $atLogin=$false
 $startIncy=$false
+$installCpu=$false
 $incyPath=Join-Path $env:LOCALAPPDATA 'Programs\INCY\incy.exe'
 $vpnPath=Join-Path $profileDir 'incy-path.txt'
 if(Test-Path $vpnPath){$incyPath=[IO.File]::ReadAllText($vpnPath).Trim()}
@@ -106,7 +107,7 @@ if(!$Update -and !$TestFolder){
     $desc=if($enhanced){'После установки откроется инструкция по подключению. Доступ получают только устройства, которые ты сам добавишь.'}else{'В Standard нет модуля синхронизации. Он доступен в Enhanced.'}
     $label=Add-Control Label $desc 54 360 470 60
     $label.ForeColor=[Drawing.Color]::LightGray
-    $null=Add-Control Label 'CPU Temp устанавливает драйвер PawnIO с запросом прав Windows. Сама панель работает без повышения прав.' 32 428 505 50
+    $cpu=Add-Control CheckBox 'Установить CPU Temp и PawnIO (права администратора)' 32 420 518 44
     $cancel=Add-Control Button 'Отмена' 32 486 120 40
     $cancel.FlatStyle='Flat';$cancel.DialogResult='Cancel'
     $ok=Add-Control Button 'Установить и запустить' 274 486 264 40
@@ -125,6 +126,7 @@ if(!$Update -and !$TestFolder){
         exit 0
     }
     if($form.ShowDialog() -ne 'OK'){exit 0}
+    $installCpu=$cpu.Checked
     $atLogin=$start.Checked;$withVpn=$vpn.Checked;$withSync=$sync.Checked
     $startIncy=$withVpn -and $tray.Checked
     if($withVpn -and !(Test-Path -LiteralPath $incyPath)){
@@ -234,7 +236,7 @@ try {
     $runtimeHash=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'modules/runtime.sha256')).Trim()
     if($runtimeHash -notmatch '^[a-f0-9]{64}$'){throw 'Invalid runtime hash'}
     Expand-OrbitComponent 'Orbit-Runtime.zip' 'https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.0.5/Orbit-Runtime.zip' $runtimeHash '.'
-    if($withSync){
+    if($enhanced){
         $syncZip=Join-Path $PSScriptRoot 'modules/syncthing.zip'
         if((Get-OrbitHash $syncZip) -ne 'b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315'){throw 'Syncthing checksum mismatch'}
         # Keep the long-running sync process outside the directory swapped on update.
@@ -259,7 +261,7 @@ try {
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     throw
 }
-if($withSync){Copy-Item '.\Syncthing.md','.\LAN.txt','.\Server.txt' $stage}
+if($enhanced){Copy-Item '.\Syncthing.md','.\LAN.txt','.\Server.txt' $stage}
 if($withVpn){[IO.File]::WriteAllText((Join-Path $stage 'incy.enabled'),'1',$utf)}
 Copy-Item '.\LICENSE','.\README.md','.\NOTICE.md' $stage
 if((Get-OrbitHash "$stage\smooth.exe") -ne (Get-OrbitHash '.\bin\smooth.exe')){throw 'Copy failed'}
@@ -314,12 +316,10 @@ try {
 # No elevation for Orbit itself. The sensor has a separate administrative boundary.
 try {
     $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $offered=Join-Path $profileDir 'cpu-setup-offered'
-    if(!($Update -and (Test-Path $offered)) -and !(Get-ScheduledTask -TaskName "SmoothOrbit-CPU-$sid" -ErrorAction SilentlyContinue)){
+    if($installCpu -and !(Get-ScheduledTask -TaskName "SmoothOrbit-CPU-$sid" -ErrorAction SilentlyContinue)){
         $setup=Join-Path $installDir 'CPU-Temp.exe'
         Start-Process -FilePath $setup -ArgumentList '--install'
     }
-    [IO.File]::WriteAllText($offered,"1",$utf)
 } catch {Write-OrbitInstallError $_}
 Set-OrbitShortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Smooth Orbit.lnk') $live $false
 if(!$Update){
