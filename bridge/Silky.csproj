@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="../out/vendor/halo/src/HaloBattery.Core/HaloBattery.Core.csproj" />
     <ProjectReference Include="../out/vendor/circ/src/Circularity/Circularity.csproj" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.3" />
     <PackageReference Include="Svg.Skia" Version="5.2.4" />
     <None Include="../out/vendor/halo/native/hidapi/bin/win-x64/hidapi.dll" Link="hidapi.dll" CopyToOutputDirectory="PreserveNewest" />
