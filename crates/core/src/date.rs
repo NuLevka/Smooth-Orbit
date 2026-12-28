@@ -103,16 +103,19 @@ pub fn countdown(secs: i64) -> String {
     }
 }
 
-/// `4h 13m`, `8m`, `20s`.
+/// `4h 13m`, `8m`, `20s` (or `4ч 13м`, `8м`, `20с` in Russian).
 pub fn span(secs: i64) -> String {
+    let ru = crate::i18n::russian();
     if (1..60).contains(&secs) {
-        return format!("{secs}s");
+        return if ru { format!("{secs}с") } else { format!("{secs}s") };
     }
     let m = (secs.max(0) + 30) / 60;
     if m >= 1440 {
-        format!("{}d {}h", m / 1440, m / 60 % 24)
+        if ru { format!("{}д {}ч", m / 1440, m / 60 % 24) } else { format!("{}d {}h", m / 1440, m / 60 % 24) }
     } else if m >= 60 {
-        format!("{}h {}m", m / 60, m % 60)
+        if ru { format!("{}ч {}м", m / 60, m % 60) } else { format!("{}h {}m", m / 60, m % 60) }
+    } else if ru {
+        format!("{m}м")
     } else {
         format!("{m}m")
     }
@@ -120,8 +123,11 @@ pub fn span(secs: i64) -> String {
 
 /// The same without rounding, for what somebody has asked for: `1m 30s`.
 pub fn exact(secs: i64) -> String {
+    let ru = crate::i18n::russian();
     match secs {
-        61..3600 if secs % 60 != 0 => format!("{}m {}s", secs / 60, secs % 60),
+        61..3600 if secs % 60 != 0 => {
+            if ru { format!("{}м {}с", secs / 60, secs % 60) } else { format!("{}m {}s", secs / 60, secs % 60) }
+        }
         _ => span(secs),
     }
 }
@@ -149,6 +155,12 @@ mod tests {
         assert_eq!(countdown(3723), "1:02:03");
         assert_eq!(span(4 * 3600 + 13 * 60), "4h 13m");
         assert_eq!((span(0), span(4), span(59), span(61), exact(90)), ("0m".into(), "4s".into(), "59s".into(), "1m".into(), "1m 30s".into()));
+        crate::i18n::set_russian(true);
+        assert_eq!(span(6 * 86400 + 7 * 3600), "6д 7ч");
+        assert_eq!(span(3600 + 37 * 60), "1ч 37м");
+        assert_eq!((span(45 * 60), span(20)), ("45м".into(), "20с".into()));
+        assert_eq!(exact(90), "1м 30с");
+        crate::i18n::set_russian(false);
         assert!(Date::parse("2026-02-30").is_none());
     }
 }

@@ -58,13 +58,48 @@ fn remaining(d: &Value, level: u64) -> Option<f64> {
     (rate.is_finite() && rate > 0.).then(|| level as f64 / rate)
 }
 
+fn sibling_mouse_vid(key: &str) -> Option<&str> {
+    let rest = key.strip_prefix("pulsar:").or_else(|| key.strip_prefix("lamzu:"))?;
+    (rest.len() >= 4 && rest[..4].bytes().all(|b| b.is_ascii_hexdigit())).then_some(&rest[..4])
+}
+
+fn device_group_key(key: &str) -> String {
+    match sibling_mouse_vid(key) {
+        Some(vid) => format!("vid:{vid}"),
+        None => key.to_owned(),
+    }
+}
+
+fn remaining_for(history: &Value, key: &str, level: u64) -> Option<f64> {
+    if let Some(sec) = remaining(&history["devices"][key], level) {
+        return Some(sec);
+    }
+    let vid = sibling_mouse_vid(key)?;
+    let map = history["devices"].as_object()?;
+    for (k, v) in map {
+        if k != key && sibling_mouse_vid(k) == Some(vid) {
+            if let Some(sec) = remaining(v, level) {
+                return Some(sec);
+            }
+        }
+    }
+    None
+}
+
 fn charge_keys<'a>(hist: &'a Value, key: &str) -> Vec<&'a str> {
     let Some(map) = hist["devices"].as_object() else { return vec![] };
-    if map.contains_key(key) {
-        map.keys().find(|k| k.as_str() == key).map(|k| vec![k.as_str()]).unwrap_or_default()
-    } else {
-        vec![]
+    let mut keys = Vec::new();
+    if let Some(exact) = map.keys().find(|k| k.as_str() == key) {
+        keys.push(exact.as_str());
     }
+    if let Some(vid) = sibling_mouse_vid(key) {
+        for k in map.keys() {
+            if k.as_str() != key && sibling_mouse_vid(k) == Some(vid) {
+                keys.push(k.as_str());
+            }
+        }
+    }
+    keys
 }
 
 fn run_charge_rate(pts: &[(f64, f64, f64)]) -> Option<(f64, f64, f64)> {
@@ -160,9 +195,16 @@ struct ChargeCluster {
     pts: Vec<(f64, f64, f64)>,
 }
 
-/// Compensates hardware ADC charging-voltage spikes (e.g. mice jumping +15..30% immediately upon
+/// Compensates hardware ADC charging-voltage spikes (e.g. mice jumping +12..30% immediately upon
 /// plugging in USB and sitting stuck at 95% until `full: true`). Returns `(estimated_level, eta_sec)`.
-fn charge_spike_estimate(hist: &Value, key: &str, raw_level: u64, full: bool, now: u64) -> Option<(u64, Option<f64>)> {
+fn charge_spike_estimate(
+    hist: &Value,
+    key: &str,
+    raw_level: u64,
+    full: bool,
+    now: u64,
+    live_start: Option<(u64, f64)>,
+) -> Option<(u64, Option<f64>)> {
     if full || raw_level >= 100 {
         return None;
     }
@@ -181,9 +223,6 @@ fn charge_spike_estimate(hist: &Value, key: &str, raw_level: u64, full: bool, no
             }
         }
     }
-    if all_pts.is_empty() {
-        return None;
-    }
     all_pts.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
 
     let mut clusters: Vec<ChargeCluster> = Vec::new();
@@ -199,6 +238,22 @@ fn charge_spike_estimate(hist: &Value, key: &str, raw_level: u64, full: bool, no
         } else {
             clusters.push(ChargeCluster { start, end, charged_sec: dur, first_lvl: lvl, pts: vec![(start, end, lvl)] });
         }
+    }
+    // Synthesize an active cluster on second 0 before day-history.json records the first charging sample.
+    let use_live = clusters.last().is_none_or(|c| now.saturating_sub(c.end as u64) > 900);
+    if use_live {
+        let (t0, lvl0) = live_start?;
+        let elapsed = now.saturating_sub(t0) as f64;
+        if elapsed > 900.0 && (raw_level as f64) < lvl0 + 12.0 {
+            return None;
+        }
+        clusters.push(ChargeCluster {
+            start: t0 as f64,
+            end: now as f64,
+            charged_sec: elapsed.max(0.0),
+            first_lvl: lvl0,
+            pts: vec![(t0 as f64, now as f64, raw_level as f64)],
+        });
     }
     let active = clusters.last()?;
     if now.saturating_sub(active.end as u64) > 900 {
@@ -236,13 +291,13 @@ fn charge_spike_estimate(hist: &Value, key: &str, raw_level: u64, full: bool, no
         any
     };
 
-    let pre_lvl = match find_pre(active.start) {
+    let pre_lvl = match live_start.filter(|_| use_live).map(|(_, l)| l).or_else(|| find_pre(active.start)) {
         Some(a) => a.min(active.first_lvl),
         None => active.first_lvl,
     };
 
-    let spiked_in_log = active.pts.iter().any(|p| p.0 <= active.start + 90.0 && p.2 >= pre_lvl + 15.0);
-    let spiked_live = charged_sec < 180.0 && (raw_level as f64) >= pre_lvl + 15.0;
+    let spiked_in_log = active.pts.iter().any(|p| p.0 <= active.start + 90.0 && p.2 >= pre_lvl + 12.0);
+    let spiked_live = charged_sec < 180.0 && (raw_level as f64) >= pre_lvl + 12.0;
     if !spiked_in_log && !spiked_live {
         return None;
     }
@@ -618,6 +673,12 @@ pub fn cells() -> Cells {
     cells_with_ttl(HALO_TTL_SEC.load(std::sync::atomic::Ordering::Relaxed))
 }
 
+#[derive(Default)]
+struct LiveCharge {
+    last_unplugged: HashMap<String, (u64, f64)>,
+    charge_start: HashMap<String, (u64, f64)>,
+}
+
 pub fn cells_with_ttl(ttl_sec: u64) -> Cells {
     let root = halo_root();
     let read = |name: &str| std::fs::read(root.join(name)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or_default();
@@ -625,12 +686,33 @@ pub fn cells_with_ttl(ttl_sec: u64) -> Cells {
     let status = read("status.json");
     let history = read("history.json");
     static SEEN: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
+    static LIVE: std::sync::Mutex<Option<LiveCharge>> = std::sync::Mutex::new(None);
     let day = read("day-history.json");
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    collect_cells(&status, &history, &day, now, seen.get_or_insert_with(Seen::new), ttl_sec)
+    let mut live = LIVE.lock().unwrap_or_else(|e| e.into_inner());
+    collect_cells(&status, &history, &day, now, seen.get_or_insert_with(Seen::new), live.get_or_insert_with(LiveCharge::default), ttl_sec)
 }
 
 type Seen = HashMap<String, u64>;
+
+fn latest_unplugged_in_day(hist: &Value, key: &str, now: u64) -> Option<f64> {
+    let mut best: Option<(u64, f64)> = None;
+    for k in charge_keys(hist, key) {
+        let Some(arr) = hist["devices"][k].as_array() else { continue };
+        for x in arr.chunks_exact(4).rev() {
+            let flags = x[3].as_u64().unwrap_or(0);
+            if (flags & 19) == 1 {
+                let Some(lvl) = x[2].as_f64().filter(|v| (0.0..=100.0).contains(v)) else { continue };
+                let t = x[1].as_f64().unwrap_or_default() as u64;
+                if now.saturating_sub(t) <= 900 && best.is_none_or(|b| t > b.0) {
+                    best = Some((t, lvl));
+                }
+                break;
+            }
+        }
+    }
+    best.map(|b| b.1)
+}
 
 fn last_online_in_day(hist: &Value, key: &str) -> Option<u64> {
     let keys: &[&str] = std::slice::from_ref(&key);
@@ -649,10 +731,10 @@ fn last_online_in_day(hist: &Value, key: &str) -> Option<u64> {
 
 #[cfg(test)]
 fn combine(status: &Value, history: &Value, hist: &Value, now: u64) -> Cells {
-    collect_cells(status, history, hist, now, &mut Seen::new(), HALO_TTL)
+    collect_cells(status, history, hist, now, &mut Seen::new(), &mut LiveCharge::default(), HALO_TTL)
 }
 
-fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: &mut Seen, ttl_sec: u64) -> Cells {
+fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: &mut Seen, live_chg: &mut LiveCharge, ttl_sec: u64) -> Cells {
     seen.retain(|_, t| now.saturating_sub(*t) < ttl_sec);
     let mut out: Cells = vec![];
     let mut keys: Vec<(String, u64)> = vec![];
@@ -698,24 +780,44 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
         } else {
             format!("{} мин назад", age / 60)
         };
+        let grp = device_group_key(key);
         let time = if charging {
             if full || n >= 100 {
+                live_chg.charge_start.remove(&grp);
                 if full {
                     n = 100;
                 }
                 "Заряжено".into()
-            } else if let Some((est_n, est_eta)) = charge_spike_estimate(hist, key, n, full, now) {
-                n = est_n;
-                est_eta.map(|sec| format!("{} до 100%", duration(sec))).unwrap_or_else(|| "Почти заряжено".into())
-            } else if let Some(sec) = charge_remaining(hist, key, n) {
-                format!("{} до 100%", duration(sec))
+            } else {
+                let start = *live_chg.charge_start.entry(grp.clone()).or_insert_with(|| {
+                    let pre = live_chg
+                        .last_unplugged
+                        .get(&grp)
+                        .filter(|(t, _)| now.saturating_sub(*t) <= 900)
+                        .map(|(_, l)| *l)
+                        .or_else(|| latest_unplugged_in_day(hist, key, now))
+                        .unwrap_or(n as f64);
+                    (now, pre)
+                });
+                if let Some((est_n, est_eta)) = charge_spike_estimate(hist, key, n, full, now, Some(start)) {
+                    n = est_n;
+                    est_eta.map(|sec| format!("{} до 100%", duration(sec))).unwrap_or_else(|| "Почти заряжено".into())
+                } else if let Some(sec) = charge_remaining(hist, key, n) {
+                    format!("{} до 100%", duration(sec))
+                } else {
+                    "Заряжается".into()
+                }
+            }
+        } else {
+            if active {
+                live_chg.last_unplugged.insert(grp.clone(), (now, n as f64));
+                live_chg.charge_start.remove(&grp);
+            }
+            if predict {
+                eta.or_else(|| remaining_for(history, key, n)).map(duration).unwrap_or_else(|| "Нет прогноза".into())
             } else {
                 String::new()
             }
-        } else if predict {
-            eta.or_else(|| remaining(&history["devices"][key], n)).map(duration).unwrap_or_else(|| "Нет прогноза".into())
-        } else {
-            String::new()
         };
         let (info, time) = if icon == PAD {
             let stamp = if age < 45 { "Только что".to_string() } else { info };
@@ -790,7 +892,7 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
                 d["charging"] == true && d["online"] == true && !asleep && d["polling_stale"] != true,
                 d["full"] == true,
                 d["seconds_left"].as_f64(),
-                d["charging"] != true && d["charging_known"] == true && d["approx"].is_null(),
+                d["charging"] != true && d["charging_known"] == true && d["approx"].as_str().is_none_or(|s| s.is_empty()),
             );
         }
     }
@@ -865,7 +967,9 @@ pub fn halo(ui: &mut Ui) {
         a.cut_bottom(6.);
     }
     if d.cells.is_empty() {
-        ui.center(smooth_core::i18n::tr("Connect a wireless device and refresh readings"), a, 13.5, 400, c.dim);
+        let msg = smooth_core::i18n::tr("Connect a wireless device and refresh readings");
+        let inner = a.inset(16., 0.);
+        ui.p.text(msg, inner, smooth_compose::TextStyle { size: 13., weight: 400, align: smooth_compose::Align::Center, color: c.dim, wrap: true });
     }
     let low_thr = ui.st.cfg.bar.halo_low_threshold;
     for cell in &d.cells {
@@ -877,14 +981,17 @@ pub fn halo(ui: &mut Ui) {
         ui.p.icon(cell.icon, r.cut_left(32.), 21., tint);
         r.cut_left(8.);
         let mut row = r.cut_top(23.);
-        ui.icon_button(row.cut_right(26.).center(24., 24.), g::CLOSE, "Скрыть до подключения", Act::HaloHide(cell.id.clone())).tip =
+        ui.icon_button(row.cut_right(24.).center(22., 22.), g::CLOSE, "Скрыть до подключения", Act::HaloHide(cell.id.clone())).tip =
             Some("Скрыть до подключения".into());
         row.cut_right(4.);
-        ui.right(&format!("{}%", cell.level), row.cut_right(52.), 16., 600, if cell.active { c.text } else { c.dim });
-        ui.text(&cell.name, row, 14., 600, if cell.active { c.text } else { c.dim });
+        let charging = cell.time == "Заряжается" || cell.time == "Заряжено" || cell.time == "Почти заряжено" || cell.time.contains("до 100%");
+        ui.right(&format!("{}%", cell.level), row.cut_right(46.), 15.5, 600, if cell.active { c.text } else { c.dim });
+        if charging && cell.level < 100 {
+            ui.p.icon(g::BOLT, row.cut_right(14.), 11.5, tint);
+        }
+        ui.text(&cell.name, row, 13.5, 600, if cell.active { c.text } else { c.dim });
         let mut meta = r.cut_top(18.);
         if !cell.time.is_empty() {
-            let charging = cell.time == "Заряжается" || cell.time == "Заряжено" || cell.time == "Почти заряжено" || cell.time.contains("до 100%");
             let tw = (ui.p.measure(&cell.time, 11.5, 600) + 6.0).min(156.0);
             ui.right(&cell.time, meta.cut_right(tw), 11.5, 600, if charging { tint } else if cell.time == "Сбор данных" { c.dim } else { c.text });
         }
@@ -947,7 +1054,8 @@ fn halo_idle_expiry() {
         let mut seen = Seen::new();
         let mut status = serde_json::json!({"running":true,"updated_unix":1000,"devices":[{"key":"x","name":"Xbox","online":true,"level":100}]});
         let day = serde_json::json!({"devices":{"x":[900,1000,100,5,1000,2800,100,0]}});
-        let mut check = |s: &Value, t| collect_cells(s, &Value::Null, &day, t, &mut seen, HALO_TTL).len();
+        let mut live_chg = LiveCharge::default();
+        let mut check = |s: &Value, t| collect_cells(s, &Value::Null, &day, t, &mut seen, &mut live_chg, HALO_TTL).len();
         assert_eq!(check(&status, 1000), 1);
         let live = status.clone();
         if flag == "offline" {
@@ -974,10 +1082,10 @@ fn halo_never_expire_keeps_sleeping_device() {
     let mut seen = Seen::new();
     let status = serde_json::json!({"running":true,"updated_unix":10000,"devices":[{"key":"m","name":"Mouse","online":true,"asleep":true,"level":70}]});
     let day = serde_json::json!({"devices":{"m":[900,1000,70,5]}});
-    let rows = collect_cells(&status, &Value::Null, &day, 10000, &mut seen, u64::MAX);
+    let rows = collect_cells(&status, &Value::Null, &day, 10000, &mut seen, &mut LiveCharge::default(), u64::MAX);
     assert_eq!(rows.len(), 1);
     assert!(rows[0].asleep);
-    assert_eq!(collect_cells(&status, &Value::Null, &day, 10000, &mut seen, HALO_TTL).len(), 0);
+    assert_eq!(collect_cells(&status, &Value::Null, &day, 10000, &mut seen, &mut LiveCharge::default(), HALO_TTL).len(), 0);
 }
 
 #[test]
@@ -1131,5 +1239,53 @@ fn halo_charge_spike_compensation() {
     let smooth_day = serde_json::json!({"devices":{
         "headset:01":[100,200,50,3, 200,400,54,3, 400,600,58,3, 600,768,62,3]
     }});
-    assert!(charge_spike_estimate(&smooth_day, "headset:01", 62, false, 770).is_none());
+    assert!(charge_spike_estimate(&smooth_day, "headset:01", 62, false, 770, None).is_none());
+}
+
+#[test]
+fn approx_empty_string_shows_discharge_eta_and_asleep_fallback() {
+    let status = serde_json::json!({"running":true,"updated_unix":5000,"devices":[
+        {"key":"astro:0b1c","name":"Astro A50 Gen 5","level":66,"charging":false,"full":false,"online":true,"asleep":false,"kind":"headset","charging_known":true,"polling_stale":false,"approx":"","seconds_left":61980.0},
+        {"key":"pulsar:3554f50d","name":"Lamzu Atlantis V2 (2.4 GHz)","level":65,"charging":false,"full":false,"online":false,"asleep":true,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":"","seconds_left":null}
+    ]});
+    let history = serde_json::json!({"devices":{
+        "pulsar:3554f50d":{"use":3600,"samples":[[0,75],[1800,70],[3600,65]]}
+    }});
+    let day = serde_json::json!({"devices":{
+        "astro:0b1c":[4900,5000,66,1],
+        "pulsar:3554f50d":[4800,4950,65,1]
+    }});
+    let rows = combine(&status, &history, &day, 5000);
+    let astro = rows.iter().find(|r| r.id == "astro:0b1c").unwrap();
+    let lamzu = rows.iter().find(|r| r.id == "pulsar:3554f50d").unwrap();
+    assert_eq!(astro.time, "≈ 17 ч 13 мин");
+    assert_eq!(lamzu.time, "≈ 6 ч 30 мин");
+}
+
+#[test]
+fn instant_live_spike_protection_and_vid_sibling_linking() {
+    let mut seen = Seen::new();
+    let mut live = LiveCharge::default();
+    let day = serde_json::json!({"devices":{
+        "pulsar:3554f50d":[900,1000,70,1],
+        "lamzu:3554f510":[]
+    }});
+    let history = serde_json::json!({"devices":{
+        "pulsar:3554f50d":{"use":3600,"samples":[[0,80],[3600,70]]}
+    }});
+    // Unplugged at 70%.
+    let s1 = serde_json::json!({"running":true,"updated_unix":1000,"devices":[
+        {"key":"pulsar:3554f50d","name":"Mouse","level":70,"charging":false,"full":false,"online":true,"asleep":false,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""}
+    ]});
+    let _ = collect_cells(&s1, &history, &day, 1000, &mut seen, &mut live, HALO_TTL);
+    // Second 0 plugged in via sibling VID key `lamzu:3554f510`, ADC jumps 70% -> 90%.
+    let s2 = serde_json::json!({"running":true,"updated_unix":1002,"devices":[
+        {"key":"lamzu:3554f510","name":"Mouse","level":90,"charging":true,"full":false,"online":true,"asleep":false,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""}
+    ]});
+    let rows = collect_cells(&s2, &history, &day, 1002, &mut seen, &mut live, HALO_TTL);
+    let m = rows.iter().find(|r| r.id == "lamzu:3554f510").unwrap();
+    assert_eq!(m.level, 70, "voltage spike must be smoothed on second 0, got {}%", m.level);
+    assert!(m.time.contains("до 100%"), "expected charging ETA, got {:?}", m.time);
+    assert!(charge_keys(&day, "lamzu:3554f510").contains(&"pulsar:3554f50d"));
+    assert!(remaining_for(&history, "lamzu:3554f510", 70).is_some());
 }

@@ -164,30 +164,24 @@ pub fn fly(gfx: &Rc<Gfx>, b: &Bitmap, k: f32, from: Rect, to: Rect, radius: f32,
         p.image(b, a, q / k, 1.0);
         p.stroke(a, q / k, 1.0, Color::WHITE.alpha(0.28));
     })?;
-    // The way starts slowly and ends fast on one axis, the other way round on the other: a curve.
-    let ease = |a: (f32, f32), b: (f32, f32)| c.CreateCubicBezierEasingFunction(Vector2 { X: a.0, Y: a.1 }, Vector2 { X: b.0, Y: b.1 });
-    let (pop, side, down) = (ease((0.2, 0.9), (0.3, 1.0))?, ease((0.5, 0.0), (0.3, 1.0))?, ease((0.6, -0.12), (0.45, 1.0))?);
+    // Single silky ease-out trajectory without two-stage pop or mid-air kink.
+    let ease = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.22, Y: 1.0 }, Vector2 { X: 0.36, Y: 1.0 })?;
     let small = to.w / from.w.max(1.0);
-    let keys = |name: &HSTRING, start: f32, there: f32, end: f32, on: &CubicBezierEasingFunction| -> Result<()> {
+    let animate = |name: &HSTRING, start: f32, end: f32| -> Result<()> {
         let a = c.CreateScalarKeyFrameAnimation()?;
-        if fresh {
-            a.InsertKeyFrame(0.0, start)?;
-            a.InsertKeyFrameWithEasingFunction(0.24, there, &pop)?;
-        } else {
-            a.InsertKeyFrame(0.0, there)?;
-        }
-        a.InsertKeyFrameWithEasingFunction(1.0, end, on)?;
+        a.InsertKeyFrame(0.0, start)?;
+        a.InsertKeyFrameWithEasingFunction(1.0, end, &ease)?;
         a.SetDuration(span(time))?;
         v.StartAnimation(name, &a)
     };
-    let (x, y) = (from.cx() - from.w * 0.35, from.cy() - from.h * 0.35);
-    keys(h!("Offset.X"), x, from.x, to.x, &side)?;
-    keys(h!("Offset.Y"), y, from.y, to.y, &down)?;
-    keys(h!("Scale.X"), 0.7, 1.0, small, &side)?;
-    keys(h!("Scale.Y"), 0.7, 1.0, small, &side)?;
+    let start_scale = if fresh { 0.94 } else { 1.0 };
+    animate(h!("Offset.X"), from.x, to.x)?;
+    animate(h!("Offset.Y"), from.y, to.y)?;
+    animate(h!("Scale.X"), start_scale, small)?;
+    animate(h!("Scale.Y"), start_scale, small)?;
     if fresh {
         let a = c.CreateScalarKeyFrameAnimation()?;
-        [(0.0, 0.0), (0.12, 1.0), (1.0, 1.0)].iter().try_for_each(|(t, o)| a.InsertKeyFrame(*t, *o))?;
+        [(0.0, 0.0), (0.14, 1.0), (1.0, 1.0)].iter().try_for_each(|(t, o)| a.InsertKeyFrame(*t, *o))?;
         a.SetDuration(span(time))?;
         v.StartAnimation(h!("Opacity"), &a)?;
     }

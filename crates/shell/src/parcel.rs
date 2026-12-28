@@ -345,24 +345,6 @@ pub fn convert_icon(ui: &Ui, r: smooth_core::Rect, busy: bool, ink: smooth_core:
     }
 }
 
-fn active_groups_summary(bar: &smooth_core::config::Bar) -> String {
-    let mut parts = Vec::new();
-    if bar.conversion_images {
-        parts.push(tr("Images"));
-    }
-    if bar.conversion_pdf {
-        parts.push("PDF");
-    }
-    if bar.conversion_media {
-        parts.push(tr("Audio and video"));
-    }
-    if parts.is_empty() {
-        tr("All groups are disabled").to_string()
-    } else {
-        parts.join(" · ")
-    }
-}
-
 fn file_header(ui: &mut Ui, a: &mut smooth_core::Rect, files: &[String], subtitle: &str, settings_page: Page) {
     let c = ui.c;
     let mut h = a.cut_top(42.0);
@@ -401,11 +383,11 @@ pub fn draw(ui: &mut Ui) {
         waves_icon(ui, logo, false, smooth_core::color::rgb(0xffffff));
         h.cut_left(12.);
         ui.text(tr("File transfer"), h.cut_top(23.), 18., 600, c.text);
-        ui.text("LocalSend v2 · Windows · macOS · Android · iOS", h, 12., 400, c.dim);
-        a.cut_top(18.);
-        let row = a.cut_top(72.);
+        ui.text(tr("Local network · LocalSend"), h, 12., 400, c.dim);
+        a.cut_top(16.);
+        let row = a.cut_top(68.);
         ui.card(row);
-        let mut label = row.inset(14., 12.);
+        let mut label = row.inset(14., 11.);
         label.cut_right(58.);
         ui.text(tr("PC visibility"), label.cut_top(24.), 14., 600, c.text);
         let alias = if !ui.st.cfg.bar.transfer_alias.is_empty() {
@@ -414,7 +396,7 @@ pub fn draw(ui: &mut Ui) {
             std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Orbit PC".into())
         };
         let hint = if on {
-            format!("{alias}  ·  {}", tr("Ask before saving"))
+            format!("{alias} · {}", tr("Ask before saving"))
         } else {
             tr("Receiving off").into()
         };
@@ -428,20 +410,13 @@ pub fn draw(ui: &mut Ui) {
             Kind::Primary,
             action("pick_send"),
         );
-        a.cut_top(13.);
+        a.cut_top(12.);
         ui.center(
             tr("Drop files on the icon to send quickly"),
-            a.cut_top(24.),
-            12.,
+            a.cut_top(20.),
+            11.5,
             400,
-            c.dim,
-        );
-        ui.center(
-            tr("Share with Windows, macOS, Android and iOS on the same network"),
-            a.cut_top(21.),
-            12.,
-            400,
-            c.dim,
+            c.faint,
         );
         return;
     }
@@ -569,46 +544,42 @@ pub fn draw_convert(ui: &mut Ui) {
         convert_icon(ui, logo, false, smooth_core::color::rgb(0xffffff));
         h.cut_left(12.0);
         ui.text(tr("Converter"), h.cut_top(23.0), 18.0, 600, c.text);
-        ui.text(&active_groups_summary(bar), h, 12.0, 400, c.dim);
-        a.cut_top(18.0);
-        let card = a.cut_top(72.0);
-        ui.card(card);
-        let mut info = card.inset(14.0, 11.0);
-        let mut line1 = Vec::new();
+        let sub = if !bar.conversion_images && !bar.conversion_pdf && !bar.conversion_media {
+            tr("All groups are disabled")
+        } else {
+            tr("Drop files or choose from PC")
+        };
+        ui.text(sub, h, 12.0, 400, c.dim);
+        a.cut_top(16.0);
+        let chip_row = a.cut_top(30.0);
+        let mut chips = Vec::new();
         if bar.conversion_images {
-            line1.push("PNG · JPG · WebP · BMP · TIFF");
+            chips.push(tr("Photos"));
         }
         if bar.conversion_pdf {
-            line1.push("PDF · Office");
+            chips.push("PDF");
         }
-        let mut line2 = String::new();
         if bar.conversion_media {
-            line2 = "MP4 · WebM · GIF · MP3 · WAV · FLAC · M4A".into();
+            chips.push(tr("Audio and video"));
         }
-        if line1.is_empty() && line2.is_empty() {
-            ui.text(tr("All groups are disabled"), info.cut_top(24.0), 13.5, 600, c.text);
-            ui.text(
-                "Включи нужные группы в настройках конвертера",
-                info,
+        if chips.is_empty() {
+            ui.center(
+                tr("Enable format groups in converter settings"),
+                chip_row,
                 12.0,
                 400,
                 c.dim,
             );
         } else {
-            let top_txt = if !line1.is_empty() {
-                line1.join("  ·  ")
-            } else {
-                line2.clone()
-            };
-            let bot_txt = if !line1.is_empty() && !line2.is_empty() {
-                line2
-            } else if bar.conversion_pdf {
-                "Для Word, Excel и PowerPoint нужен Microsoft Office".into()
-            } else {
-                "Встроенный движок без сторонних установок".into()
-            };
-            ui.text(&top_txt, info.cut_top(24.0), 13.0, 600, c.text);
-            ui.text(&bot_txt, info, 11.5, 400, c.dim);
+            let mut x = chip_row.x;
+            for label in chips {
+                let w = ui.p.measure(label, 11.5, 600).ceil() + 22.0;
+                let pill = rect(x, chip_row.y + 1.0, w, 28.0);
+                ui.p.fill(pill, 9.0, c.card);
+                ui.p.stroke(pill, 9.0, 1.0, c.line);
+                ui.center(label, pill, 11.5, 600, c.dim);
+                x += w + 8.0;
+            }
         }
         a.cut_top(14.0);
         ui.button(
@@ -618,20 +589,13 @@ pub fn draw_convert(ui: &mut Ui) {
             Kind::Primary,
             action("pick_convert"),
         );
-        a.cut_top(13.0);
-        ui.center(
-            tr("Drop files onto the converter icon for quick format choice"),
-            a.cut_top(24.0),
-            12.0,
-            400,
-            c.dim,
-        );
+        a.cut_top(12.0);
         ui.center(
             tr("Output is saved next to the original file"),
-            a.cut_top(21.0),
-            12.0,
+            a.cut_top(20.0),
+            11.5,
             400,
-            c.dim,
+            c.faint,
         );
         return;
     }

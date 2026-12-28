@@ -162,15 +162,19 @@ impl Motion {
     }
     /// The pill growing into a panel, an island opening.
     pub fn panel(&self) -> Option<Spring> {
-        self.spring(15.0, 0.78)
+        self.spring(16.0, 0.90)
     }
     /// Shrinking back never overshoots: a bounce on the way out reads as a glitch.
     pub fn retreat(&self) -> Option<Spring> {
         self.spring(19.0, 1.0)
     }
+    /// Smooth island resize (e.g. clipboard flash, screenshot pill) without wobble.
+    pub fn morph(&self) -> Option<Spring> {
+        self.spring(18.0, 0.96)
+    }
     /// Selection rings, dragged things finding their place, icon magnification.
     pub fn follow(&self) -> Option<Spring> {
-        self.spring(22.0, 0.82)
+        self.spring(22.0, 0.92)
     }
     pub fn content_in(&self) -> Duration {
         self.time(150.0)
@@ -196,7 +200,7 @@ impl Motion {
     }
     /// Something small that was let go, or has just appeared.
     pub fn bounce(&self) -> Option<Spring> {
-        self.spring(25.0, 0.42)
+        self.spring(24.0, 0.78)
     }
     /// What hangs on the pointer swings back.
     pub fn swing(&self) -> Option<Spring> {
@@ -219,7 +223,7 @@ impl Motion {
         if self.style == Style::Calm {
             Duration::ZERO
         } else {
-            self.time(560.0)
+            self.time(420.0)
         }
     }
     /// Hover and press feedback drawn by the app itself.
@@ -287,5 +291,12 @@ mod tests {
         assert_eq!(m.panel().unwrap().overshoot(), 0.0);
         assert_eq!(m.emerge(1.0).unwrap().overshoot(), 0.0);
         assert!(m.hop().is_zero());
+    }
+
+    #[test]
+    fn morph_and_bounce_stay_composed() {
+        let m = Motion::default();
+        assert!(m.morph().unwrap().overshoot() < 0.005);
+        assert!(m.bounce().unwrap().overshoot() < 0.03);
     }
 }

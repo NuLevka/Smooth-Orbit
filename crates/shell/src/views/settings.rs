@@ -61,8 +61,8 @@ pub fn draw(ui: &mut Ui, p: Page) {
     };
     let groups: [(&str, &[Page]); 4] = [
         (tr("Basics"), &[Page::General, Page::Look, Page::Bar]),
-        (tr("Widgets"), &[Page::Home, Page::Meters, Page::Ai, Page::Feeds, Page::Search]),
-        (tr("Extensions"), &[Page::Modules]),
+        (tr("Widgets"), &[Page::Home, Page::Search, Page::Meters]),
+        (tr("Extensions"), &[Page::Modules, Page::Ai, Page::Feeds]),
         (tr("System"), &[Page::Privacy, Page::About]),
     ];
     for (label, items) in groups {

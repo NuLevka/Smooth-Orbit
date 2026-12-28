@@ -34,6 +34,44 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.3.3",
+        build: "1.3.3",
+        date: "2026-12-29",
+        kind: "Patch",
+        title_ru: "Лаконичные окна, прогноз заряда, плавные анимации и порядок в настройках",
+        title_en: "Streamlined popovers, battery ETA, calmer animations and Extensions grouping",
+        added_ru: &[
+            "Мгновенная защита от скачка напряжения в момент подключения зарядки (на основе живого трекера состояния до первой записи истории) и связка двойных профилей беспроводных мышей.",
+            "Перевод интервалов времени (с, м, ч, д) и имён окон (5ч, 7д) в панели «Лимиты ИИ» для русского интерфейса.",
+        ],
+        added_en: &[
+            "Instant plug-in voltage-spike protection using a live charge tracker before the first history sample is written, plus sibling mouse VID linking.",
+            "Localized Russian time spans (с, м, ч, д) and window labels (5ч, 7д) in the AI limits popover.",
+        ],
+        improved_ru: &[
+            "Окна «Конвертер» и «Передача файлов» стали компактнее и чище: убран лишний список расширений и дублирующие подписи.",
+            "Панель «Лимиты ИИ»: бейджи «остаток» и источника, окна строго по длительности (сессия над неделей), ровные метки темпа, разделитель над «Сегодня» и аккуратные отступы.",
+            "В «Быстрых настройках» убран лишний блок «Питание / Стандарт», а регулятор «Звук» растянут на всю ширину.",
+            "«Лимиты ИИ» и «Погода и ленты» перенесены в группу «Расширения» бокового меню настроек (ровная сетка 3+3+3+2).",
+            "Пружины и анимации скриншотов / копирования переведены на плавный профиль без резкого отскока и тряски.",
+        ],
+        improved_en: &[
+            "Converter and File transfer popovers are more compact and cleaner without redundant extension lists or duplicate subtitles.",
+            "AI limits popover: pill badges, consistent window ordering (session above weekly), flush pace ticks, chart divider and balanced bottom padding.",
+            "Removed the redundant Power/Standard tile from Quick settings and stretched Audio full-width.",
+            "Moved AI limits and Weather & feeds under Extensions in the Settings sidebar (balanced 3+3+3+2 layout).",
+            "Tuned springs and screenshot/clipboard animations to a calm, composed ease-out profile without jitter.",
+        ],
+        fixed_ru: &[
+            "Возвращён прогноз времени до разрядки и зарядки устройств (исправлена проверка пустой строки approx вместо null) и ускорено сохранение при подключении/отключении кабеля (опрос каждые 10 с).",
+            "В пустом окне «Заряд устройств» подсказка теперь аккуратно переносится по строкам вместо обрезки.",
+        ],
+        fixed_en: &[
+            "Restored device discharge and charge ETA (fixed empty approx string handling) with 10s polling and immediate flush on plug/unplug.",
+            "Wrapped the empty-state hint in the Device battery popover so it never truncates.",
+        ],
+    },
+    Note {
         version: "1.3.2",
         build: "1.3.2",
         date: "2026-12-29",

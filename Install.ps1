@@ -188,7 +188,7 @@ function Expand-OrbitPack($packName,$destination) {
     $download=!(Test-Path -LiteralPath $file)
     if($download){
         $file=Join-Path $stage $zipName
-        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.2/$zipName"
+        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.3/$zipName"
         Write-Output "Downloading $zipName for Smooth Orbit"
         $client=New-Object Net.WebClient
         try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}

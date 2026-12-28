@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square)](https://github.com/NuLevka/Smooth-Orbit/releases/latest)
 [![Provenance](https://img.shields.io/badge/provenance-Sigstore-34d399?style=flat-square)](CODE_SIGNING.md)
 
-[**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe) · [Что нового в 1.3.2](RELEASE_NOTES.md) · [Все выпуски](https://github.com/NuLevka/Smooth-Orbit/releases) · [Сообщить об ошибке](https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml)
+[**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe) · [Что нового в 1.3.3](RELEASE_NOTES.md) · [Все выпуски](https://github.com/NuLevka/Smooth-Orbit/releases) · [Сообщить об ошибке](https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml)
 
 </div>
 
@@ -27,7 +27,7 @@
 2. Выбери профиль **Лёгкий старт (~5 МБ)** или **Полный набор (~153 МБ)**, либо отметь нужные модули вручную.
 3. После запуска открой **Настройки → Модули и фичи**, чтобы включать, дозагружать или удалять компоненты.
 
-<p align="center"><img src="docs/installer.png" width="560" alt="Модульный установщик Smooth Orbit 1.3.2"></p>
+<p align="center"><img src="docs/installer.png" width="560" alt="Модульный установщик Smooth Orbit 1.3.3"></p>
 
 ## 5 независимых модулей
 
@@ -50,14 +50,14 @@
 | Передача файлов | Конвертер |
 | --- | --- |
 | ![Окно передачи файлов](docs/localsend.png) | ![Окно конвертера файлов](docs/converter.png) |
-| Чистый интерфейс: видимость ПК, отправка файлов и шестерёнка настроек. Папка «Загрузки» находится в настройках модуля. | Векторные иконки Lucide, перетаскивание файлов, подсветка последнего формата и быстрый переход к настройкам. |
+| Чистый интерфейс: видимость ПК, отправка файлов и шестерёнка настроек. Папка «Загрузки» находится в настройках модуля. | Компактный интерфейс с группами форматов, перетаскиванием файлов и быстрым переходом к настройкам. |
 
 ## Лимиты ИИ и оформление
 
 | Лимиты ИИ | Оформление |
 | --- | --- |
 | ![Демонстрационные лимиты ИИ](docs/ai.png) | ![Настройки оформления](docs/settings-look.png) |
-| Локальные источники Codex и Antigravity. Gemini отображается отдельно от Claude + GPT при наличии авторизованного Antigravity CLI. Данные демонстрационные. | 4 логичные группы настроек, вкладки, возврат `Esc` из подраздела модуля, палитра RGB/HEX и настройка анимаций. |
+| Локальные источники Codex и Antigravity с русскими интервалами и ровными метками темпа. Gemini отображается отдельно от Claude + GPT при наличии авторизованного Antigravity CLI. Данные демонстрационные. | 4 сбалансированные группы настроек (3+3+3+2): «Лимиты ИИ» и «Погода и ленты» вынесены в «Расширения», возврат `Esc`, палитра RGB/HEX и плавные анимации. |
 
 <details>
 <summary>О программе и проверка обновлений</summary>

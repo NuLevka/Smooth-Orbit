@@ -339,10 +339,12 @@ impl Overlay {
                     let (_, mut s) = old.remove(k);
                     let held = shown.held.is_some_and(|h| h.0 == self.m.id && h.1 == *i);
                     let opens = matches!(s.what, What::Island(_)) && !matches!(what, What::Island(_));
-                    // Growing swings a little, going back does not.
+                    // Growing into a panel springs smoothly; inline island resizes glide without wobble.
+                    let both_islands = matches!(s.what, What::Island(_)) && matches!(what, What::Island(_));
                     let spring = match panel {
                         _ if unseen => None,
                         None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
+                        _ if both_islands => motion.morph(),
                         _ => motion.panel(),
                     };
                     s.update(&cx, &what, *r, dirty, spring)?;
@@ -799,10 +801,10 @@ impl Overlay {
         self.shot_flight = Some(v);
         Some(time)
     }
-    /// Something has landed in an island: it gives way for a moment.
+    /// Something has landed in an island: it settles softly without a wobble.
     pub fn land(&self, i: Island, motion: Motion) {
         if let Some(s) = self.surface(Slot::Bar(i)).filter(|_| !motion.reduced && self.side.shows(i)) {
-            let _ = s.glass.press(true, None).and_then(|_| s.glass.press(false, motion.bounce()));
+            let _ = s.glass.press(true, None).and_then(|_| s.glass.press(false, motion.morph()));
         }
     }
     /// For games: not even the thread at the edge stays.

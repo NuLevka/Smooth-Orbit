@@ -638,28 +638,42 @@ fn sky_name(s: smooth_core::feeds::Sky) -> &'static str {
     }
 }
 
-/// What a limit is on, in words.
+/// What a limit is on, in words (localized `5h`/`7d` -> `5ч`/`7д` in Russian).
 pub fn window_name(w: &Window) -> String {
-    match w.length / DAY {
+    let raw = match w.length / DAY {
         _ if !w.label.is_empty() => &w.label,
         _ if w.length == 0 => tr("Limit"),
         0 | 1 => tr("Session"),
         2..=10 => tr("Week"),
         _ => tr("Month"),
+    };
+    if smooth_core::i18n::russian() {
+        let mut chars = raw.chars();
+        if let Some(last) = chars.next_back() {
+            let prefix = chars.as_str();
+            if !prefix.is_empty() && prefix.chars().all(|c| c.is_ascii_digit()) {
+                return match last {
+                    'h' | 'H' => format!("{prefix}ч"),
+                    'd' | 'D' => format!("{prefix}д"),
+                    'm' | 'M' => format!("{prefix}м"),
+                    _ => raw.to_string(),
+                };
+            }
+        }
     }
-    .to_string()
+    raw.to_string()
 }
 /// The accounts of the panel.
 fn plans(st: &State) -> impl Iterator<Item = &Plan> {
     st.accounts.iter().zip(seats(&st.cfg.ai, &st.accounts)).filter(|x| x.1 != Seat::Hidden).map(|x| x.0)
 }
 const HEAD: f32 = 30.0;
-const LIMIT: f32 = 44.0;
-const LINE: f32 = 20.0;
+const LIMIT: f32 = 42.0;
+const LINE: f32 = 22.0;
 /// The worst that is about to happen to an account.
 fn trouble(p: &Plan, now: i64) -> Option<String> {
     let soon = p.windows.iter().filter(|w| w.used < 99.5).filter_map(|w| Some((w.runs_out(now)?, w)));
-    soon.min_by_key(|s| s.0).map(|(s, w)| format!("{}: {} {}", window_name(w), tr("at this pace runs out in"), span(s)))
+    soon.min_by_key(|s| s.0).map(|(s, w)| format!("{} · {} {}", window_name(w), tr("runs out in"), span(s)))
 }
 fn plan_height(p: &Plan, now: i64) -> f32 {
     let lines = trouble(p, now).is_some() as u8 + (p.spare > 0) as u8;
@@ -670,11 +684,14 @@ fn plans_height(st: &State) -> f32 {
 }
 
 fn limits(ui: &mut Ui, mut a: Rect) {
-    let st = ui.st;
-    let gear = rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0);
+    let (st, c) = (ui.st, ui.c);
+    let gear = rect(a.right() - 28.0, a.y - 2.0, 28.0, 28.0);
     let what = if st.cfg.ai.count == Count::Left { tr("what is left") } else { tr("what is used") };
-    let w = ui.p.measure(tr("AI limits"), 15.0, 600) + 9.0;
-    ui.text(what, rect(a.x + w, a.y + 1.0, a.w - w - 30.0, 24.0), 12.5, 400, ui.c.faint);
+    let tw = ui.p.measure(tr("AI limits"), 15.0, 600).ceil();
+    let pw = ui.p.measure(what, 11.0, 500).ceil() + 14.0;
+    let pill = rect(a.x + tw + 9.0, a.y + 2.0, pw, 20.0);
+    ui.p.fill(pill, 7.0, c.track);
+    ui.center(what, pill, 11.0, 500, c.dim);
     title(ui, &mut a, tr("AI limits"), "");
     ui.icon_button(gear, g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Ai)));
     a.cut_top(4.0);
@@ -718,7 +735,7 @@ fn history_height(st: &State) -> f32 {
     } else {
         chats.len().min(cap) as f32 * CHAT_ROW_H + if chats.len() > 5 { 26.0 } else { 0.0 }
     };
-    26.0 + 24.0 + chips + 4.0 + CHART_H + 8.0 + 24.0 + list_h + 10.0
+    26.0 + 24.0 + chips + 4.0 + CHART_H + 14.0 + 24.0 + list_h + 14.0
 }
 
 fn history_color(name: &str, c: &smooth_core::color::Palette) -> smooth_core::color::Color {
@@ -835,7 +852,9 @@ fn ai_history_card(ui: &mut Ui, r: Rect) {
         ui.spot(col_r, &tip, 8.0, Act::AiDay(d.days() - today.days())).role = Role::Radio(is_sel);
     }
 
-    q.cut_top(8.0);
+    q.cut_top(6.0);
+    ui.p.fill(rect(q.x, q.y, q.w, 1.0), 0.0, c.line);
+    q.cut_top(7.0);
 
     // Selected day summary row
     let mut sum_r = q.cut_top(24.0);
@@ -898,6 +917,7 @@ fn ai_history_card(ui: &mut Ui, r: Rect) {
 fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
     let (st, c, now) = (ui.st, ui.c, utc(ui.st));
     ui.card(r);
+    ui.p.stroke(r, 16.0, 1.0, c.line);
     let mut q = r.inset(15.0, 13.0);
     let mut h = q.cut_top(HEAD).inset(0.0, 1.0);
     h.h = 22.0;
@@ -915,12 +935,20 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
         let w = ui.p.measure(&old, 11.5, 400) + 4.0;
         ui.right(&old, h.cut_right(w), 11.5, 400, c.faint);
     }
-    let w = ui.p.measure(&p.name, 14.0, 600).min(h.w) + 7.0;
+    let w = ui.p.measure(&p.name, 14.0, 600).min(h.w) + 8.0;
     ui.text(&p.name, h.cut_left(w), 14.0, 600, c.text);
     if p.name != p.maker {
-        ui.text(&p.maker, h, 12.0, 400, c.faint);
+        let mw = (ui.p.measure(&p.maker, 10.5, 500).ceil() + 12.0).min(h.w);
+        if mw >= 24.0 {
+            let pill = rect(h.x, h.cy() - 9.0, mw, 18.0);
+            ui.p.fill(pill, 6.0, c.track);
+            ui.center(&p.maker, pill, 10.5, 500, c.dim);
+        }
     }
-    for w in &p.windows {
+    // Consistent order across all providers: short session window (5h/5ч) above weekly (7d/7д).
+    let mut sorted_windows = p.windows.clone();
+    sorted_windows.sort_by_key(|w| (w.length == 0, w.length));
+    for w in &sorted_windows {
         let mut l = q.cut_top(LIMIT);
         let w = w.current(now);
         let v = w.used / 100.0;
@@ -933,10 +961,10 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
             1.. => format!("{} {}", tr("resets in"), span(left)),
             _ => tr("just reset").into(),
         };
-        let long = ui.p.measure(&when, 12.0, 400) + 6.0;
-        ui.right(&when, t.cut_right(long), 12.0, 400, c.faint);
-        ui.text(&window_name(&w), t, 13.0, 400, c.dim);
-        let bar = rect(l.x, l.y + 5.0, l.w, 7.0);
+        let long = ui.p.measure(&when, 11.5, 400) + 6.0;
+        ui.right(&when, t.cut_right(long), 11.5, 400, c.faint);
+        ui.text(&window_name(&w), t, 12.5, 500, c.dim);
+        let bar = rect(l.x, l.y + 5.0, l.w, 6.0);
         let brand = if v >= 0.80 {
             c.bad
         } else if st.cfg.ai.brand_colors {
@@ -944,19 +972,21 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
         } else {
             load_color(&c, v)
         };
-        let track = if v >= 0.80 { c.bad.alpha(0.3) } else { c.track };
-        ui.p.fill(bar, 3.5, track);
+        let track = if v >= 0.80 { c.bad.alpha(0.28) } else { c.track };
+        ui.p.fill(bar, 3.0, track);
         if shown > 0.0 {
-            ui.p.fill(rect(bar.x, bar.y, (bar.w * shown.min(1.0)).max(7.0), 7.0), 3.5, brand);
+            ui.p.fill(rect(bar.x, bar.y, (bar.w * shown.min(1.0)).max(6.0), 6.0), 3.0, brand);
         }
-        // Where an even pace would be by now.
+        // Flush pace tick.
         if let Some(g) = w.gone(now) {
             let x = bar.x + bar.w * st.cfg.ai.shown(g);
-            ui.p.fill(rect(x.clamp(bar.x + 1.0, bar.right() - 3.0), bar.y - 2.0, 2.0, 11.0), 1.0, c.text.alpha(0.55));
+            ui.p.fill(rect(x.clamp(bar.x + 1.0, bar.right() - 3.0), bar.y - 1.0, 2.0, 8.0), 1.0, c.text.alpha(0.60));
         }
     }
     if let Some(t) = trouble(p, now) {
-        ui.text(&t, q.cut_top(LINE), 12.0, 400, c.warn);
+        let row = q.cut_top(LINE);
+        ui.p.circle(row.x + 3.0, row.cy(), 2.5, c.warn);
+        ui.text(&t, rect(row.x + 10.0, row.y, row.w - 10.0, row.h), 11.5, 500, c.warn);
     }
     if p.spare > 0 {
         ui.text(
