@@ -3,6 +3,10 @@ using Circularity.Engine;
 using System.Text;
 using System.Text.Json;
 
+if (args is ["--peek" or "--paste", var filePath]) {
+    FileTools.Run(args[0], filePath);
+    return;
+}
 Console.InputEncoding = new UTF8Encoding(false);
 Console.OutputEncoding = new UTF8Encoding(false);
 if (args is ["--battery" or "--battery-test", var profile]) {

@@ -237,8 +237,19 @@ try {
     if($withSync){
         $syncZip=Join-Path $PSScriptRoot 'modules/syncthing.zip'
         if((Get-OrbitHash $syncZip) -ne 'b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315'){throw 'Syncthing checksum mismatch'}
-        [IO.Compression.ZipFile]::ExtractToDirectory($syncZip,$stage)
-        if(!(Test-Path "$stage\syncthing-windows-amd64-v2.2.0\syncthing.exe")){throw 'Missing Syncthing'}
+        # Keep the long-running sync process outside the directory swapped on update.
+        $syncRoot=Join-Path $profileDir 'Tools'
+        $null=New-Item -ItemType Directory -Force -Path $syncRoot
+        $syncVersion='syncthing-windows-amd64-v2.2.0'
+        $syncDir=Join-Path $syncRoot $syncVersion
+        $tmpSync=Join-Path $syncRoot ([guid]::NewGuid().ToString('N'))
+        try {
+            [IO.Compression.ZipFile]::ExtractToDirectory($syncZip,$tmpSync)
+            $source=Join-Path $tmpSync $syncVersion
+            if(!(Test-Path "$source\syncthing.exe")){throw 'Missing Syncthing'}
+            if(!(Test-Path $syncDir)){Move-Item -LiteralPath $source -Destination $syncDir}
+            elseif((Get-OrbitHash "$source\syncthing.exe") -ne (Get-OrbitHash "$syncDir\syncthing.exe")){throw 'Unexpected Syncthing binary'}
+        } finally {Remove-Item -LiteralPath $tmpSync -Recurse -Force -ErrorAction SilentlyContinue}
     }
     foreach($need in 'CPU-Temp.exe','Silky\Silky.exe','Silky\HaloBattery.Core.dll','Silky\Circularity.dll','Silky\ffmpeg.exe','Silky\hostfxr.dll'){
         if(!(Test-Path -LiteralPath (Join-Path $stage $need) -PathType Leaf)){throw "Missing component $need"}
@@ -303,10 +314,12 @@ try {
 # No elevation for Orbit itself. The sensor has a separate administrative boundary.
 try {
     $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    if(!(Get-ScheduledTask -TaskName "SmoothOrbit-CPU-$sid" -ErrorAction SilentlyContinue)){
+    $offered=Join-Path $profileDir 'cpu-setup-offered'
+    if(!($Update -and (Test-Path $offered)) -and !(Get-ScheduledTask -TaskName "SmoothOrbit-CPU-$sid" -ErrorAction SilentlyContinue)){
         $setup=Join-Path $installDir 'CPU-Temp.exe'
         Start-Process -FilePath $setup -ArgumentList '--install'
     }
+    [IO.File]::WriteAllText($offered,"1",$utf)
 } catch {Write-OrbitInstallError $_}
 Set-OrbitShortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Smooth Orbit.lnk') $live $false
 if(!$Update){

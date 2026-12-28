@@ -17,12 +17,16 @@ go test ./...
 go vet ./...
 go build -trimpath -buildvcs=false -ldflags "-s -w" -o ../out/bin/Silky/send.exe .
 Pop-Location
-dotnet publish bridge/Silky.csproj -c Release -r win-x64 --self-contained -o out/bridge -p:DebugType=None -p:DebugSymbols=false
-Copy-Item out/bridge/Silky.* out/bin/Silky/
+./build-engine.ps1
+# Выполни команды шага «Build and test CPU Temp» из .github/workflows/release.yml.
 python package.py out/bin out/release
 ```
 
-При любой ошибке останови сборку. Для GNU нужен линкер MinGW и windres. Для сборки package.py загружает два официальных архива, сверяет SHA-256 и создаёт по два ZIP каждой редакции. В Full находятся оба архива. Компактные пакеты загружают их при установке. Настольная среда .NET для Silky входит в дистрибутив Circularity. Мастер устанавливает только выбранные компоненты. Проверка без установки в распакованном каталоге выполняется командой `powershell -NoProfile -File .\Install.ps1 -VerifyOnly`.
+При любой ошибке останови сборку. Используй чистый каталог out, Git и PowerShell 7. Скрипт build-engine.ps1 получает закреплённые коммиты Halo Battery и Circularity. Для Silky он открывает доступ к внутренним классам движка Circularity через InternalsVisibleTo. Компоненты .NET публикуются вместе с рантаймом. Внешний FFmpeg извлекается из проверенного архива Circularity.
+
+CPU Temp собирается из cpu-temp и cpu-setup с проверкой SHA-256 и Authenticode официального установщика PawnIO. Сборка не устанавливает драйвер. Тесты движка используют синтетические устройства и локальную временную базу SQLite. Реальные датчики и UAC проверяй на физическом ПК.
+
+package.py получает архив Syncthing 2.2.0, проверяет SHA-256 и формирует Orbit-Runtime.zip, четыре установочных архива и SHA256SUMS.txt. Full содержит Orbit-Runtime.zip. Уменьшенные пакеты загружают его с той же страницы релиза. Для локальной проверки компактного пакета через -TestFolder задай ORBIT_TEST_RUNTIME с полным путём к этой же сборке Orbit-Runtime.zip. В обычной установке переменная игнорируется.
 
 Рендеры для проверки интерфейса
 
@@ -31,10 +35,4 @@ out/bin/smooth.exe --render settings-look look.png ru scale=1 accent=#ff791a
 out/bin/smooth.exe --render localsend transfer.png ru scale=1 accent=#ff791a
 ```
 
-Исходники должны оставаться доступными вместе с соответствующими бинарными выпусками. При публикации прикладывай архив исходников данного тега, SHA256SUMS.txt и оба ZIP. Не включай рабочий профиль, конфигурации клиентов, временные файлы, ключи подписи и локальные пути.
-
-## Дополнительный CPU-Temp.exe
-
-Для сборки отдельного файла выполни команды шага «Build and test optional CPU Temp» из [.github/workflows/release.yml](.github/workflows/release.yml) в PowerShell 7 на Windows 11 x64. Нужны .NET SDK 10 и системный компилятор .NET Framework 4.x. Запускай сборку с чистыми out/cpu и out/payload.zip.
-
-Аргумент `--test` проверяет распаковку, фильтры и создание описания задания без регистрации, загрузки драйвера и запроса UAC. На реальном ПК проверь установку из своей учётной записи администратора, показания под нагрузкой, повторный вход и отключение через повторный запуск. После остановки задания проверь возврат к резервному источнику или отсутствие показаний через 8 секунд плюс интервал панели.
+Для релиза публикуй исходники тега, ссылки на исходники зависимостей из NOTICE.md и все файлы out/release. Не включай рабочий профиль, настройки, ключи и журналы.

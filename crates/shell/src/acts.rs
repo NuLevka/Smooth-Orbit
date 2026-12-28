@@ -99,8 +99,7 @@ impl App {
                 let result=std::thread::Builder::new().name("syncthing".into()).spawn(move || {
                     use std::{os::windows::process::CommandExt,process::{Command,Stdio}};
                     let local = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
-                    let bundled = std::env::current_exe().unwrap_or_default()
-                        .with_file_name("syncthing-windows-amd64-v2.2.0").join("syncthing.exe");
+                    let bundled = util::data_dir().join("Tools").join("syncthing-windows-amd64-v2.2.0").join("syncthing.exe");
                     let mut cmd=Command::new(bundled);
                     // Never migrate an existing user's database. For a fresh install,
                     // start the bundled server only on an explicit click.
@@ -111,7 +110,7 @@ impl App {
                     } else {
                         cmd.arg("--home").arg(util::data_dir().join("SyncProfile")).args(["serve","--no-upgrade"]);
                     }
-                    let code=cmd.creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+                    let code=cmd.current_dir(util::data_dir()).creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
                         .spawn().ok().map(|mut child|{
                             let deadline=Instant::now()+Duration::from_secs(3);
                             loop {
@@ -478,11 +477,11 @@ impl App {
             }
             Act::Peek(p) => {
                 self.expect();
-                if crate::extras::run(&p,false) {self.close(false);} else {self.say("PowerToys Peek", "Не удалось открыть предпросмотр");}
+                if crate::extras::run(&p,false) {self.close(false);} else {self.say("Smooth Orbit", "Не удалось открыть предпросмотр");}
             }
             Act::PasteFile(p) => {
                 self.expect();
-                if crate::extras::run(&p,true) {self.close(false);} else {self.say("PasteIntoFile", "Не удалось открыть папку или запустить PasteIntoFile");}
+                if crate::extras::run(&p,true) {self.close(false);} else {self.say("Smooth Orbit", "Не удалось открыть диалог сохранения");}
             }
             Act::Reveal(p) => {
                 self.expect();

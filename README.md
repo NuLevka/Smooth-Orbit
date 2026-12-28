@@ -23,7 +23,7 @@
 
 - **Standard** (`Smooth-Orbit-Standard-Full.zip`) — standalone desktop panel with all core features, LocalSend v2, and optional Incy VPN integration.
 - **Enhanced** (`Smooth-Orbit-Enhanced-Full.zip`) — everything in Standard plus optional **Syncthing** launcher and guides (`LAN.txt`, `Server.txt`) for building a private cross-device **AI-Memory** (Obsidian + Syncthing) vault for AI coding assistants.
-- **Install**: download a ZIP from [Releases](https://github.com/NuLevka/Smooth-Orbit/releases/latest), verify its SHA-256 against `SHA256SUMS.txt`, extract into a clean folder, and run `Install.cmd` (no admin rights required). Full setup commands, firewall rules, and update safety table are below.
+- **Install**: download a ZIP from [Releases](https://github.com/NuLevka/Smooth-Orbit/releases/latest), verify its SHA-256 against `SHA256SUMS.txt`, extract into a clean folder, and run `Install.cmd` (CPU Temp requests elevation). Full setup commands, firewall rules, and update safety table are below.
 - **Attribution**: based on [fursonek/smooth](https://github.com/fursonek/smooth). Source and build instructions: [BUILD.md](BUILD.md) · [NOTICE.md](NOTICE.md).
 
 </details>
@@ -87,89 +87,32 @@
 
 ---
 
-## Установка и готовые команды PowerShell
+## Обратная связь
 
-### 1. Базовая установка (права администратора НЕ нужны)
+[Предложить улучшение](https://github.com/NuLevka/Smooth-Orbit/issues/new?template=feature.yml) · [Сообщить об ошибке](https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml) · [Приватно сообщить об уязвимости](https://github.com/NuLevka/Smooth-Orbit/security/advisories/new)
 
-**Для установки без интернета выбирай Full.** Обе редакции включают Halo Battery 2.1.1 и Circularity 0.8.1 с FFmpeg и средой .NET. ZIP без суффикса Full нужен для совместимости с автообновлением 1.0.4. Он автоматически загружает те же два компонента из официальных релизов GitHub при установке. В обоих случаях установщик сверяет SHA-256 до распаковки и замены рабочей версии.
+## Установка и состав пакетов
 
+### 1. Установка
 
-1. Скачай **`Smooth-Orbit-Standard-Full.zip`** или **`Smooth-Orbit-Enhanced-Full.zip`** из [последнего релиза](https://github.com/NuLevka/Smooth-Orbit/releases/latest) (архив `Source code` нужен только для сборки из исходников).
-2. Распакуй архив в **новую пустую папку** и закрой другие версии Smooth.
-3. При желании проверь хэш (сравни с `SHA256SUMS.txt` из релиза) и сними метку Windows «из интернета» в **обычном PowerShell**:
+1. Скачай [Standard Full](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Standard-Full.zip) или [Enhanced Full](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Enhanced-Full.zip). Full работает без интернета. ZIP без Full нужен для совместимости с автообновлением 1.0.4. Он загружает `Orbit-Runtime.zip` с той же страницы релиза и проверяет его SHA-256. Вручную скачивать этот файл не нужно.
+2. Сравни результат `Get-FileHash .\Smooth-Orbit-Standard-Full.zip -Algorithm SHA256` с `SHA256SUMS.txt`, подставив имя своего архива. Распакуй ZIP в пустую папку. Закрой другие редакции Smooth.
+3. Запусти **Install.cmd** и выбери модули. Для самой панели достаточно обычных прав. На первом запуске установщик отдельно запрашивает повышение прав Windows для CPU Temp и драйвера [PawnIO 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0). Подтверждай запрос только для проверенного дистрибутива.
+4. Температуру можно включить в «Настройки → Системный виджет → Температура ЦП». При отказе от UAC панель продолжит работу с доступными датчиками. Для повторной установки или удаления задания открой CPU Temp там же. Драйвер можно удалить через приложения Windows, если он больше никому не нужен.
 
-```powershell
-# Проверка SHA-256 (подставь имя скачанного файла)
-Get-FileHash .\Smooth-Orbit-Standard-Full.zip -Algorithm SHA256
+### 2. Что в комплекте
 
-# Снять блокировку SmartScreen с распакованных файлов (из папки архива)
-Get-ChildItem -Recurse | Unblock-File
-```
+| Компонент | Как работает |
+| --- | --- |
+| Halo Battery 2.1.1 | Включается в настройках панели. Внутренний процесс Silky опрашивает устройства через HaloBattery.Core, хранит историю в `%LOCALAPPDATA%\SmoothOrbit\HaloBattery` и завершается вместе с панелью. Отдельная Halo не нужна. Если она уже работает, включи в ней запись status.json или закрой её и переключи Halo в Orbit. |
+| Circularity 0.8.1 | Перетащи файл в LocalSend и выбери формат. Движок, FFmpeg и среда .NET включены. Конвертация документов Office в PDF требует установленного Word, Excel или PowerPoint. |
+| CPU Temp | Устанавливается вместе с Orbit. При входе пользователя Планировщик запускает модуль с повышенными правами. Он читает датчики через LibreHardwareMonitor и PawnIO. Поддержка зависит от процессора. Через восемь секунд без обновления Orbit проверяет HWiNFO64, MSI Afterburner, Core Temp и ACPI. |
+| LocalSend v2 | Приём и отправка уже работают на стороне Orbit. Клиент LocalSend нужен на другом устройстве. |
+| Поиск, просмотр и буфер обмена | Поиск использует Windows и локальные папки. Everything ускоряет поиск, если уже запущен. Ctrl+Space показывает текст, изображения, папки или сведения о файле. Установленный PowerToys Peek имеет приоритет. Из буфера в выбранную папку можно сохранить текст или PNG без перезаписи файлов. |
+| Syncthing 2.2.0 | В Enhanced включи модуль и нажми его значок. При отсутствии прежней конфигурации запускается встроенный сервер с отдельным профилем. Существующую службу запускай как прежде. Папки и устройства подтверждаешь сам. Obsidian для синхронизации не требуется. |
+| [Incy VPN](https://incy.cc/) | Опциональный клиент и свои профили нужны для подключения. Выбор серверов и проверка задержки встроены, Python не нужен. |
 
-4. Запусти **`Install.cmd`**, отметь автозапуск и нужные модули (`Incy VPN`, `Syncthing`), нажми **«Установить и запустить»**.
-
-> [!NOTE]
-> **Про SmartScreen и Microsoft Defender (`!ml`):** бинарные файлы собираются открыто через **GitHub Actions (`windows-latest` / MSVC)** прямо из исходного кода этого репозитория, но пока не имеют платной коммерческой подписи. Поскольку панель использует перехват клавиш (`Win`, `Alt+Tab`), буфер обмена (Stash) и скрытие штатной панели задач, при первом запуске SmartScreen или облачная эвристика Defender (`!ml`, например `Bearfoos.A!ml`) иногда срабатывают ложно.
->
-> Всегда сверяй SHA-256 архива с `SHA256SUMS.txt` на странице релиза (или собери EXE сам по [BUILD.md](BUILD.md)). Если Defender всё же помещает `smooth.exe` в карантин после проверки хэша, добавь папку `%LOCALAPPDATA%\Programs\SmoothOrbit` в исключения: *Безопасность Windows → Защита от вирусов и угроз → Управление настройками → Исключения*.
-
-#### Что уже внутри архива (зависимости)
-
-Smooth Orbit запускается на **чистой Windows 11 x64** без доустановки рантаймов — основные компоненты уже лежат в архиве:
-
-- `bin/smooth.exe` — автономный нативный бинарник Windows 11 x64 (внешние DLL/рантаймы для самой панели не требуются).
-- `bin/Silky/send.exe` — автономный модуль **LocalSend v2** (работает сразу; для приёма файлов от телефона/Mac нужно только открыть порт `53317` в брандмауэре — см. шаг 3).
-- `modules/halo.zip` в Full содержит [Halo Battery](https://github.com/HeyOkay/HaloBattery/tree/v2.1.1). Включи или отключи его в настройках панели. Orbit запускает монитор отдельным процессом и использует свой профиль `%LOCALAPPDATA%\SmoothOrbit\HaloBattery`. Если уже запущена внешняя Halo, закрой её и переключи Halo в Orbit или включи запись status.json в своей копии.
-- `modules/circ.zip` в Full содержит [Circularity](https://github.com/AtharvGogia/Circularity-for-Windows/tree/v0.8.1). Перетащи файл в LocalSend и выбери формат. Silky запускает конвертер на время операции, интерфейс Circularity открывать не нужно. Для конвертации документов Word, Excel и PowerPoint в PDF нужен установленный Microsoft Office.
-- `modules/servers.py` — скрипт списка серверов для опционального модуля Incy VPN.
-- `Install.cmd`, `Install.ps1`, `SHA256SUMS`, базовый `config.toml` (+ `Syncthing.md`, `LAN.txt`, `Server.txt` в редакции Enhanced).
-
----
-
-### 2. Дополнительные программы
-
-> [!IMPORTANT]
-> **Про VPN при скачивании:** для загрузки **Everything** (`voidtools.com`), части пакетов через `winget`, а также отдельных утилит и релизов GitHub в зависимости от региона и провайдера **может потребоваться включённый VPN**.
-
-#### Базовый контур (рекомендуется поставить сразу, чтобы работали все основные фишки)
-
-| Программа | Для чего нужна | Где скачать и как поставить |
-| --- | --- | --- |
-| **Everything** | Мгновенный поиск файлов по всему диску из «Пуска» (`Win`) | `winget install --id voidtools.Everything -e` · [voidtools.com](https://www.voidtools.com/) *(может потребоваться VPN)* |
-| **LocalSend** | Приложение на телефон, Mac или второй ПК для двустороннего обмена с панелью | `winget install --id LocalSend.LocalSend -e` · [localsend.org](https://localsend.org/) · [GitHub Releases](https://github.com/localsend/localsend/releases) |
-
-Установка базовых `winget`-пакетов одной командой (в **обычном PowerShell**):
-
-```powershell
-winget install --id voidtools.Everything -e
-winget install --id LocalSend.LocalSend -e
-winget install --id Microsoft.DotNet.DesktopRuntime.10 -e
-```
-
-#### Для редакции Enhanced (единая нейропамять AI-Memory)
-
-| Программа | Для чего нужна | Где скачать и как поставить |
-| --- | --- | --- |
-| **Syncthing** | P2P-синхронизация папки `AI-Memory` между устройствами без стороннего облака | `winget install --id Syncthing.Syncthing -e` · [syncthing.net](https://syncthing.net/) · [GitHub Releases](https://github.com/syncthing/syncthing/releases) |
-| **Obsidian** | Единая база знаний, карточек проектов и контекста ИИ-агентов | `winget install --id Obsidian.Obsidian -e` · [obsidian.md](https://obsidian.md/) |
-
-```powershell
-winget install --id Syncthing.Syncthing -e
-winget install --id Obsidian.Obsidian -e
-```
-
-#### Дополнительно (по желанию)
-
-- **Раскладка клавиатуры.** Рядом с часами виден язык активного окна. Нажми на код языка для перехода к настройкам Windows. Отключить индикатор можно в настройках панели.
-- **Температура CPU.** Скачай [CPU-Temp.exe](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.0.5/CPU-Temp.exe) отдельно для любой редакции. Запусти из своей учётной записи администратора, подтверди UAC и установку драйвера [PawnIO 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0), если его ещё нет. В системном виджете выбери «Температура ЦП» → «В плашке» или «Везде». Дополнительные приложения мониторинга не нужны.
-  - Модуль запускается с повышенными правами при входе через Планировщик и каждые две секунды передаёт максимальную температуру датчиков CPU через HKCU. Через восемь секунд без обновления Orbit вернётся к доступным источникам HWiNFO64, MSI Afterburner, Core Temp или ACPI. Поддержка зависит от процессора и драйвера.
-  - Для отключения запусти CPU-Temp.exe повторно и выбери «Нет». Путь к оставшейся папке будет показан после удаления задачи. PawnIO можно удалить отдельно через установленные приложения, если другие программы его не используют. Стандартная установка Orbit и автообновление не устанавливают модуль или драйвер.
-
-- **Incy VPN** ([incy.cc](https://incy.cc/) · [GitHub Releases](https://github.com/INCY-DEV/incy-platforms/releases)) + **Python 3** (`winget install --id Python.Python.3.13 -e` · [python.org](https://www.python.org/downloads/)) — управление VPN и выбор серверов прямо с панели (установи клиент, добавь свой профиль, закрой Incy через трей, затем включи интеграцию в `Install.cmd`).
-- **Microsoft PowerToys** (`winget install --id Microsoft.PowerToys -e` · [GitHub Releases](https://github.com/microsoft/PowerToys/releases)) — быстрый предпросмотр файлов (Peek) из результатов поиска.
-- **PasteIntoFile `v5.6.2`** ([GitHub v5.6.2](https://github.com/eltos/PasteIntoFile/releases/tag/v5.6.2)) — быстрая вставка из буфера прямо в папку (положи `PasteIntoFile-5.6.2\PasteIntoFile.exe` рядом с `smooth.exe`).
-
----
+Индикатор языка открывает настройки Windows. Отключить его можно в настройках панели.
 
 ### 3. Брандмауэр Windows для LocalSend v2 (чтобы телефон видел ПК)
 
@@ -242,9 +185,8 @@ Unregister-ScheduledTask -TaskName "SmoothOrbit-QuickStart" -Confirm:$false
 | --- | :---: | --- |
 | **Everything** | **Да, безопасно** | Стабильный IPC-интерфейс, обновления не влияют на поиск из «Пуска». |
 | **LocalSend** (на телефоне / другом ПК) | **Да, безопасно** | Используется открытый протокол LocalSend v2 (TCP/UDP `53317`). |
-| **Syncthing** | **Да, безопасно** | Открывается штатный веб-интерфейс `syncthing.exe browser`. |
+| **Syncthing** | **Да, безопасно** | Встроенная версия поставляется с Enhanced. Свою внешнюю копию обновляй отдельно. |
 | **Obsidian** | **Да, безопасно** | Работает с обычными Markdown-файлами в твоей папке `AI-Memory`. |
-| **Python 3** | **Да, безопасно** | Используется только стандартная библиотека (`sqlite3`, `json`, `socket`) в `servers.py`. |
 | **PowerToys (Peek)** | **Да, безопасно** | Опциональный предпросмотр по пробелу/кнопке из поиска. |
 | **Incy VPN** | **С осторожностью** | Интеграция опирается на `preferences.json`, `incy.db` и URI `incy://toggle`. Режим TUN и Hiddify не поддерживаются. |
 | **Smooth Orbit** (не путать с оригиналом!) | **Только из `NuLevka/Smooth-Orbit`** | **Не ставь поверх оригинальный `fursonek/smooth`** — он перезапишет панель и удалит все функции Orbit (виджеты, LocalSend v2, RGB-карточку, Halo Battery, AI-график). Обновляйся только кнопкой в «О программе» или из релизов этого репозитория. |

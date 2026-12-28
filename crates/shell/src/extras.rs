@@ -5,11 +5,17 @@ pub fn peek_path()->Option<PathBuf>{
         .into_iter().map(|x|x.join(r"WinUI3Apps\PowerToys.Peek.UI.exe")).find(|x|x.is_file())
 }
 fn command(path:&Path,paste:bool)->Option<std::process::Command>{
-    let exe=if paste{
-        std::env::current_exe().ok()?.parent()?.join(r"PasteIntoFile-5.6.2\PasteIntoFile.exe")
-    }else{peek_path()?};
-    let mut cmd=std::process::Command::new(exe);
-    if paste{cmd.args(["paste","--autosave=false","--clear=false","--directory"]);}
+    use std::os::windows::process::CommandExt;
+    if !paste {
+        if let Some(peek) = peek_path() {
+            let mut cmd = std::process::Command::new(peek);
+            cmd.arg(path);
+            return Some(cmd);
+        }
+    }
+    let exe = std::env::current_exe().ok()?.with_file_name("Silky").join("Silky.exe");
+    let mut cmd = std::process::Command::new(exe);
+    cmd.creation_flags(0x08000000).arg(if paste { "--paste" } else { "--peek" });
     cmd.arg(path);
     Some(cmd)
 }
@@ -24,7 +30,7 @@ mod tests{
         let p=Path::new(r"D:\Папка & тест\Новая папка");
         let c=command(p,true).unwrap();
         assert_eq!(c.get_args().last(),Some(p.as_os_str()));
-        assert!(c.get_args().any(|a|a=="--autosave=false"));
+        assert!(c.get_args().any(|a|a=="--paste"));
     }
     #[test] fn peek_arguments(){
         if peek_path().is_some(){

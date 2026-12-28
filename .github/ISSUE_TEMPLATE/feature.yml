@@ -1,0 +1,28 @@
+name: Пожелание или предложение
+description: Предложи новую функцию или улучшение существующей.
+title: "[Идея] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Сначала проверь [список предложений](https://github.com/NuLevka/Smooth-Orbit/issues?q=is%3Aissue%20label%3Aenhancement). Если идея уже есть, поставь реакцию или добавь свой сценарий в комментарии.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Что ты хочешь сделать в Orbit?
+      description: Опиши ситуацию и что сейчас мешает.
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: Как это должно работать?
+      description: Опиши действия и результат, по которому можно проверить готовую функцию.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Пример или набросок
+      description: Можно приложить картинку без личных данных или описать обходной путь.

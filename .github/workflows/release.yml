@@ -184,7 +184,7 @@ jobs:
             & $converter --battery-test "$stg\check"
             if ($LASTEXITCODE -ne 0) { throw 'Halo test failed' }
             if ($ed.StartsWith('Enhanced')) {
-              & "$stg\program\syncthing-windows-amd64-v2.2.0\syncthing.exe" --version
+              & "$stg\profile\Tools\syncthing-windows-amd64-v2.2.0\syncthing.exe" --version
               if ($LASTEXITCODE -ne 0) { throw 'Syncthing test failed' }
             }
           }

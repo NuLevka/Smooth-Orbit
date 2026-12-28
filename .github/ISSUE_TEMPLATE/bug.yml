@@ -1,0 +1,70 @@
+name: Ошибка в работе Orbit
+description: Помоги воспроизвести сбой на Windows.
+title: "[Баг] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Эта форма публичная. Для уязвимостей используй [приватный отчёт](https://github.com/NuLevka/Smooth-Orbit/security/advisories/new). Не прикладывай токены, профили VPN, конфигурации синхронизации, адреса серверов и личные файлы.
+  - type: input
+    id: version
+    attributes:
+      label: Версия и редакция Orbit
+      description: Посмотри в «Настройки → О программе». При проблеме с обновлением укажи обе версии.
+      placeholder: 1.0.4 Standard → 1.0.5 Standard
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Версия и сборка Windows
+      description: Нажми Win+R и введи winver. Достаточно номера версии и сборки.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Где произошла ошибка?
+      options:
+        - Установка или обновление
+        - Панель, окна и раскладка
+        - Датчики CPU и GPU
+        - Halo Battery
+        - Передача файлов LocalSend
+        - Конвертация Circularity
+        - Syncthing
+        - Incy VPN
+        - Поиск
+        - Другое
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как воспроизвести?
+      description: Начни с исходного состояния. Укажи, повторяется ли ошибка каждый раз.
+      placeholder: |
+        1. Запускаю Orbit после входа в Windows.
+        2. Открываю…
+        3. Нажимаю…
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Какой результат ты ожидал?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Что произошло на самом деле?
+      description: Добавь точный текст ошибки. Если проблема связана с устройством, укажи модель и способ подключения.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Дополнительные материалы
+      description: Приложи обрезанный скриншот или короткий фрагмент update.log. Удали имена, личные пути, ключи и идентификаторы устройств.
