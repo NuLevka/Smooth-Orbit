@@ -26,7 +26,10 @@ class Wizard {
     static string Quote(string s){return "\"" + s + "\"";}
     static void Run(string root, string flags) {
         string shell = Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
-        var info = new ProcessStartInfo(shell, "-NoProfile -NonInteractive -STA -File "+Quote(Path.Combine(root,"Install.ps1"))+" -Configured "+flags) {
+        // Only the embedded archive has been verified against the compiled digest.
+        // Set policy on this child process only. Group Policy still takes precedence.
+        string policy = Embedded ? " -ExecutionPolicy RemoteSigned" : "";
+        var info = new ProcessStartInfo(shell, "-NoProfile -NonInteractive -STA"+policy+" -File "+Quote(Path.Combine(root,"Install.ps1"))+" -Configured "+flags) {
             WorkingDirectory=root, UseShellExecute=false, CreateNoWindow=true, RedirectStandardError=true
         };
         using (var p=Process.Start(info)){

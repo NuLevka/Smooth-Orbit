@@ -144,11 +144,16 @@ jobs:
 
           python -X utf8 setup/verify.py out/release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Exercise the default execution policy on a fresh Windows client.
+          $oldPolicy = $env:PSExecutionPolicyPreference
+          $env:PSExecutionPolicyPreference = 'Restricted'
           foreach ($edition in 'standard','enhanced') {
             $folder = Join-Path $env:RUNNER_TEMP ("setup-" + [guid]::NewGuid().ToString('N'))
             $test = Start-Process out/release/Smooth-Orbit-Setup.exe -ArgumentList ("--test-" + $edition + ' "' + $folder + '"') -Wait -PassThru -WindowStyle Hidden
             if ($test.ExitCode -ne 0 -or (Test-Path "$folder/program/Syncthing.md") -ne ($edition -eq 'enhanced')) { throw "Setup failed: $edition" }
           }
+
+          $env:PSExecutionPolicyPreference = $oldPolicy
 
           # Check no debug symbols or runner paths leaked into binaries.
           $pdbs = Get-ChildItem -Path out\bin -Recurse -Filter *.pdb

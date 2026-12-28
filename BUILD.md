@@ -27,7 +27,7 @@ python setup/verify.py out/release
 
 CPU Temp собирается из cpu-temp и cpu-setup с проверкой SHA-256 и Authenticode официального установщика PawnIO. Сборка не устанавливает драйвер. Тесты движка используют синтетические устройства и локальную временную базу SQLite. Реальные датчики и UAC проверяй на физическом ПК.
 
-Для сборки WPF нужен .NET Framework 4.8 с csc.exe. Скрипт package.py проверяет SHA-256 Everything, собирает OrbitTools и единый Smooth-Orbit-Setup.exe с вложенным Enhanced Full. В режиме Standard установщик исключает Syncthing. Для проверки PDF используй `out/engine/Silky.exe --pdf-test путь-к-файлу.pdf`.
+Для сборки WPF нужен .NET Framework 4.8 с csc.exe. Скрипт package.py проверяет SHA-256 Everything, собирает OrbitTools и единый Smooth-Orbit-Setup.exe с вложенным Enhanced Full. В режиме Standard установщик исключает Syncthing. Для проверенного вложенного архива мастер задаёт RemoteSigned только дочернему процессу Windows PowerShell. Настройки компьютера и пользователя не меняются. Для проверки PDF используй `out/engine/Silky.exe --pdf-test путь-к-файлу.pdf`.
 
 package.py получает архив Syncthing 2.2.0, проверяет SHA-256 и формирует Orbit-Runtime.zip, четыре установочных архива и SHA256SUMS.txt. Full содержит Orbit-Runtime.zip. Уменьшенные пакеты загружают его с той же страницы релиза. Для локальной проверки компактного пакета через -TestFolder задай ORBIT_TEST_RUNTIME с полным путём к этой же сборке Orbit-Runtime.zip. В обычной установке переменная игнорируется.
 
