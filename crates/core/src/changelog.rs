@@ -34,6 +34,42 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.3.0",
+        build: "1.3.0",
+        date: "2026-12-29",
+        kind: "Minor",
+        title_ru: "Лёгкое модульное ядро, сгруппированные настройки и новая иконка конвертера",
+        title_en: "Modular lightweight core, grouped settings and redesigned converter icon",
+        added_ru: &[
+            "Модульная установка (~5 МБ ядро) с выбором нужных компонентов в установщике и дозагрузкой/удалением прямо в разделе «Модули и фичи» с проверкой SHA-256.",
+            "Кнопка настроек (шестерёнка) в заголовке каждого раскрытого виджета для мгновенного перехода к его разделу.",
+            "Подсветка последнего использованного формата в сетке конвертера.",
+            "Клавиша Esc возвращает из подраздела модуля обратно в каталог «Модули и фичи».",
+        ],
+        added_en: &[
+            "Modular setup (~5 MB core) with component selection in the installer and live on-demand install/remove inside Modules & features with SHA-256 verification.",
+            "Consistent settings gear button in every expanded widget popover linking directly to its configuration page.",
+            "Highlight for the most recently used target format in the Converter grid.",
+            "Pressing Esc inside a module sub-page returns to Modules & features.",
+        ],
+        improved_ru: &[
+            "Настройки перегруппированы в 4 логичных раздела боковой панели; страницы «Главная и уведомления» и «Пуск и клавиши» объединены через вкладки без дублирования переключателей.",
+            "Переработана векторная иконка конвертера: чёткие многослойные карточки и плавные орбитальные дуги с антиалиасингом Direct2D.",
+            "Медиа-кодеки FFmpeg вынесены в отдельный подключаемый модуль (Orbit-Codecs.zip), чтобы не нагружать установку тем, кому нужна только работа с изображениями и PDF.",
+        ],
+        improved_en: &[
+            "Reorganized settings into 4 clear sidebar groups; merged Home/Notifications and Start/Shortcuts via tabs and removed duplicate toggles.",
+            "Redesigned the Converter vector icon with layered cards and smooth Direct2D orbital arcs.",
+            "Split FFmpeg media codecs into an optional pack (Orbit-Codecs.zip) so image/PDF workflows stay lightweight.",
+        ],
+        fixed_ru: &[
+            "Удалены неформальные упоминания из истории изменений; уточнена формулировка источников календаря (.ics).",
+        ],
+        fixed_en: &[
+            "Cleaned up release history wording and clarified .ics calendar source descriptions.",
+        ],
+    },
+    Note {
         version: "1.2.0",
         build: "1.2.0",
         date: "2026-12-29",
@@ -191,7 +227,7 @@ pub const NOTES: &[Note] = &[
             "Auto-hide reveal and input window visibility are now tracked strictly per monitor.",
         ],
         fixed_ru: &[
-            "Системные датчики (CPU/RAM/GPU/Сеть/Диски) и аудио-визуализатор больше не замирают на втором/третьем мониторе, когда на первом запущена полноэкранная игра (например, Deadlock).",
+            "Системные датчики (CPU/RAM/GPU/Сеть/Диски) и аудио-визуализатор больше не замирают на втором/третьем мониторе, когда на первом запущена полноэкранная игра.",
             "Клик или переключение на обычное окно на втором мониторе возвращает Alt+Tab, медиа-клавиши и Win+V.",
             "Перетаскивание островка на одном мониторе больше не двигает панель на остальных мониторах.",
         ],

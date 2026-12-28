@@ -61,7 +61,7 @@ pub fn draw(ui: &mut Ui) {
     let mut head = a.cut_top(50.0);
     a.cut_top(12.0);
     let set = head.cut_right(36.0);
-    ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
+    ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Home)));
     let time = st.clock(minutes(st.now));
     let w = ui.p.measure(&time, 30.0, 600) + 6.0;
     ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
@@ -156,6 +156,8 @@ fn media(ui: &mut Ui, r: Rect) {
     }
     a.cut_left(14.0);
     let mut top = a.cut_top(40.0);
+    let gear = top.cut_right(30.0);
+    ui.icon_button(rect(gear.x, gear.y, 28.0, 28.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Home))).tip = Some(tr("Settings").into());
     if t.sources > 1 {
         let b = top.cut_right(30.0);
         ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other));

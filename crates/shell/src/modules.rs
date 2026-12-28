@@ -1,0 +1,457 @@
+//! On-demand downloadable and removable feature packs for Smooth Orbit.
+use crate::jobs::{Link, Msg};
+use crate::state::Page;
+use crate::updater::{
+    download_asset_bytes, extract_zip_safe, fetch_release_assets, is_trusted_github_url,
+    parse_sha256_for_asset, sha256_hex,
+};
+use smooth_platform::util;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+
+const MAX_PACK_BYTES: usize = 200 << 20;
+const MAX_SUMS_BYTES: usize = 1 << 20;
+const SYNC_DIR_NAME: &str = "syncthing-windows-amd64-v2.2.0";
+const EVERYTHING_DIR_NAME: &str = "Everything-1.4.1.1032";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModulePack {
+    Transfer,
+    Search,
+    Engine,
+    Codecs,
+    CpuTemp,
+    Sync,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum PackState {
+    #[default]
+    Idle,
+    Downloading(u8),
+    Installing,
+    Removing,
+    Error(String),
+}
+
+impl ModulePack {
+    pub const ALL: [ModulePack; 6] = [
+        ModulePack::Transfer,
+        ModulePack::Search,
+        ModulePack::Engine,
+        ModulePack::Codecs,
+        ModulePack::CpuTemp,
+        ModulePack::Sync,
+    ];
+
+    pub fn asset_name(self) -> &'static str {
+        match self {
+            ModulePack::Transfer => "Orbit-Transfer.zip",
+            ModulePack::Search => "Orbit-Search.zip",
+            ModulePack::Engine => "Orbit-Engine.zip",
+            ModulePack::Codecs => "Orbit-Codecs.zip",
+            ModulePack::CpuTemp => "Orbit-CpuTemp.zip",
+            ModulePack::Sync => "Orbit-Sync.zip",
+        }
+    }
+
+    pub fn approx_mb(self) -> u32 {
+        match self {
+            ModulePack::Transfer => 3,
+            ModulePack::Search => 2,
+            ModulePack::Engine => 100,
+            ModulePack::Codecs => 17,
+            ModulePack::CpuTemp => 26,
+            ModulePack::Sync => 15,
+        }
+    }
+
+    pub fn disk_mb(self) -> u32 {
+        match self {
+            ModulePack::Transfer => 8,
+            ModulePack::Search => 3,
+            ModulePack::Engine => 235,
+            ModulePack::Codecs => 38,
+            ModulePack::CpuTemp => 55,
+            ModulePack::Sync => 28,
+        }
+    }
+
+    pub fn installed(self) -> bool {
+        match self {
+            ModulePack::Transfer => smooth_core::module("Silky/send.exe"),
+            ModulePack::Search => smooth_core::module("Search/Everything.exe"),
+            ModulePack::Engine => smooth_core::module("Silky/Silky.exe"),
+            ModulePack::Codecs => smooth_core::module("Silky/ffmpeg.exe"),
+            ModulePack::CpuTemp => smooth_core::module("CPU-Temp.exe"),
+            ModulePack::Sync => smooth_core::module("Syncthing.md") || smooth_core::edition() == "Source",
+        }
+    }
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            ModulePack::Transfer => "File transfer",
+            ModulePack::Search => "Accelerated file search",
+            ModulePack::Engine => "Battery, converter and preview",
+            ModulePack::Codecs => "Converter media codecs",
+            ModulePack::CpuTemp => "CPU temperature sensor",
+            ModulePack::Sync => "Folder sync",
+        }
+    }
+}
+
+pub fn installed_summary() -> (usize, u32) {
+    let mut count = 0usize;
+    let mut mb = 5u32; // Base core footprint
+    for pack in ModulePack::ALL {
+        if pack.installed() {
+            count += 1;
+            mb += pack.disk_mb();
+        }
+    }
+    (count, mb)
+}
+
+fn exe_dir() -> Result<PathBuf, String> {
+    std::env::current_exe()
+        .map_err(|e| e.to_string())?
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "Missing executable directory".into())
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+    for entry in std::fs::read_dir(src).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if from.is_dir() {
+            copy_dir_recursive(&from, &to)?;
+        } else {
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            std::fs::copy(&from, &to).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn stop_processes_in(dir: &Path, names: &[&str]) {
+    let prefix = dir.to_string_lossy().replace('\'', "''");
+    let list = names
+        .iter()
+        .map(|n| format!("'{n}'"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let script = format!(
+        "$p=[IO.Path]::GetFullPath('{prefix}').TrimEnd('\\')+'\\';\
+         Get-Process -Name @({list}) -ErrorAction SilentlyContinue | Where-Object {{\
+           try {{ $_.Path -and [IO.Path]::GetFullPath($_.Path).StartsWith($p,[StringComparison]::OrdinalIgnoreCase) }} catch {{ $false }}\
+         }} | Stop-Process -Force -ErrorAction SilentlyContinue"
+    );
+    let _ = Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    std::thread::sleep(Duration::from_millis(250));
+}
+
+fn remove_engine_files_keeping_send(silky_dir: &Path) -> Result<(), String> {
+    if !silky_dir.is_dir() {
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(silky_dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name();
+        if name.to_string_lossy().eq_ignore_ascii_case("send.exe") {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            std::fs::remove_dir_all(&path).map_err(|e| e.to_string())?;
+        } else {
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
+    }
+    let is_empty = std::fs::read_dir(silky_dir)
+        .map(|mut it| it.next().is_none())
+        .unwrap_or(false);
+    if is_empty {
+        let _ = std::fs::remove_dir(silky_dir);
+    }
+    Ok(())
+}
+
+fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_dir: &Path) -> Result<(), String> {
+    match pack {
+        ModulePack::Transfer => {
+            let src = extracted.join("Silky").join("send.exe");
+            if !src.is_file() {
+                return Err("send.exe not found in archive".into());
+            }
+            let dst_dir = install_dir.join("Silky");
+            std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
+            stop_processes_in(&dst_dir, &["send"]);
+            std::fs::copy(&src, dst_dir.join("send.exe")).map_err(|e| e.to_string())?;
+        }
+        ModulePack::Search => {
+            let src_dir = extracted.join("Search");
+            if !src_dir.join("Everything.exe").is_file() {
+                return Err("Everything.exe not found in archive".into());
+            }
+            stop_processes_in(&data_dir.join("Tools").join(EVERYTHING_DIR_NAME), &["Everything"]);
+            copy_dir_recursive(&src_dir, &install_dir.join("Search"))?;
+        }
+        ModulePack::CpuTemp => {
+            let src = extracted.join("CPU-Temp.exe");
+            if !src.is_file() {
+                return Err("CPU-Temp.exe not found in archive".into());
+            }
+            stop_processes_in(install_dir, &["CPU-Temp"]);
+            std::fs::copy(&src, install_dir.join("CPU-Temp.exe")).map_err(|e| e.to_string())?;
+        }
+        ModulePack::Engine => {
+            let src_dir = extracted.join("Silky");
+            if !src_dir.join("Silky.exe").is_file() {
+                return Err("Silky.exe not found in archive".into());
+            }
+            let dst_dir = install_dir.join("Silky");
+            std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
+            stop_processes_in(&dst_dir, &["Silky"]);
+            copy_dir_recursive(&src_dir, &dst_dir)?;
+        }
+        ModulePack::Codecs => {
+            let src = extracted.join("Silky").join("ffmpeg.exe");
+            if !src.is_file() {
+                return Err("ffmpeg.exe not found in archive".into());
+            }
+            let dst_dir = install_dir.join("Silky");
+            std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
+            stop_processes_in(&dst_dir, &["ffmpeg"]);
+            std::fs::copy(&src, dst_dir.join("ffmpeg.exe")).map_err(|e| e.to_string())?;
+            let lic_src = extracted.join("Silky").join("licenses");
+            if lic_src.is_dir() {
+                copy_dir_recursive(&lic_src, &dst_dir.join("licenses"))?;
+            }
+        }
+        ModulePack::Sync => {
+            let sync_src = extracted.join(SYNC_DIR_NAME);
+            if !sync_src.join("syncthing.exe").is_file() {
+                return Err("syncthing.exe not found in archive".into());
+            }
+            let tools_dir = data_dir.join("Tools");
+            let sync_dst = tools_dir.join(SYNC_DIR_NAME);
+            stop_processes_in(&sync_dst, &["syncthing"]);
+            copy_dir_recursive(&sync_src, &sync_dst)?;
+            for doc in ["Syncthing.md", "LAN.txt", "Server.txt"] {
+                let f = extracted.join(doc);
+                if f.is_file() {
+                    std::fs::copy(&f, install_dir.join(doc)).map_err(|e| e.to_string())?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn install(pack: ModulePack, repo: &str, tag_hint: &str, target_page: Option<Page>, link: Link) {
+    let result = (|| -> Result<(), String> {
+        let (_tag, assets) = fetch_release_assets(repo, tag_hint)?;
+        let asset_name = pack.asset_name();
+        let asset = assets
+            .iter()
+            .find(|a| a.get("name").and_then(|n| n.as_str()) == Some(asset_name))
+            .ok_or_else(|| format!("Asset {asset_name} not found"))?;
+        let asset_url = asset
+            .get("browser_download_url")
+            .or_else(|| asset.get("url"))
+            .and_then(|u| u.as_str())
+            .ok_or_else(|| "Missing asset URL".to_string())?;
+        if !is_trusted_github_url(asset_url) {
+            return Err("Untrusted asset URL".into());
+        }
+        let sums_url = assets
+            .iter()
+            .find(|a| a.get("name").and_then(|n| n.as_str()) == Some("SHA256SUMS.txt"))
+            .and_then(|a| {
+                a.get("browser_download_url")
+                    .or_else(|| a.get("url"))
+                    .and_then(|u| u.as_str())
+            })
+            .filter(|u| is_trusted_github_url(u))
+            .ok_or_else(|| "Missing SHA256SUMS.txt".to_string())?;
+
+        let sums_bytes = download_asset_bytes(sums_url, MAX_SUMS_BYTES, |_| {})?;
+        let sums_text = String::from_utf8_lossy(&sums_bytes);
+        let expected_sha = parse_sha256_for_asset(&sums_text, asset_name)
+            .ok_or_else(|| format!("SHA-256 missing for {asset_name}"))?;
+
+        let total = asset.get("size").and_then(|s| s.as_u64()).unwrap_or(1).max(1);
+        let mut last_pct: u8 = 0;
+        let bytes = download_asset_bytes(asset_url, MAX_PACK_BYTES, |got| {
+            let pct = ((got as u64).saturating_mul(100) / total).min(99) as u8;
+            if pct >= last_pct.saturating_add(4) {
+                last_pct = pct;
+                link.send(Msg::ModuleProgress(pack, pct));
+            }
+        })?;
+
+        let actual_sha = sha256_hex(&bytes)?;
+        if actual_sha != expected_sha {
+            return Err("SHA-256 mismatch".into());
+        }
+
+        link.send(Msg::ModuleStage(pack, true));
+
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let stage = std::env::temp_dir().join(format!("SmoothOrbit-Mod-{}-{stamp}", std::process::id()));
+        std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
+        let res = (|| {
+            let zip_path = stage.join(asset_name);
+            std::fs::write(&zip_path, &bytes).map_err(|e| e.to_string())?;
+            let unpacked = stage.join("unpacked");
+            extract_zip_safe(&zip_path, &unpacked)?;
+            let inst_dir = exe_dir()?;
+            let ddir = util::data_dir();
+            place_extracted(pack, &unpacked, &inst_dir, &ddir)?;
+            Ok(())
+        })();
+        let _ = std::fs::remove_dir_all(&stage);
+        res
+    })();
+
+    link.send(Msg::ModuleDone(pack, target_page, true, result));
+}
+
+pub fn uninstall(pack: ModulePack, link: Link) {
+    link.send(Msg::ModuleStage(pack, false));
+    let result = (|| -> Result<(), String> {
+        let inst_dir = exe_dir()?;
+        let ddir = util::data_dir();
+        match pack {
+            ModulePack::Transfer => {
+                let silky = inst_dir.join("Silky");
+                stop_processes_in(&silky, &["send"]);
+                let send_exe = silky.join("send.exe");
+                if send_exe.is_file() {
+                    std::fs::remove_file(&send_exe).map_err(|e| e.to_string())?;
+                }
+                if silky.is_dir()
+                    && std::fs::read_dir(&silky).map(|mut it| it.next().is_none()).unwrap_or(false)
+                {
+                    let _ = std::fs::remove_dir(&silky);
+                }
+            }
+            ModulePack::Engine => {
+                let silky = inst_dir.join("Silky");
+                stop_processes_in(&silky, &["Silky", "ffmpeg"]);
+                remove_engine_files_keeping_send(&silky)?;
+            }
+            ModulePack::Codecs => {
+                let silky = inst_dir.join("Silky");
+                stop_processes_in(&silky, &["ffmpeg"]);
+                let ff = silky.join("ffmpeg.exe");
+                if ff.is_file() {
+                    std::fs::remove_file(&ff).map_err(|e| e.to_string())?;
+                }
+            }
+            ModulePack::Search => {
+                let tools_ev = ddir.join("Tools").join(EVERYTHING_DIR_NAME);
+                stop_processes_in(&tools_ev, &["Everything"]);
+                let search_dir = inst_dir.join("Search");
+                if search_dir.is_dir() {
+                    std::fs::remove_dir_all(&search_dir).map_err(|e| e.to_string())?;
+                }
+                if tools_ev.is_dir() {
+                    let _ = std::fs::remove_dir_all(&tools_ev);
+                }
+            }
+            ModulePack::CpuTemp => {
+                let exe = inst_dir.join("CPU-Temp.exe");
+                if exe.is_file() {
+                    let _ = Command::new(&exe)
+                        .arg("--uninstall")
+                        .creation_flags(CREATE_NO_WINDOW.0)
+                        .status();
+                    std::thread::sleep(Duration::from_millis(300));
+                    stop_processes_in(&inst_dir, &["CPU-Temp"]);
+                    std::fs::remove_file(&exe).map_err(|e| e.to_string())?;
+                }
+            }
+            ModulePack::Sync => {
+                let sync_dir = ddir.join("Tools").join(SYNC_DIR_NAME);
+                stop_processes_in(&sync_dir, &["syncthing"]);
+                for doc in ["Syncthing.md", "LAN.txt", "Server.txt"] {
+                    let f = inst_dir.join(doc);
+                    if f.is_file() {
+                        std::fs::remove_file(&f).map_err(|e| e.to_string())?;
+                    }
+                }
+                if sync_dir.is_dir() {
+                    std::fs::remove_dir_all(&sync_dir).map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        Ok(())
+    })();
+    link.send(Msg::ModuleDone(pack, None, false, result));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pack_metadata_is_unique_and_sized() {
+        let mut names = std::collections::HashSet::new();
+        for p in ModulePack::ALL {
+            assert!(names.insert(p.asset_name()));
+            assert!(p.asset_name().starts_with("Orbit-") && p.asset_name().ends_with(".zip"));
+            assert!(p.approx_mb() > 0);
+            assert!(p.disk_mb() >= p.approx_mb());
+        }
+    }
+
+    #[test]
+    fn engine_uninstall_preserves_send_exe() {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let root = std::env::temp_dir().join(format!("orbit-mod-test-{}-{stamp}", std::process::id()));
+        let silky = root.join("Silky");
+        std::fs::create_dir_all(silky.join("licenses")).unwrap();
+        std::fs::write(silky.join("send.exe"), b"send").unwrap();
+        std::fs::write(silky.join("Silky.exe"), b"silky").unwrap();
+        std::fs::write(silky.join("ffmpeg.exe"), b"ffmpeg").unwrap();
+        std::fs::write(silky.join("licenses").join("a.txt"), b"lic").unwrap();
+
+        remove_engine_files_keeping_send(&silky).unwrap();
+
+        assert!(silky.join("send.exe").is_file());
+        assert!(!silky.join("Silky.exe").exists());
+        assert!(!silky.join("ffmpeg.exe").exists());
+        assert!(!silky.join("licenses").exists());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn engine_uninstall_removes_empty_silky_dir() {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let root = std::env::temp_dir().join(format!("orbit-mod-empty-{}-{stamp}", std::process::id()));
+        let silky = root.join("Silky");
+        std::fs::create_dir_all(&silky).unwrap();
+        std::fs::write(silky.join("Silky.exe"), b"silky").unwrap();
+
+        remove_engine_files_keeping_send(&silky).unwrap();
+
+        assert!(!silky.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

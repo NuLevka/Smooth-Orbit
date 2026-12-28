@@ -74,6 +74,9 @@ pub enum Msg {
     Picked(Option<(Color, i32, i32, bool)>),
     UpdateState(crate::updater::UpdateState),
     UpdateProgress(u8),
+    ModuleProgress(crate::modules::ModulePack, u8),
+    ModuleStage(crate::modules::ModulePack, bool),
+    ModuleDone(crate::modules::ModulePack, Option<crate::state::Page>, bool, Result<(), String>),
 }
 
 /// A way back to the interface's thread, which it wakes up.

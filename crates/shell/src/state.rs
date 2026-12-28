@@ -90,7 +90,21 @@ pub enum Page {
 }
 impl Page {
     pub const TOOLS: [Page; 8] = [Page::Battery,Page::Transfer,Page::Convert,Page::Index,Page::Vpn,Page::Sync,Page::Clipboard,Page::Sensors];
-    pub const ALL: [Page; 13] = [Page::General, Page::Look, Page::Bar, Page::Meters, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::Modules, Page::About];
+    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Meters, Page::Ai, Page::Feeds, Page::Search, Page::Modules, Page::Privacy, Page::About];
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HomeSettingsTab {
+    #[default]
+    Panel,
+    Notifications,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SearchSettingsTab {
+    #[default]
+    Search,
+    Shortcuts,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -253,6 +267,10 @@ pub enum Act {
     Quit,
     RestartExplorer,
     AboutTab(AboutTab),
+    HomeTab(HomeSettingsTab),
+    SearchTab(SearchSettingsTab),
+    InstallPack(crate::modules::ModulePack, Option<Page>),
+    UninstallPack(crate::modules::ModulePack),
     ChooseAccent,
     CheckUpdate,
     ApplyUpdate,
@@ -446,6 +464,9 @@ pub struct State {
     pub claude_ready: bool,
     pub autostart: bool,
     pub about_tab: AboutTab,
+    pub home_settings_tab: HomeSettingsTab,
+    pub search_settings_tab: SearchSettingsTab,
+    pub packs: HashMap<crate::modules::ModulePack, crate::modules::PackState>,
     pub update: crate::updater::UpdateState,
     pub update_notified: Option<String>,
 }
@@ -541,6 +562,9 @@ impl State {
             claude_ready: false,
             autostart: false,
             about_tab: AboutTab::Overview,
+            home_settings_tab: HomeSettingsTab::Panel,
+            search_settings_tab: SearchSettingsTab::Search,
+            packs: Default::default(),
             update: crate::updater::UpdateState::Idle,
             update_notified: None,
         }

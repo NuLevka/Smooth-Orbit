@@ -855,6 +855,9 @@ impl App {
                         self.forget_password();
                         self.dirty |= topic::VIEW;
                     }
+                    _ if matches!(self.panel(), Some(What::Settings(p)) if Page::TOOLS.contains(p)) => {
+                        self.open(What::Settings(Page::Modules), None, None);
+                    }
                     _ => self.close(true),
                 }
                 return;

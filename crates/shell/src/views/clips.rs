@@ -31,6 +31,11 @@ pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut top = a.cut_top(TOP);
+    let gear_r = top.cut_right(TOP);
+    ui.p.fill(gear_r, 14.0, c.well);
+    ui.p.icon(g::SETTINGS, gear_r, 16.0, c.dim);
+    ui.spot(gear_r, tr("Settings"), 14.0, Act::Open(What::Settings(Page::Clipboard))).tip = Some(tr("Settings").into());
+    top.cut_right(8.0);
     let sorts: Vec<_> = Sort::ALL.iter().map(|s| (sort_name(*s).to_string(), *s == st.sort, Act::Sort(*s))).collect();
     let w: f32 = sorts.iter().map(|s| ui.p.measure(&s.0, 12.5, 600) + 26.0).fold(0.0, f32::max) * sorts.len() as f32;
     ui.segments(top.cut_right(w.min(top.w * 0.55)), &sorts);

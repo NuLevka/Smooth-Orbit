@@ -41,7 +41,7 @@ pub enum UpdateState {
     Error(String),
 }
 
-fn api_get_json(url: &str) -> Result<serde_json::Value, (Option<u32>, String)> {
+pub(crate) fn api_get_json(url: &str) -> Result<serde_json::Value, (Option<u32>, String)> {
     let headers = [
         ("Accept", "application/vnd.github+json"),
         ("X-GitHub-Api-Version", "2022-11-28"),
@@ -64,7 +64,7 @@ const TRUSTED_GITHUB_HOSTS: &[&str] = &[
     "release-assets.githubusercontent.com",
 ];
 
-fn is_trusted_github_url(url: &str) -> bool {
+pub(crate) fn is_trusted_github_url(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {
         return false;
     };
@@ -76,7 +76,7 @@ fn is_trusted_github_url(url: &str) -> bool {
     TRUSTED_GITHUB_HOSTS.iter().any(|allowed| host == *allowed)
 }
 
-fn download_asset_bytes(
+pub(crate) fn download_asset_bytes(
     asset_url: &str,
     limit: usize,
     mut so_far: impl FnMut(usize),
@@ -172,6 +172,57 @@ pub fn check(repo: &str, asset_name: &str) -> UpdateState {
     UpdateState::Available(info)
 }
 
+pub(crate) fn fetch_release_assets(repo: &str, tag_hint: &str) -> Result<(String, Vec<serde_json::Value>), String> {
+    let tag_url = format!("https://api.github.com/repos/{repo}/releases/tags/{tag_hint}");
+    let json = match api_get_json(&tag_url) {
+        Ok(v) => v,
+        Err(_) => {
+            let latest_url = format!("https://api.github.com/repos/{repo}/releases/latest");
+            api_get_json(&latest_url).map_err(|(_, msg)| msg)?
+        }
+    };
+    if json.get("draft").and_then(|v| v.as_bool()) == Some(true)
+        || json.get("prerelease").and_then(|v| v.as_bool()) == Some(true)
+    {
+        return Err("No published release found".into());
+    }
+    let tag = json.get("tag_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    let assets = json.get("assets").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    if tag.is_empty() || assets.is_empty() {
+        return Err("Release has no assets".into());
+    }
+    Ok((tag, assets))
+}
+
+pub(crate) fn parse_sha256_for_asset(sums_text: &str, filename: &str) -> Option<String> {
+    parse_expected_sha(sums_text, filename)
+}
+
+pub(crate) fn extract_zip_safe(zip_path: &Path, extract_dir: &Path) -> Result<(), String> {
+    let ps = powershell_exe();
+    let zp = zip_path.display().to_string().replace('\'', "''");
+    let ed = extract_dir.display().to_string().replace('\'', "''");
+    let expand_cmd = format!(
+        "$ErrorActionPreference='Stop';Add-Type -AssemblyName System.IO.Compression.FileSystem;$base=[IO.Path]::GetFullPath('{ed}')+'\\';[void][IO.Directory]::CreateDirectory($base);$z=[IO.Compression.ZipFile]::OpenRead('{zp}');try{{foreach($e in $z.Entries){{if([string]::IsNullOrEmpty($e.Name)){{continue}};$dest=[IO.Path]::GetFullPath([IO.Path]::Combine($base,$e.FullName));if(!$dest.StartsWith($base,[StringComparison]::OrdinalIgnoreCase)){{throw 'Invalid archive path'}};[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest));$in=$e.Open();try{{$out=[IO.File]::Create($dest);try{{$in.CopyTo($out)}}finally{{$out.Dispose()}}}}finally{{$in.Dispose()}}}}}}finally{{$z.Dispose()}}"
+    );
+    match Command::new(&ps)
+        .args(["-NoProfile", "-Command", &expand_cmd])
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .stdin(Stdio::null())
+        .output()
+    {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => {
+            let err_txt = String::from_utf8_lossy(&out.stderr);
+            Err(match first_meaningful_line(&err_txt) {
+                Some(line) => format!("Archive unpack failed: {line}"),
+                None => "Archive unpack failed".into(),
+            })
+        }
+        Err(e) => Err(format!("Archive unpack failed: {e}")),
+    }
+}
+
 fn parse_expected_sha(sums_text: &str, filename: &str) -> Option<String> {
     for line in sums_text.lines() {
         let mut parts = line.split_whitespace();
@@ -184,7 +235,7 @@ fn parse_expected_sha(sums_text: &str, filename: &str) -> Option<String> {
     None
 }
 
-fn sha256_hex(data: &[u8]) -> Result<String, String> {
+pub(crate) fn sha256_hex(data: &[u8]) -> Result<String, String> {
     use windows::core::PCWSTR;
     use windows::Win32::Security::Cryptography::{
         BCryptCloseAlgorithmProvider, BCryptHash, BCryptOpenAlgorithmProvider,
@@ -434,35 +485,11 @@ pub fn download_and_install(info: ReleaseInfo, link: Link) {
         return;
     }
 
-    let ps = powershell_exe();
     let extract_dir = stage.join("unpacked");
-    let zp = zip_path.display().to_string().replace('\'', "''");
-    let ed = extract_dir.display().to_string().replace('\'', "''");
-    let expand_cmd = format!(
-        "$ErrorActionPreference='Stop';Add-Type -AssemblyName System.IO.Compression.FileSystem;$base=[IO.Path]::GetFullPath('{ed}')+'\\';[void][IO.Directory]::CreateDirectory($base);$z=[IO.Compression.ZipFile]::OpenRead('{zp}');try{{foreach($e in $z.Entries){{if([string]::IsNullOrEmpty($e.Name)){{continue}};$dest=[IO.Path]::GetFullPath([IO.Path]::Combine($base,$e.FullName));if(!$dest.StartsWith($base,[StringComparison]::OrdinalIgnoreCase)){{throw 'Invalid archive path'}};[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest));$in=$e.Open();try{{$out=[IO.File]::Create($dest);try{{$in.CopyTo($out)}}finally{{$out.Dispose()}}}}finally{{$in.Dispose()}}}}}}finally{{$z.Dispose()}}"
-    );
-    match Command::new(&ps)
-        .args(["-NoProfile", "-Command", &expand_cmd])
-        .creation_flags(CREATE_NO_WINDOW.0)
-        .stdin(Stdio::null())
-        .output()
-    {
-        Ok(out) if out.status.success() => {}
-        Ok(out) => {
-            let _ = std::fs::remove_dir_all(&stage);
-            let err_txt = String::from_utf8_lossy(&out.stderr);
-            let msg = match first_meaningful_line(&err_txt) {
-                Some(line) => format!("Archive unpack failed: {line}"),
-                None => "Archive unpack failed".into(),
-            };
-            link.send(Msg::UpdateState(UpdateState::Error(msg)));
-            return;
-        }
-        Err(e) => {
-            let _ = std::fs::remove_dir_all(&stage);
-            link.send(Msg::UpdateState(UpdateState::Error(format!("Archive unpack failed: {e}"))));
-            return;
-        }
+    if let Err(msg) = extract_zip_safe(&zip_path, &extract_dir) {
+        let _ = std::fs::remove_dir_all(&stage);
+        link.send(Msg::UpdateState(UpdateState::Error(msg)));
+        return;
     }
 
     let Some(install_ps1) = find_install_ps1(&extract_dir) else {

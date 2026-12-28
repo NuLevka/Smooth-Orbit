@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to upload assets to (optional, e.g. v1.0.0)'
+        description: 'Release tag to upload assets to (optional, e.g. v1.3.0)'
         required: false
         type: string
 
@@ -134,7 +134,7 @@ jobs:
           if (Test-Path out\signed-bin\Silky\send.exe) { Copy-Item -Force out\signed-bin\Silky\send.exe out\bin\Silky\send.exe }
           if (Test-Path out\signed-bin\Silky\Silky.dll) { Copy-Item -Force out\signed-bin\Silky\Silky.dll out\engine\Silky.dll }
 
-      - name: Package and verify ZIPs
+      - name: Package and verify modular releases
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -144,16 +144,27 @@ jobs:
 
           python -X utf8 setup/verify.py out/release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
           # Exercise the default execution policy on a fresh Windows client.
           $oldPolicy = $env:PSExecutionPolicyPreference
+          $oldTestPacks = $env:ORBIT_TEST_PACKS
           $env:PSExecutionPolicyPreference = 'Restricted'
-          foreach ($edition in 'standard','enhanced') {
-            $folder = Join-Path $env:RUNNER_TEMP ("setup-" + [guid]::NewGuid().ToString('N'))
-            $test = Start-Process out/release/Smooth-Orbit-Setup.exe -ArgumentList ("--test-" + $edition + ' "' + $folder + '"') -Wait -PassThru -WindowStyle Hidden
-            if ($test.ExitCode -ne 0 -or (Test-Path "$folder/program/Syncthing.md") -ne ($edition -eq 'enhanced')) { throw "Setup failed: $edition" }
-          }
+          $env:ORBIT_TEST_PACKS = (Resolve-Path out/release).Path
+          try {
+            $coreDir = Join-Path $env:RUNNER_TEMP ("setup-core-" + [guid]::NewGuid().ToString('N'))
+            $tCore = Start-Process out/release/Smooth-Orbit-Setup.exe -ArgumentList ('--test-core "' + $coreDir + '"') -Wait -PassThru -WindowStyle Hidden
+            if ($tCore.ExitCode -ne 0 -or !(Test-Path "$coreDir/program/smooth.exe") -or (Test-Path "$coreDir/program/Silky/Silky.exe") -or (Test-Path "$coreDir/program/Syncthing.md")) { throw 'Core setup failed' }
 
-          $env:PSExecutionPolicyPreference = $oldPolicy
+            foreach ($edition in 'standard','enhanced') {
+              $folder = Join-Path $env:RUNNER_TEMP ("setup-" + [guid]::NewGuid().ToString('N'))
+              $test = Start-Process out/release/Smooth-Orbit-Setup.exe -ArgumentList ("--test-" + $edition + ' "' + $folder + '"') -Wait -PassThru -WindowStyle Hidden
+              if ($test.ExitCode -ne 0 -or (Test-Path "$folder/program/Syncthing.md") -ne ($edition -eq 'enhanced')) { throw "Setup failed: $edition" }
+              if (!(Test-Path "$folder/program/Silky/Silky.exe") -or !(Test-Path "$folder/program/Silky/send.exe") -or !(Test-Path "$folder/program/Silky/ffmpeg.exe") -or !(Test-Path "$folder/program/CPU-Temp.exe")) { throw "Missing modular pack in $edition" }
+            }
+          } finally {
+            $env:PSExecutionPolicyPreference = $oldPolicy
+            $env:ORBIT_TEST_PACKS = $oldTestPacks
+          }
 
           # Check no debug symbols or runner paths leaked into binaries.
           $pdbs = Get-ChildItem -Path out\bin -Recurse -Filter *.pdb
@@ -162,7 +173,6 @@ jobs:
           }
           $badRx = [regex]::new('runneradmin|d:\\a\\|\.pdb', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
           foreach ($file in Get-ChildItem -Path out\bin -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll' }) {
-            # The signed portable vendor binary contains its own PDB reference.
             if ($file.FullName -eq (Resolve-Path 'out/bin/Search/Everything.exe').Path) {
               if ((Get-FileHash $file.FullName).Hash -ne 'F191F756996A14A11E5445FA7103D302EFD510CF2FBF920E6C0C8ED51D512E36' -or
                   (Get-AuthenticodeSignature $file.FullName).Status -ne 'Valid') { throw 'Invalid Everything binary' }
@@ -179,21 +189,36 @@ jobs:
             }
           }
 
-          # Smoke-test Install.ps1 verification and staging for both editions.
+          # Smoke-test Engine-only image conversion (no ffmpeg.exe required).
+          $engOnly = Join-Path $env:RUNNER_TEMP 'orbit-engine-only'
+          if (Test-Path $engOnly) { Remove-Item -Recurse -Force $engOnly }
+          Expand-Archive -LiteralPath 'out\release\Orbit-Engine.zip' -DestinationPath $engOnly -Force
+          if (Test-Path "$engOnly\Silky\ffmpeg.exe") { throw 'Orbit-Engine.zip should not include ffmpeg.exe' }
+          Copy-Item docs/logo.png "$engOnly\sample.png"
+          $engResp = (ConvertTo-Json -Compress -InputObject @("$engOnly\sample.png")) | & "$engOnly\Silky\Silky.exe" webp
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path "$engOnly\sample.webp")) { throw "Engine-only WebP failed: $engResp" }
+
+          # Smoke-test Install.ps1 verification and staging for Core and offline Full bundles.
           $tmp = Join-Path $env:RUNNER_TEMP 'orbit-smoke'
           if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
-          foreach ($ed in 'Standard', 'Enhanced', 'Standard-Full', 'Enhanced-Full') {
-            $zip = "out\release\Smooth-Orbit-$ed.zip"
-            $ext = Join-Path $tmp "ext-$ed"
-            $stg = Join-Path $tmp "stg-$ed"
+          foreach ($bundle in @(
+            @{ Zip='Smooth-Orbit-Core.zip'; Root='Smooth-Orbit-Core'; Full=$false; Sync=$false },
+            @{ Zip='Smooth-Orbit-Standard-Full.zip'; Root='Smooth-Orbit-Standard'; Full=$true; Sync=$false },
+            @{ Zip='Smooth-Orbit-Enhanced-Full.zip'; Root='Smooth-Orbit-Enhanced'; Full=$true; Sync=$true }
+          )) {
+            $zip = Join-Path 'out\release' $bundle.Zip
+            $ext = Join-Path $tmp ('ext-' + $bundle.Root)
+            $stg = Join-Path $tmp ('stg-' + $bundle.Root)
             Expand-Archive -LiteralPath $zip -DestinationPath $ext -Force
-            $pkg = Join-Path $ext ("Smooth-Orbit-" + $ed.Split("-")[0])
+            $pkg = Join-Path $ext $bundle.Root
             powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$pkg\Install.ps1" -VerifyOnly
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            # Only -TestFolder accepts the local, hash-checked copy before publication.
-            $env:ORBIT_TEST_RUNTIME = (Resolve-Path out/release/Orbit-Runtime.zip).Path
             powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$pkg\Install.ps1" -TestFolder $stg
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (!$bundle.Full) {
+              if ((Test-Path "$stg\program\Silky\Silky.exe") -or (Test-Path "$stg\program\CPU-Temp.exe")) { throw 'Core staging included heavy modules' }
+              continue
+            }
             $converter = Join-Path $stg 'program\Silky\Silky.exe'
             $source = Join-Path $stg 'sample.png'
             Copy-Item docs/logo.png $source
@@ -202,7 +227,7 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or !(Test-Path "$stg\sample.webp")) { throw "Circularity: $response" }
             & $converter --battery-test "$stg\check"
             if ($LASTEXITCODE -ne 0) { throw 'Halo test failed' }
-            if ($ed.StartsWith('Enhanced')) {
+            if ($bundle.Sync) {
               & "$stg\profile\Tools\syncthing-windows-amd64-v2.2.0\syncthing.exe" --version
               if ($LASTEXITCODE -ne 0) { throw 'Syncthing test failed' }
             }
@@ -226,11 +251,15 @@ jobs:
           name: smooth-orbit-msvc-release
           path: |
             out/release/Smooth-Orbit-Setup.exe
+            out/release/Smooth-Orbit-Core.zip
+            out/release/Orbit-Transfer.zip
+            out/release/Orbit-Search.zip
+            out/release/Orbit-Engine.zip
+            out/release/Orbit-Codecs.zip
+            out/release/Orbit-CpuTemp.zip
+            out/release/Orbit-Sync.zip
             out/release/Smooth-Orbit-Standard-Full.zip
             out/release/Smooth-Orbit-Enhanced-Full.zip
-            out/release/Orbit-Runtime.zip
-            out/release/Smooth-Orbit-Standard.zip
-            out/release/Smooth-Orbit-Enhanced.zip
             out/release/SHA256SUMS.txt
             out/bin/smooth.exe
 
@@ -239,11 +268,15 @@ jobs:
         with:
           subject-path: |
             out/release/Smooth-Orbit-Setup.exe
+            out/release/Smooth-Orbit-Core.zip
+            out/release/Orbit-Transfer.zip
+            out/release/Orbit-Search.zip
+            out/release/Orbit-Engine.zip
+            out/release/Orbit-Codecs.zip
+            out/release/Orbit-CpuTemp.zip
+            out/release/Orbit-Sync.zip
             out/release/Smooth-Orbit-Standard-Full.zip
             out/release/Smooth-Orbit-Enhanced-Full.zip
-            out/release/Orbit-Runtime.zip
-            out/release/Smooth-Orbit-Standard.zip
-            out/release/Smooth-Orbit-Enhanced.zip
             out/bin/smooth.exe
 
       - name: Publish assets to GitHub Release
@@ -256,11 +289,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $assets = @(
             'out/release/Smooth-Orbit-Setup.exe',
-            'out/release/Smooth-Orbit-Standard.zip',
-            'out/release/Smooth-Orbit-Enhanced.zip',
+            'out/release/Smooth-Orbit-Core.zip',
+            'out/release/Orbit-Transfer.zip',
+            'out/release/Orbit-Search.zip',
+            'out/release/Orbit-Engine.zip',
+            'out/release/Orbit-Codecs.zip',
+            'out/release/Orbit-CpuTemp.zip',
+            'out/release/Orbit-Sync.zip',
             'out/release/Smooth-Orbit-Standard-Full.zip',
             'out/release/Smooth-Orbit-Enhanced-Full.zip',
-            'out/release/Orbit-Runtime.zip',
             'out/release/SHA256SUMS.txt'
           )
           gh release view $env:TAG_NAME --repo $env:GITHUB_REPOSITORY *> $null

@@ -231,8 +231,26 @@ impl App {
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
         let mut cfg = Config::load(&file("config.toml"));
-        cfg.bar.show_sync &= smooth_core::module("Syncthing.md");
+        cfg.bar.show_sync &= crate::modules::ModulePack::Sync.installed();
         cfg.bar.show_incy &= crate::incy::available();
+        if !crate::modules::ModulePack::Transfer.installed() {
+            cfg.bar.localsend = false;
+            cfg.bar.show_files = false;
+            cfg.bar.receive_files = false;
+        }
+        if !crate::modules::ModulePack::Engine.installed() {
+            cfg.bar.show_halo = false;
+            cfg.bar.conversion = false;
+            cfg.bar.show_converter = false;
+            cfg.bar.file_preview = false;
+            cfg.bar.paste_file = false;
+        }
+        if !crate::modules::ModulePack::Codecs.installed() {
+            cfg.bar.conversion_media = false;
+        }
+        if !crate::modules::ModulePack::Search.installed() {
+            cfg.search.everything = false;
+        }
         crate::incy::configure(&cfg.bar);
         configure_sensors(&cfg.meters);
         if cfg.bar.show_halo { crate::devices::enable_halo(true); }
@@ -1179,6 +1197,110 @@ impl App {
                 if let crate::updater::UpdateState::Downloading(_, cur) = &mut st.update {
                     *cur = pct;
                     self.dirty |= topic::VIEW;
+                }
+            }
+            Msg::ModuleProgress(pack, pct) => {
+                st.packs.insert(pack, crate::modules::PackState::Downloading(pct));
+                self.dirty |= topic::VIEW;
+            }
+            Msg::ModuleStage(pack, installing) => {
+                st.packs.insert(
+                    pack,
+                    if installing {
+                        crate::modules::PackState::Installing
+                    } else {
+                        crate::modules::PackState::Removing
+                    },
+                );
+                self.dirty |= topic::VIEW;
+            }
+            Msg::ModuleDone(pack, target_page, is_install, res) => {
+                match res {
+                    Ok(()) => {
+                        st.packs.insert(pack, crate::modules::PackState::Idle);
+                        if is_install {
+                            self.set(|c| match pack {
+                                crate::modules::ModulePack::Transfer => {
+                                    c.bar.localsend = true;
+                                    c.bar.show_files = true;
+                                }
+                                crate::modules::ModulePack::Search => {
+                                    c.search.everything = true;
+                                }
+                                crate::modules::ModulePack::CpuTemp => {
+                                    c.meters.cpu_temp = smooth_core::config::TempShow::Panel;
+                                }
+                                crate::modules::ModulePack::Engine => match target_page {
+                                    Some(Page::Battery) => c.bar.show_halo = true,
+                                    Some(Page::Convert) => {
+                                        c.bar.conversion = true;
+                                        c.bar.show_converter = true;
+                                    }
+                                    Some(Page::Index) => c.bar.file_preview = true,
+                                    Some(Page::Clipboard) => c.bar.paste_file = true,
+                                    _ => {
+                                        c.bar.show_halo = true;
+                                        c.bar.conversion = true;
+                                        c.bar.show_converter = true;
+                                        c.bar.file_preview = true;
+                                    }
+                                },
+                                crate::modules::ModulePack::Codecs => {
+                                    c.bar.conversion_media = true;
+                                }
+                                crate::modules::ModulePack::Sync => {
+                                    c.bar.show_sync = true;
+                                }
+                            });
+                            if pack == crate::modules::ModulePack::Engine && self.st.cfg.bar.show_halo {
+                                crate::devices::enable_halo(true);
+                            }
+                            if pack == crate::modules::ModulePack::CpuTemp {
+                                if let Ok(exe) = std::env::current_exe() {
+                                    let cpu = exe.with_file_name("CPU-Temp.exe");
+                                    if cpu.is_file() {
+                                        let _ = std::process::Command::new(cpu).arg("--install").spawn();
+                                    }
+                                }
+                            }
+                            self.say(tr("Module installed"), tr(pack.label_key()));
+                        } else {
+                            self.set(|c| match pack {
+                                crate::modules::ModulePack::Transfer => {
+                                    c.bar.localsend = false;
+                                    c.bar.show_files = false;
+                                    c.bar.receive_files = false;
+                                }
+                                crate::modules::ModulePack::Search => {
+                                    c.search.everything = false;
+                                }
+                                crate::modules::ModulePack::CpuTemp => {
+                                    c.meters.cpu_temp = smooth_core::config::TempShow::Off;
+                                }
+                                crate::modules::ModulePack::Engine => {
+                                    c.bar.show_halo = false;
+                                    c.bar.conversion = false;
+                                    c.bar.show_converter = false;
+                                    c.bar.conversion_media = false;
+                                    c.bar.file_preview = false;
+                                    c.bar.paste_file = false;
+                                }
+                                crate::modules::ModulePack::Codecs => {
+                                    c.bar.conversion_media = false;
+                                }
+                                crate::modules::ModulePack::Sync => {
+                                    c.bar.show_sync = false;
+                                }
+                            });
+                            self.say(tr("Module removed"), tr(pack.label_key()));
+                        }
+                        self.dirty |= topic::ALL;
+                    }
+                    Err(err) => {
+                        st.packs.insert(pack, crate::modules::PackState::Error(err.clone()));
+                        self.say(tr("That did not work"), &err);
+                        self.dirty |= topic::VIEW;
+                    }
                 }
             }
             Msg::Agents(now) => {

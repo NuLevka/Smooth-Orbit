@@ -21,6 +21,7 @@ pub struct Parcel {
     pub peers: Vec<Value>,
     pub output: Option<String>,
     pub offset: usize,
+    pub last_format: Option<String>,
 }
 
 fn formats(files: &[String], bar: &smooth_core::config::Bar) -> Vec<&'static str> {
@@ -250,6 +251,7 @@ impl App {
             }
             format if bar.conversion && formats(&s.files, bar).contains(&format) => {
                 s.convert_mode = true;
+                s.last_format = Some(format.to_string());
                 s.note = format!("Конвертирую в {}…", format.to_uppercase());
             }
             _ => return,
@@ -335,26 +337,58 @@ pub fn waves_icon(ui: &Ui, r: smooth_core::Rect, receiving: bool, ink: smooth_co
     }
 }
 
-/// Clean circular-arrow converter glyph matching the visual weight of `waves_icon`.
+/// Layered morphing-card converter glyph with opposing clockwise orbital arcs.
 pub fn convert_icon(ui: &Ui, r: smooth_core::Rect, busy: bool, ink: smooth_core::color::Color) {
-    let (x, y) = (r.cx(), r.cy());
-    let rad = 9.0;
-    let sw = 1.65;
-    // Two opposing smooth arcs forming a conversion loop.
-    ui.p.arc(x, y, rad, 2.2, -2.6, sw, ink);
-    ui.p.arc(x, y, rad, 2.2, 0.54, sw, ink);
-    // Arrowhead on top-right end (around angle -0.4).
-    let (ax, ay) = (x + rad * (-0.4_f32).cos(), y + rad * (-0.4_f32).sin());
-    ui.p.fill(rect(ax - 3.6, ay - 1.2, 4.4, 1.55), 0.7, ink);
-    ui.p.fill(rect(ax - 0.6, ay - 4.0, 1.55, 4.3), 0.7, ink);
-    // Arrowhead on bottom-left end (around angle pi - 0.4).
-    let (bx, by) = (x + rad * (std::f32::consts::PI - 0.4).cos(), y + rad * (std::f32::consts::PI - 0.4).sin());
-    ui.p.fill(rect(bx - 0.8, by - 0.35, 4.4, 1.55), 0.7, ink);
-    ui.p.fill(rect(bx - 0.95, by - 0.3, 1.55, 4.3), 0.7, ink);
-    // Crisp centre dot echoing the symmetry of the orbit mark.
-    ui.p.circle(x, y, 1.5, ink);
+    let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
+    let (cx, cy) = (r.cx(), r.cy());
+    let sw = 1.55 * k;
+
+    // Top-left source card (outline)
+    let src = rect(cx - 9.2 * k, cy - 8.6 * k, 8.8 * k, 8.8 * k);
+    ui.p.stroke(src, 2.5 * k, sw, ink.alpha(0.92));
+
+    // Bottom-right converted card (soft tinted fill + crisp outline)
+    let dst = rect(cx + 0.4 * k, cy - 0.2 * k, 8.8 * k, 8.8 * k);
+    ui.p.fill(dst, 2.5 * k, ink.alpha(0.24));
+    ui.p.stroke(dst, 2.5 * k, sw, ink);
+    ui.p.circle(dst.cx(), dst.cy(), 1.35 * k, ink);
+
+    // Top-right transfer arc (from 12→3 o'clock direction, 0.05..0.24)
+    let rad = 5.6 * k;
+    let acx = cx + 1.1 * k;
+    let acy = cy - 0.8 * k;
+    ui.p.arc(acx, acy, rad, sw, 0.04, 0.23, ink.alpha(0.9));
+    // Chevron at end of top-right arc (~0.23 turns = near 3 o'clock)
+    let ex1 = acx + rad * (0.23_f32 * std::f32::consts::TAU).sin();
+    let ey1 = acy - rad * (0.23_f32 * std::f32::consts::TAU).cos();
+    ui.p.polyline(
+        &[
+            (ex1 - 2.4 * k, ey1 - 2.2 * k),
+            (ex1, ey1),
+            (ex1 + 2.2 * k, ey1 - 2.4 * k),
+        ],
+        sw,
+        ink.alpha(0.92),
+    );
+
+    // Bottom-left return arc (0.54..0.73)
+    let bcx = cx - 1.1 * k;
+    let bcy = cy + 0.8 * k;
+    ui.p.arc(bcx, bcy, rad, sw, 0.54, 0.73, ink.alpha(0.9));
+    let ex2 = bcx + rad * (0.73_f32 * std::f32::consts::TAU).sin();
+    let ey2 = bcy - rad * (0.73_f32 * std::f32::consts::TAU).cos();
+    ui.p.polyline(
+        &[
+            (ex2 + 2.4 * k, ey2 + 2.2 * k),
+            (ex2, ey2),
+            (ex2 - 2.2 * k, ey2 + 2.4 * k),
+        ],
+        sw,
+        ink.alpha(0.92),
+    );
+
     if busy {
-        ui.p.circle(x + 10.0, y - 9.0, 3.2, ui.c.good);
+        ui.p.circle(cx + 10.0 * k, cy - 9.0 * k, 3.2 * k, ui.c.good);
     }
 }
 
@@ -376,10 +410,11 @@ fn active_groups_summary(bar: &smooth_core::config::Bar) -> String {
     }
 }
 
-fn file_header(ui: &mut Ui, a: &mut smooth_core::Rect, files: &[String], subtitle: &str) {
+fn file_header(ui: &mut Ui, a: &mut smooth_core::Rect, files: &[String], subtitle: &str, settings_page: Page) {
     let c = ui.c;
     let mut h = a.cut_top(42.0);
     ui.icon_button(h.cut_right(32.0).center(30.0, 30.0), g::CLOSE, tr("Close"), Act::Close);
+    ui.icon_button(h.cut_right(32.0).center(30.0, 30.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(settings_page))).tip = Some(tr("Settings").into());
     let name = files
         .first()
         .and_then(|f| Path::new(f).file_name())
@@ -406,6 +441,7 @@ pub fn draw(ui: &mut Ui) {
     if s.files.is_empty() {
         let mut h = a.cut_top(42.0);
         ui.icon_button(h.cut_right(32.0).center(30.0, 30.0), g::CLOSE, tr("Close"), Act::Close);
+        ui.icon_button(h.cut_right(32.0).center(30.0, 30.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Transfer))).tip = Some(tr("Settings").into());
         let on = ui.st.cfg.bar.receive_files;
         let logo = h.cut_left(42.);
         ui.p.fill(logo, 14., c.accent);
@@ -418,19 +454,19 @@ pub fn draw(ui: &mut Ui) {
         ui.card(row);
         let mut label = row.inset(14., 12.);
         label.cut_right(58.);
-        ui.text("Видимость ПК", label.cut_top(24.), 14., 600, c.text);
+        ui.text(tr("PC visibility"), label.cut_top(24.), 14., 600, c.text);
         let alias = if !ui.st.cfg.bar.transfer_alias.is_empty() {
             ui.st.cfg.bar.transfer_alias.clone()
         } else {
             std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Orbit PC".into())
         };
         let hint = if on {
-            format!("{alias}  ·  Приём с подтверждением")
+            format!("{alias}  ·  {}", tr("Ask before saving"))
         } else {
-            "Приём выключен".into()
+            tr("Receiving off").into()
         };
         ui.text(&hint, label, 12., 400, c.dim);
-        ui.toggle(row, 14., 12., on, "Видимость ПК", action("receive"));
+        ui.toggle(row, 14., 12., on, tr("PC visibility"), action("receive"));
         a.cut_top(14.);
         ui.button(
             a.cut_top(44.),
@@ -441,14 +477,14 @@ pub fn draw(ui: &mut Ui) {
         );
         a.cut_top(13.);
         ui.center(
-            "Перетащи файлы на значок для быстрой отправки",
+            tr("Drop files on the icon to send quickly"),
             a.cut_top(24.),
             12.,
             400,
             c.dim,
         );
         ui.center(
-            "Обмен с Windows, macOS, Android и iOS в одной сети",
+            tr("Share with Windows, macOS, Android and iOS on the same network"),
             a.cut_top(21.),
             12.,
             400,
@@ -465,6 +501,7 @@ pub fn draw(ui: &mut Ui) {
             "peers" => tr("File transfer"),
             _ => smooth_core::APP,
         },
+        Page::Transfer,
     );
     a.cut_top(14.0);
     if s.page == "peers" {
@@ -573,6 +610,7 @@ pub fn draw_convert(ui: &mut Ui) {
     if s.files.is_empty() {
         let mut h = a.cut_top(42.0);
         ui.icon_button(h.cut_right(32.0).center(30.0, 30.0), g::CLOSE, tr("Close"), Act::Close);
+        ui.icon_button(h.cut_right(32.0).center(30.0, 30.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Convert))).tip = Some(tr("Settings").into());
         let logo = h.cut_left(42.0);
         ui.p.fill(logo, 14.0, c.accent);
         convert_icon(ui, logo, false, smooth_core::color::rgb(0xffffff));
@@ -645,7 +683,7 @@ pub fn draw_convert(ui: &mut Ui) {
         return;
     }
 
-    file_header(ui, &mut a, &s.files, tr("Choose target format"));
+    file_header(ui, &mut a, &s.files, tr("Choose target format"), Page::Convert);
     a.cut_top(12.0);
     if !s.page.is_empty() {
         let r = a.cut_top(76.0);
@@ -704,9 +742,13 @@ pub fn draw_convert(ui: &mut Ui) {
                 w,
                 39.0,
             );
-            ui.p.fill(r, 12.0, c.track);
+            let is_last = s.last_format.as_deref() == Some(*k);
+            ui.p.fill(r, 12.0, if is_last { c.accent.alpha(0.14) } else { c.track });
+            if is_last {
+                ui.p.stroke(r, 12.0, 1.0, c.accent.alpha(0.55));
+            }
             ui.spot(r, k, 12.0, action(k));
-            ui.center(&k.to_uppercase(), r, 13.0, 600, c.text);
+            ui.center(&k.to_uppercase(), r, 13.0, 600, if is_last { c.accent } else { c.text });
         }
     }
 
@@ -718,7 +760,7 @@ pub fn draw_convert(ui: &mut Ui) {
         foot.cut_left(8.0);
         ui.button(foot.cut_left(w_mid), Some(g::CAST), tr("Send instead"), Kind::Normal, action("send_current"));
         foot.cut_left(8.0);
-        ui.button(foot, Some(g::STASH), "В буфер", Kind::Quiet, action("keep"));
+        ui.button(foot, Some(g::STASH), tr("To stash"), Kind::Quiet, action("keep"));
     } else {
         let half = (foot.w - 8.0) * 0.5;
         ui.button(foot.cut_left(half), Some(g::FOLDER), tr("Other files"), Kind::Normal, action("pick_convert"));

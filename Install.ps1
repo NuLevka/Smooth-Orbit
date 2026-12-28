@@ -1,10 +1,19 @@
-﻿param([switch]$Update,[switch]$VerifyOnly,[switch]$Preview,[switch]$Configured,[switch]$Basic,[switch]$AtLogin,[switch]$InstallCpu,[switch]$ConnectVpn,[string]$TestFolder)
+﻿param(
+    [switch]$Update,
+    [switch]$VerifyOnly,
+    [switch]$Preview,
+    [switch]$Configured,
+    [switch]$Basic,
+    [switch]$AtLogin,
+    [switch]$InstallCpu,
+    [switch]$ConnectVpn,
+    [string]$Packs,
+    [string]$TestFolder
+)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-$enhanced=(!$Basic -and (Test-Path -LiteralPath '.\Syncthing.md'))
 $installDir=Join-Path $env:LOCALAPPDATA 'Programs\SmoothOrbit'
 $profileDir=Join-Path $env:LOCALAPPDATA 'SmoothOrbit'
-$edition=if($enhanced){'Enhanced'}else{'Standard'}
 $utf=New-Object System.Text.UTF8Encoding($false)
 try{[Console]::OutputEncoding=$utf;$OutputEncoding=$utf}catch{}
 function Resolve-OrbitPath($p){
@@ -30,7 +39,7 @@ function Get-OrbitHash($name){
 function Test-OrbitPackage {
     $seen=@{}
     foreach($line in Get-Content -LiteralPath '.\SHA256SUMS'){
-        if($line -notmatch '^([a-f0-9]{64})  ([a-z0-9._/-]+)$'){throw 'Invalid manifest'}
+        if($line -notmatch '^([a-f0-9]{64})  ([a-zA-Z0-9._/-]+)$'){throw 'Invalid manifest'}
         $expected=$Matches[1];$file=$Matches[2]
         if($file.Contains('..') -or $file.StartsWith('/') -or $seen[$file]){throw 'Invalid file name'}
         $seen[$file]=$true
@@ -41,12 +50,21 @@ function Test-OrbitPackage {
         $rel=$f.FullName.Substring($root.Length+1).Replace('\','/')
         if($rel -ne 'SHA256SUMS' -and !$seen[$rel]){throw "Unknown file ($rel). Extract into a clean folder."}
     }
-    foreach($need in 'Wizard.exe','bin/OrbitTools.exe','bin/Search/Everything.exe','bin/smooth.exe','bin/Silky/send.exe','config.toml','Install.ps1','modules/runtime.sha256'){
+    foreach($need in 'Wizard.exe','bin/OrbitTools.exe','bin/smooth.exe','config.toml','Install.ps1','modules/packs.sha256'){
         if(!$seen[$need]){throw "Missing $need"}
     }
 }
+function Get-PackHashes {
+    $map=@{}
+    foreach($line in Get-Content -LiteralPath '.\modules\packs.sha256'){
+        if($line -notmatch '^([a-f0-9]{64})  (Orbit-[A-Za-z]+\.zip)$'){throw 'Invalid packs manifest'}
+        $map[$Matches[2]]=$Matches[1]
+    }
+    return $map
+}
 try{Test-OrbitPackage}catch{if($Update){Write-OrbitInstallError $_};throw}
-if($VerifyOnly){Write-Output "Verified Smooth Orbit $edition";exit 0}
+$packHashes=Get-PackHashes
+if($VerifyOnly){Write-Output 'Verified Smooth Orbit package';exit 0}
 if($TestFolder){
     if(Test-Path -LiteralPath $TestFolder){throw 'Use a new empty test location'}
     $installDir=Join-Path $TestFolder 'program'
@@ -55,9 +73,7 @@ if($TestFolder){
 $live=Join-Path $installDir 'smooth.exe'
 $config=Join-Path $profileDir 'config.toml'
 $vpnFile=Join-Path $installDir 'incy.enabled'
-$syncFile=Join-Path $installDir 'Syncthing.md'
 $withVpn=(Test-Path $vpnFile) -or (Test-Path (Join-Path $installDir 'servers.py'))
-$withSync=$enhanced -and ((Test-Path $syncFile) -or !(Test-Path $live))
 
 $incyPath=Join-Path $env:LOCALAPPDATA 'Programs\INCY\incy.exe'
 $vpnPath=Join-Path $profileDir 'incy-path.txt'
@@ -67,16 +83,44 @@ if(!$Update -and !$TestFolder -and !$Configured){
     else{& .\Wizard.exe | Out-Null}
     exit $LASTEXITCODE
 }
-if($Configured){
-    $withVpn=[bool]$ConnectVpn
-    $withSync=$enhanced
-}
 
-function Set-Setting($text,$name,$value){
+# Determine which modular packs to install or carry forward.
+$selected=@{}
+$knownPacks=@('Transfer','Search','Engine','Codecs','CpuTemp','Sync')
+if($PSBoundParameters.ContainsKey('Packs')){
+    foreach($p in ($Packs -split ',')){
+        $name=$p.Trim()
+        if($name -and ($knownPacks -contains $name)){$selected[$name]=$true}
+    }
+    if($selected['Codecs']){$selected['Engine']=$true}
+} elseif($Update -and (Test-Path -LiteralPath $installDir)){
+    if(Test-Path (Join-Path $installDir 'Silky\send.exe')){$selected['Transfer']=$true}
+    if(Test-Path (Join-Path $installDir 'Search\Everything.exe')){$selected['Search']=$true}
+    if(Test-Path (Join-Path $installDir 'Silky\Silky.exe')){$selected['Engine']=$true}
+    if(Test-Path (Join-Path $installDir 'Silky\ffmpeg.exe')){$selected['Codecs']=$true}
+    if(Test-Path (Join-Path $installDir 'CPU-Temp.exe')){$selected['CpuTemp']=$true}
+    if(Test-Path (Join-Path $installDir 'Syncthing.md')){$selected['Sync']=$true}
+} else {
+    foreach($name in $knownPacks){
+        if($name -eq 'Sync' -and $Basic){continue}
+        if(Test-Path (Join-Path $PSScriptRoot "modules\Orbit-$name.zip")){$selected[$name]=$true}
+    }
+}
+if($Configured){$withVpn=[bool]$ConnectVpn}
+$withSync=[bool]$selected['Sync']
+$edition=if($withSync){'Enhanced'}elseif($selected.Count -gt 0){'Standard'}else{'Core'}
+
+function Set-SectionSetting($text,$section,$name,$value){
     $flag=if($value){'true'}else{'false'}
-    $pattern='(?m)^'+[regex]::Escape($name)+'\s*=\s*(true|false)[ \t]*\r?$'
-    if($text -match $pattern){return [regex]::Replace($text,$pattern,"$name = $flag")}
-    return [regex]::Replace($text,'(?m)^\[bar\]\r?$',("[bar]"+[Environment]::NewLine+"$name = $flag"))
+    $secRx='(?ms)(^\['+[regex]::Escape($section)+'\]\r?\n)(.*?)(?=^\[|\z)'
+    if($text -match $secRx){
+        $head=$Matches[1];$body=$Matches[2]
+        $pat='(?m)^'+[regex]::Escape($name)+'\s*=\s*(true|false)[ \t]*\r?$'
+        if($body -match $pat){$newBody=[regex]::Replace($body,$pat,"$name = $flag")}
+        else{$newBody="$name = $flag"+[Environment]::NewLine+$body}
+        return [regex]::Replace($text,$secRx,($head+$newBody))
+    }
+    return $text
 }
 function Set-OrbitShortcut($path,$target,$minimized){
     $link=(New-Object -ComObject WScript.Shell).CreateShortcut($path)
@@ -86,7 +130,7 @@ function Set-OrbitShortcut($path,$target,$minimized){
 }
 function Get-OrbitDirProcesses($dir){
     $prefix=(Resolve-OrbitPath $dir).TrimEnd('\')+'\'
-    @(Get-Process -Name 'smooth','send','HaloBattery','HaloBattery.Settings','Silky','ffmpeg' -ErrorAction SilentlyContinue | Where-Object {
+    @(Get-Process -Name 'smooth','send','HaloBattery','HaloBattery.Settings','Silky','ffmpeg','Everything' -ErrorAction SilentlyContinue | Where-Object {
         $p=$null
         try{$p=$_.Path}catch{}
         $p -and (Resolve-OrbitPath $p).StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)
@@ -134,51 +178,72 @@ $null=New-Item -ItemType Directory -Force -Path $parent
 $stage=Join-Path $parent ('Orbit-stage-'+[guid]::NewGuid().ToString('N'))
 $backup=Join-Path $parent ('Orbit-backup-'+[guid]::NewGuid().ToString('N'))
 Copy-Item -LiteralPath '.\bin' -Destination $stage -Recurse
-function Expand-OrbitComponent($name, $url, $sha, $destination) {
-    $file=Join-Path $PSScriptRoot "modules\$name"
-    if($TestFolder -and $env:ORBIT_TEST_RUNTIME -and !(Test-Path -LiteralPath $file)){$file=$env:ORBIT_TEST_RUNTIME}
+function Expand-OrbitPack($packName,$destination) {
+    $zipName="Orbit-$packName.zip"
+    if(!$packHashes.ContainsKey($zipName)){throw "Missing hash for $zipName"}
+    $sha=$packHashes[$zipName]
+    $file=Join-Path $PSScriptRoot "modules\$zipName"
+    if($TestFolder -and $env:ORBIT_TEST_PACKS -and !(Test-Path -LiteralPath $file)){
+        $candidate=Join-Path $env:ORBIT_TEST_PACKS $zipName
+        if(Test-Path -LiteralPath $candidate){$file=$candidate}
+    }
     $download=!(Test-Path -LiteralPath $file)
     if($download){
-        $file=Join-Path $stage $name
-        Write-Output "Downloading $name for Smooth Orbit"
+        $file=Join-Path $stage $zipName
+        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.0/$zipName"
+        Write-Output "Downloading $zipName for Smooth Orbit"
         $client=New-Object Net.WebClient
         try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}
     }
-    if((Get-OrbitHash $file) -ne $sha){throw "Checksum mismatch ($name)"}
-    [IO.Compression.ZipFile]::ExtractToDirectory($file,(Join-Path $stage $destination))
-    if($download){Remove-Item -LiteralPath $file}
+    if((Get-OrbitHash $file) -ne $sha){throw "Checksum mismatch ($zipName)"}
+    $tmp=Join-Path $stage ('ext-'+$packName)
+    $null=New-Item -ItemType Directory -Force -Path $tmp
+    $z=[IO.Compression.ZipFile]::OpenRead($file)
+    try{
+        $base=[IO.Path]::GetFullPath($tmp).TrimEnd('\')+'\'
+        foreach($e in $z.Entries){
+            if([string]::IsNullOrEmpty($e.Name)){continue}
+            $dest=[IO.Path]::GetFullPath([IO.Path]::Combine($base,$e.FullName))
+            if(!$dest.StartsWith($base,[StringComparison]::OrdinalIgnoreCase)){throw "Invalid archive entry in $zipName"}
+            $null=New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName($dest))
+            $in=$e.Open()
+            try{
+                $out=[IO.File]::Create($dest)
+                try{$in.CopyTo($out)}finally{$out.Dispose()}
+            }finally{$in.Dispose()}
+        }
+    }finally{$z.Dispose()}
+    if($packName -eq 'Sync'){
+        $syncVersion='syncthing-windows-amd64-v2.2.0'
+        $syncRoot=Join-Path $profileDir 'Tools'
+        $null=New-Item -ItemType Directory -Force -Path $syncRoot
+        $syncDir=Join-Path $syncRoot $syncVersion
+        $source=Join-Path $tmp $syncVersion
+        if(!(Test-Path "$source\syncthing.exe")){throw 'Missing Syncthing'}
+        if(!(Test-Path $syncDir)){Move-Item -LiteralPath $source -Destination $syncDir}
+        elseif((Get-OrbitHash "$source\syncthing.exe") -ne (Get-OrbitHash "$syncDir\syncthing.exe")){throw 'Unexpected Syncthing binary'}
+        foreach($doc in 'Syncthing.md','LAN.txt','Server.txt'){
+            $docPath=Join-Path $tmp $doc
+            if(Test-Path -LiteralPath $docPath){Copy-Item -LiteralPath $docPath -Destination $destination -Force}
+        }
+    } else {
+        Get-ChildItem -LiteralPath $tmp -Force | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $destination -Recurse -Force
+        }
+    }
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    if($download){Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue}
 }
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $runtimeHash=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'modules/runtime.sha256')).Trim()
-    if($runtimeHash -notmatch '^[a-f0-9]{64}$'){throw 'Invalid runtime hash'}
-    Expand-OrbitComponent 'Orbit-Runtime.zip' 'https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.2.0/Orbit-Runtime.zip' $runtimeHash '.'
-    if($enhanced){
-        $syncZip=Join-Path $PSScriptRoot 'modules/syncthing.zip'
-        if((Get-OrbitHash $syncZip) -ne 'b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315'){throw 'Syncthing checksum mismatch'}
-        # Keep the long-running sync process outside the directory swapped on update.
-        $syncRoot=Join-Path $profileDir 'Tools'
-        $null=New-Item -ItemType Directory -Force -Path $syncRoot
-        $syncVersion='syncthing-windows-amd64-v2.2.0'
-        $syncDir=Join-Path $syncRoot $syncVersion
-        $tmpSync=Join-Path $syncRoot ([guid]::NewGuid().ToString('N'))
-        try {
-            [IO.Compression.ZipFile]::ExtractToDirectory($syncZip,$tmpSync)
-            $source=Join-Path $tmpSync $syncVersion
-            if(!(Test-Path "$source\syncthing.exe")){throw 'Missing Syncthing'}
-            if(!(Test-Path $syncDir)){Move-Item -LiteralPath $source -Destination $syncDir}
-            elseif((Get-OrbitHash "$source\syncthing.exe") -ne (Get-OrbitHash "$syncDir\syncthing.exe")){throw 'Unexpected Syncthing binary'}
-        } finally {Remove-Item -LiteralPath $tmpSync -Recurse -Force -ErrorAction SilentlyContinue}
-    }
-    foreach($need in 'CPU-Temp.exe','Silky\Silky.exe','Silky\HaloBattery.Core.dll','Silky\Circularity.dll','Silky\ffmpeg.exe','Silky\hostfxr.dll'){
-        if(!(Test-Path -LiteralPath (Join-Path $stage $need) -PathType Leaf)){throw "Missing component $need"}
+    foreach($packName in @('Transfer','Search','Engine','Codecs','CpuTemp','Sync')){
+        if($selected[$packName]){Expand-OrbitPack $packName $stage}
     }
 } catch {
     if($Update){Write-OrbitInstallError $_}
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     throw
 }
-if($enhanced){Copy-Item '.\Syncthing.md','.\LAN.txt','.\Server.txt' $stage}
 if($withVpn){[IO.File]::WriteAllText((Join-Path $stage 'incy.enabled'),'1',$utf)}
 Copy-Item '.\LICENSE','.\README.md','.\NOTICE.md' $stage
 if((Get-OrbitHash "$stage\smooth.exe") -ne (Get-OrbitHash '.\bin\smooth.exe')){throw 'Copy failed'}
@@ -189,8 +254,17 @@ $hadConfig=Test-Path $config
 if($hadConfig){$raw=[IO.File]::ReadAllText($config)}else{$raw=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'config.toml'))}
 $settings=$raw
 if(!$Update -or !$hadConfig){
-    $settings=Set-Setting $settings 'show_incy' $withVpn
-    $settings=Set-Setting $settings 'show_sync' $withSync
+    $settings=Set-SectionSetting $settings 'bar' 'show_incy' $withVpn
+    $settings=Set-SectionSetting $settings 'bar' 'show_sync' $withSync
+    $settings=Set-SectionSetting $settings 'bar' 'localsend' ([bool]$selected['Transfer'])
+    $settings=Set-SectionSetting $settings 'bar' 'show_files' ([bool]$selected['Transfer'])
+    $settings=Set-SectionSetting $settings 'bar' 'show_halo' ([bool]$selected['Engine'])
+    $settings=Set-SectionSetting $settings 'bar' 'conversion' ([bool]$selected['Engine'])
+    $settings=Set-SectionSetting $settings 'bar' 'show_converter' ([bool]$selected['Engine'])
+    $settings=Set-SectionSetting $settings 'bar' 'file_preview' ([bool]$selected['Engine'])
+    $settings=Set-SectionSetting $settings 'bar' 'paste_file' ([bool]$selected['Engine'])
+    $settings=Set-SectionSetting $settings 'bar' 'conversion_media' ([bool]$selected['Codecs'])
+    $settings=Set-SectionSetting $settings 'search' 'everything' ([bool]$selected['Search'])
 }
 if(Test-Path -LiteralPath $installDir){
     if(!(Test-Path -LiteralPath $live)){throw 'Найден посторонний каталог на месте установки.'}
@@ -230,10 +304,9 @@ try {
     if(!$TestFolder -and (Test-Path -LiteralPath $live)){Start-Process -FilePath $live -WorkingDirectory $installDir}
     throw
 }
-# No elevation for Orbit itself. The sensor has a separate administrative boundary.
 try {
     $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    if($installCpu -and !(Get-ScheduledTask -TaskName "SmoothOrbit-CPU-$sid" -ErrorAction SilentlyContinue)){
+    if($InstallCpu -and $selected['CpuTemp'] -and !(Get-ScheduledTask -TaskName "SmoothOrbit-CPU-$sid" -ErrorAction SilentlyContinue)){
         $setup=Join-Path $installDir 'CPU-Temp.exe'
         Start-Process -FilePath $setup -ArgumentList '--install'
     }
@@ -241,6 +314,6 @@ try {
 Set-OrbitShortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Smooth Orbit.lnk') $live $false
 if(!$Update){
     $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-    if($atLogin){Set-ItemProperty $run -Name 'Smooth Orbit' -Value ('"'+$live+'"')}
+    if($AtLogin){Set-ItemProperty $run -Name 'Smooth Orbit' -Value ('"'+$live+'"')}
     else{Remove-ItemProperty $run -Name 'Smooth Orbit' -ErrorAction SilentlyContinue}
 }

@@ -1,4 +1,4 @@
-"""Check the exact public payload, including archives nested inside the setup."""
+"""Check the exact public payload, including modular packs and nested archives."""
 import hashlib
 import io
 from pathlib import Path
@@ -11,7 +11,16 @@ PRIVATE_FILES = {
     'status.json', 'sync_now.py', 'servers.py', 'auth.json', 'settings.json',
     'everything.ini', 'history.json', 'cookies', 'key.pem', 'cert.pem',
 }
-MARKERS = ('sync_now.py', 'Smooth-QuickStart-S-1-5', '1.1.0-source', str(Path.home()) + chr(92))
+MARKERS = (
+    'sync_now.py', 'Smooth-QuickStart-S-1-5',
+    '1.1.0-source', '1.2.0-source', '1.3.0-source',
+    str(Path.home()) + chr(92),
+)
+PACKS = (
+    'Orbit-Transfer.zip', 'Orbit-Search.zip', 'Orbit-CpuTemp.zip',
+    'Orbit-Engine.zip', 'Orbit-Codecs.zip', 'Orbit-Sync.zip',
+)
+
 
 def audit(archive):
     seen = set()
@@ -25,7 +34,7 @@ def audit(archive):
             with ZipFile(io.BytesIO(data)) as nested:
                 audit(nested)
             continue
-        if any(s.encode(enc) in data for s in MARKERS for enc in ('utf8','utf-16le')):
+        if any(s.encode(enc) in data for s in MARKERS for enc in ('utf8', 'utf-16le')):
             raise ValueError(f'Private build marker: {name}')
         if name.endswith('/config.toml'):
             cfg = tomllib.loads(data.decode('utf-8-sig'))
@@ -33,19 +42,27 @@ def audit(archive):
                     or cfg['bar']['show_incy'] or cfg['feeds']['clipboard'] or b'://' in data):
                 raise ValueError('Public configuration contains personal data or unsafe defaults')
 
+
 def check(root):
-    for line in (root/'SHA256SUMS.txt').read_text('utf8').splitlines():
-        sha,name = line.split()
-        if hashlib.sha256((root/name).read_bytes()).hexdigest() != sha:
+    sums = {}
+    for line in (root / 'SHA256SUMS.txt').read_text('utf8').splitlines():
+        sha, name = line.split()
+        sums[name] = sha
+        if hashlib.sha256((root / name).read_bytes()).hexdigest() != sha:
             raise ValueError(f'Invalid checksum: {name}')
-    with ZipFile(root/'Orbit-Runtime.zip') as runtime:
-        audit(runtime)
-    for ed in ('Standard','Enhanced'):
-        for suffix in ('','-Full'):
-            with ZipFile(root/f'Smooth-Orbit-{ed}{suffix}.zip') as z:
-                audit(z)
-    if (root/'Smooth-Orbit-Enhanced-Full.zip').read_bytes() not in (root/'Smooth-Orbit-Setup.exe').read_bytes():
+    for pack in PACKS:
+        if pack not in sums:
+            raise ValueError(f'Missing pack checksum: {pack}')
+        with ZipFile(root / pack) as z:
+            audit(z)
+    for bundle in ('Smooth-Orbit-Core.zip', 'Smooth-Orbit-Standard-Full.zip', 'Smooth-Orbit-Enhanced-Full.zip'):
+        if bundle not in sums:
+            raise ValueError(f'Missing bundle checksum: {bundle}')
+        with ZipFile(root / bundle) as z:
+            audit(z)
+    if (root / 'Smooth-Orbit-Core.zip').read_bytes() not in (root / 'Smooth-Orbit-Setup.exe').read_bytes():
         raise ValueError('Unexpected bootstrap payload')
+
 
 if __name__ == '__main__':
     check(Path(sys.argv[1]))

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Diagnostics;
@@ -11,7 +12,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Markup;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyTitle("Установка Smooth Orbit")]
 class Wizard {
@@ -19,15 +20,19 @@ class Wizard {
     static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly bool Embedded = Assembly.GetManifestResourceInfo("payload") != null;
-    static readonly bool Enhanced = Embedded || File.Exists(Path.Combine(Root,"Syncthing.md"));
     static Window win;
     static T Get<T>(string id) where T:class {return (T)win.FindName(id);}
     static Stream Resource(string key){return Assembly.GetManifestResourceStream(key);}
     static string Quote(string s){return "\"" + s + "\"";}
+    static string FindPackageRoot(string dir){
+        if(File.Exists(Path.Combine(dir,"Install.ps1"))) return dir;
+        foreach(var sub in Directory.GetDirectories(dir)){
+            if(File.Exists(Path.Combine(sub,"Install.ps1"))) return sub;
+        }
+        throw new IOException("В установочном архиве не найден Install.ps1.");
+    }
     static void Run(string root, string flags) {
         string shell = Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
-        // Only the embedded archive has been verified against the compiled digest.
-        // Set policy on this child process only. Group Policy still takes precedence.
         string policy = Embedded ? " -ExecutionPolicy RemoteSigned" : "";
         var info = new ProcessStartInfo(shell, "-NoProfile -NonInteractive -STA"+policy+" -File "+Quote(Path.Combine(root,"Install.ps1"))+" -Configured "+flags) {
             WorkingDirectory=root, UseShellExecute=false, CreateNoWindow=true, RedirectStandardError=true
@@ -51,7 +56,7 @@ class Wizard {
                 input.Position=0;
                 using(var zip=new ZipArchive(input,ZipArchiveMode.Read)) zip.ExtractToDirectory(dir);
             }
-            Run(Path.Combine(dir,"Smooth-Orbit-Enhanced"),flags);
+            Run(FindPackageRoot(dir),flags);
         } finally {try {Directory.Delete(dir,true);}catch(IOException){}}
     }
     static void Capture(string path,double scale){
@@ -61,22 +66,34 @@ class Wizard {
         var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bitmap));
         using(var file=File.Create(path))enc.Save(file);
     }
+    static bool HasLocalPack(string name){
+        return File.Exists(Path.Combine(Root,@"modules\Orbit-"+name+".zip"));
+    }
     [STAThread] static int Main(string[] args){
         try {
-            if(args.Length==2 && (args[0]=="--test-standard" || args[0]=="--test-enhanced")){
+            if(args.Length==2 && (args[0]=="--test-core" || args[0]=="--test-standard" || args[0]=="--test-enhanced")){
                 string folder=Path.GetFullPath(args[1]);
                 if(Directory.Exists(folder))return 2;
-                Install((args[0]=="--test-standard"?"-Basic ":"")+"-TestFolder "+Quote(folder));
+                string packs = "";
+                if(args[0]=="--test-standard") packs = " -Packs \"Transfer,Search,Engine,Codecs,CpuTemp\"";
+                else if(args[0]=="--test-enhanced") packs = " -Packs \"Transfer,Search,Engine,Codecs,CpuTemp,Sync\"";
+                else packs = " -Basic -Packs \"\"";
+                Install(packs+" -TestFolder "+Quote(folder));
                 return 0;
             }
             using(var stream=Resource("layout"))win=(Window)XamlReader.Load(stream);
             var mark=new BitmapImage();
             mark.BeginInit();mark.CacheOption=BitmapCacheOption.OnLoad;mark.StreamSource=Resource("logo");mark.EndInit();
             Get<Image>("Mark").Source=mark;
-            var plus=Get<RadioButton>("Plus");
-            var basic=Get<RadioButton>("Basic");
+            var lite=Get<RadioButton>("ProfileLite");
+            var full=Get<RadioButton>("ProfileFull");
             var login=Get<CheckBox>("Login");
-            var cpu=Get<CheckBox>("Cpu");
+            var modTransfer=Get<CheckBox>("ModTransfer");
+            var modSearch=Get<CheckBox>("ModSearch");
+            var modEngine=Get<CheckBox>("ModEngine");
+            var modCodecs=Get<CheckBox>("ModCodecs");
+            var modCpu=Get<CheckBox>("ModCpu");
+            var modSync=Get<CheckBox>("ModSync");
             var vpn=Get<CheckBox>("Vpn");
             var go=Get<Button>("Go");
             var status=Get<TextBlock>("Status");
@@ -86,26 +103,73 @@ class Wizard {
             win.Height=Math.Min(win.Height,desktop.Height-24);
             win.Width=Math.Min(win.Width,desktop.Width-24);
             win.SizeChanged+=delegate {
-                bool narrow=win.ActualWidth<550;
-                cards.Columns=narrow||!Enhanced?1:2;
-                basic.Margin=narrow?new Thickness(0,0,0,5):new Thickness(0,0,5,0);
-                plus.Margin=narrow?new Thickness(0,5,0,0):new Thickness(5,0,0,0);
+                bool narrow=win.ActualWidth<560;
+                cards.Columns=narrow?1:2;
+                lite.Margin=narrow?new Thickness(0,0,0,5):new Thickness(0,0,5,0);
+                full.Margin=narrow?new Thickness(0,5,0,0):new Thickness(5,0,0,0);
             };
             string installed=Path.Combine(Local,@"Programs\SmoothOrbit");
-            if(!Enhanced)plus.Visibility=Visibility.Collapsed;
             bool preview=args.Length==2 && args[0]=="--preview";
-            if(!preview && Enhanced && File.Exists(Path.Combine(installed,"Syncthing.md")))plus.IsChecked=true;
             login.IsChecked=!preview && Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run","Smooth Orbit",null)!=null;
-            bool exists=!preview && File.Exists(Path.Combine(Local,@"Programs\INCY\incy.exe"));
+            bool vpnExists=!preview && File.Exists(Path.Combine(Local,@"Programs\INCY\incy.exe"));
             string pref=Path.Combine(Local,@"SmoothOrbit\incy-path.txt");
-            if(!preview && File.Exists(pref)) exists=File.Exists(File.ReadAllText(pref).Trim());
-            if(exists) Get<TextBlock>("VpnText").Text="Использовать установленный клиент и его локальный профиль.";
-            vpn.IsChecked=exists && File.Exists(Path.Combine(installed,"incy.enabled"));
+            if(!preview && File.Exists(pref)) vpnExists=File.Exists(File.ReadAllText(pref).Trim());
+            if(vpnExists) Get<TextBlock>("VpnText").Text="Использовать установленный клиент и его локальный профиль.";
+            vpn.IsChecked=vpnExists && File.Exists(Path.Combine(installed,"incy.enabled"));
+
+            if(!preview && File.Exists(Path.Combine(installed,"smooth.exe"))){
+                modTransfer.IsChecked=File.Exists(Path.Combine(installed,@"Silky\send.exe"));
+                modSearch.IsChecked=File.Exists(Path.Combine(installed,@"Search\Everything.exe"));
+                modEngine.IsChecked=File.Exists(Path.Combine(installed,@"Silky\Silky.exe"));
+                modCodecs.IsChecked=File.Exists(Path.Combine(installed,@"Silky\ffmpeg.exe"));
+                modCpu.IsChecked=File.Exists(Path.Combine(installed,"CPU-Temp.exe"));
+                modSync.IsChecked=File.Exists(Path.Combine(installed,"Syncthing.md"));
+            }
+
+            bool syncing=false;
             Action refresh=delegate{
-                go.Content="Установить "+(plus.IsChecked==true?"Enhanced":"Standard");
-                status.Text=(!Embedded&&!File.Exists(Path.Combine(Root,@"modules\Orbit-Runtime.zip")))?"Во время установки загрузятся компоненты Orbit.":(vpn.IsChecked==true&&!exists?"Для Incy понадобится интернет.":"Все выбранные компоненты уже в комплекте.");
+                int mb=5;
+                bool needsNet=false;
+                var picked=new List<string>();
+                if(modTransfer.IsChecked==true){mb+=3;picked.Add("Transfer");if(!HasLocalPack("Transfer"))needsNet=true;}
+                if(modSearch.IsChecked==true){mb+=2;picked.Add("Search");if(!HasLocalPack("Search"))needsNet=true;}
+                if(modEngine.IsChecked==true){mb+=100;picked.Add("Engine");if(!HasLocalPack("Engine"))needsNet=true;}
+                if(modCodecs.IsChecked==true){mb+=17;picked.Add("Codecs");if(!HasLocalPack("Codecs"))needsNet=true;}
+                if(modCpu.IsChecked==true){mb+=26;picked.Add("CpuTemp");if(!HasLocalPack("CpuTemp"))needsNet=true;}
+                if(modSync.IsChecked==true){mb+=15;picked.Add("Sync");if(!HasLocalPack("Sync"))needsNet=true;}
+                if(vpn.IsChecked==true && !vpnExists){mb+=150;needsNet=true;}
+                go.Content="Установить Orbit (~"+mb+" МБ)";
+                if(picked.Count==0 && vpn.IsChecked!=true)
+                    status.Text="Установится только лёгкое ядро (~5 МБ). Модули можно скачать позже в настройках.";
+                else if(needsNet)
+                    status.Text="Выбранные модули загрузятся с GitHub с проверкой SHA-256.";
+                else
+                    status.Text="Все выбранные компоненты уже в комплекте.";
             };
-            refresh();basic.Checked+=delegate{refresh();};plus.Checked+=delegate{refresh();};vpn.Click+=delegate{refresh();};
+            lite.Checked+=delegate{
+                if(syncing)return;
+                syncing=true;
+                modTransfer.IsChecked=false;modSearch.IsChecked=false;modEngine.IsChecked=false;modCodecs.IsChecked=false;modCpu.IsChecked=false;modSync.IsChecked=false;
+                syncing=false;
+                refresh();
+            };
+            full.Checked+=delegate{
+                if(syncing)return;
+                syncing=true;
+                modTransfer.IsChecked=true;modSearch.IsChecked=true;modEngine.IsChecked=true;modCodecs.IsChecked=true;modCpu.IsChecked=true;
+                syncing=false;
+                refresh();
+            };
+            RoutedEventHandler onToggle=delegate{
+                if(syncing)return;
+                if(modCodecs.IsChecked==true && modEngine.IsChecked!=true){
+                    syncing=true;modEngine.IsChecked=true;syncing=false;
+                }
+                refresh();
+            };
+            modTransfer.Click+=onToggle;modSearch.Click+=onToggle;modEngine.Click+=onToggle;modCodecs.Click+=onToggle;modCpu.Click+=onToggle;modSync.Click+=onToggle;vpn.Click+=onToggle;
+            refresh();
+
             bool busy=false;
             win.Closing+=(s,e)=>{e.Cancel=busy;};
             dismiss.Click+=delegate{win.Close();};
@@ -113,11 +177,22 @@ class Wizard {
             Get<DockPanel>("Heading").MouseLeftButtonDown+=(s,e)=>{if(e.ButtonState==System.Windows.Input.MouseButtonState.Pressed)win.DragMove();};
             go.Click+=async delegate{
                 if(busy)return;
-                string flags=(plus.IsChecked==true?"":" -Basic")+(login.IsChecked==true?" -AtLogin":"")+(cpu.IsChecked==true?" -InstallCpu":"")+(vpn.IsChecked==true?" -ConnectVpn":"");
+                var packs=new List<string>();
+                if(modTransfer.IsChecked==true)packs.Add("Transfer");
+                if(modSearch.IsChecked==true)packs.Add("Search");
+                if(modEngine.IsChecked==true)packs.Add("Engine");
+                if(modCodecs.IsChecked==true)packs.Add("Codecs");
+                if(modCpu.IsChecked==true)packs.Add("CpuTemp");
+                if(modSync.IsChecked==true)packs.Add("Sync");
+                string flags="-Packs "+Quote(string.Join(",",packs.ToArray()))
+                    +(packs.Contains("Sync")?"":" -Basic")
+                    +(login.IsChecked==true?" -AtLogin":"")
+                    +(modCpu.IsChecked==true?" -InstallCpu":"")
+                    +(vpn.IsChecked==true?" -ConnectVpn":"");
                 busy=true;
                 dismiss.IsEnabled=go.IsEnabled=Get<StackPanel>("Body").IsEnabled=false;
                 go.Content="Установка…";
-                status.Text="Проверяем файлы и настраиваем модули.";
+                status.Text="Проверяем файлы и настраиваем выбранные модули.";
                 Get<ProgressBar>("Progress").Visibility=Visibility.Visible;
                 try {
                     await Task.Run(()=>Install(flags));
@@ -132,9 +207,9 @@ class Wizard {
             if(args.Length==2 && args[0]=="--preview"){
                 win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-10000;win.Top=-10000;win.ShowInTaskbar=false;
                 win.Show();Capture(args[1]+".png",1);
-                if(Enhanced)plus.IsChecked=true;
-                win.Width=460;win.Height=570;Capture(args[1]+"-small.png",1.25);
-                win.Width=720;win.Height=690;Capture(args[1]+"-large.png",1.5);
+                full.IsChecked=true;
+                win.Width=460;win.Height=620;Capture(args[1]+"-small.png",1.25);
+                win.Width=740;win.Height=720;Capture(args[1]+"-large.png",1.5);
                 win.Close();return 0;
             }
             win.ShowDialog();return 0;

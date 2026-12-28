@@ -549,6 +549,49 @@ impl App {
                 self.st.about_tab = t;
                 self.dirty |= topic::VIEW;
             }
+            Act::HomeTab(t) => {
+                self.st.home_settings_tab = t;
+                self.dirty |= topic::VIEW;
+            }
+            Act::SearchTab(t) => {
+                self.st.search_settings_tab = t;
+                self.dirty |= topic::VIEW;
+            }
+            Act::InstallPack(pack, target_page) => {
+                let Some(repo) = smooth_core::UPDATE_REPO else { return };
+                let cur = self.st.packs.get(&pack).cloned().unwrap_or_default();
+                if matches!(cur, crate::modules::PackState::Downloading(_) | crate::modules::PackState::Installing | crate::modules::PackState::Removing) {
+                    return;
+                }
+                self.st.packs.insert(pack, crate::modules::PackState::Downloading(0));
+                self.dirty |= topic::VIEW;
+                let link = self.link.clone();
+                let tag = format!("v{}", smooth_core::VERSION);
+                util::thread("module-install", move || {
+                    crate::modules::install(pack, repo, &tag, target_page, link);
+                });
+            }
+            Act::UninstallPack(pack) => {
+                let cur = self.st.packs.get(&pack).cloned().unwrap_or_default();
+                if matches!(cur, crate::modules::PackState::Downloading(_) | crate::modules::PackState::Installing | crate::modules::PackState::Removing) {
+                    return;
+                }
+                match pack {
+                    crate::modules::ModulePack::Transfer => {
+                        crate::receive::enable(false, "");
+                    }
+                    crate::modules::ModulePack::Engine => {
+                        crate::devices::enable_halo(false);
+                    }
+                    _ => {}
+                }
+                self.st.packs.insert(pack, crate::modules::PackState::Removing);
+                self.dirty |= topic::VIEW;
+                let link = self.link.clone();
+                util::thread("module-uninstall", move || {
+                    crate::modules::uninstall(pack, link);
+                });
+            }
             Act::ChooseAccent => {
                 let initial = self.st.pal.accent;
                 let link = self.link.clone();

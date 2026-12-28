@@ -79,8 +79,10 @@ pub fn draw(ui: &mut Ui, w: &What) {
         Island::Github => github(ui, a),
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
-            title(ui, &mut a, tr("Wallpaper"), "");
+            let mut h = a.cut_top(28.0);
             a.cut_top(4.0);
+            ui.icon_button(h.cut_right(30.0).center(28.0, 28.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Look))).tip = Some(tr("Settings").into());
+            ui.text(tr("Wallpaper"), h, 15.0, 600, c.text);
             let foot = a.cut_bottom(34.0);
             a.cut_bottom(10.0);
             ui.button(foot, None, tr("Personalisation"), Kind::Normal, Act::Url("ms-settings:personalization-background".into()));
@@ -587,6 +589,9 @@ fn weather(ui: &mut Ui, mut a: Rect) {
     ui.p.text(sky_glyph(w.sky, w.day), h.cut_left(60.0), Ui::style(42.0, 400, c.text, smooth_compose::Align::Left));
     h.cut_left(8.0);
     ui.text(&degrees(st, w.temp), h.cut_left(84.0), 38.0, 600, c.text);
+    let gear = h.cut_right(30.0);
+    ui.icon_button(rect(gear.x, gear.y + 8.0, 28.0, 28.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Feeds))).tip = Some(tr("Settings").into());
+    h.cut_right(4.0);
     ui.right(town, rect(h.x, h.y + 10.0, h.w, 22.0), 15.0, 600, c.text);
     ui.right(sky_name(w.sky), rect(h.x, h.y + 32.0, h.w, 18.0), 12.5, 400, c.dim);
     a.cut_top(8.0);
@@ -967,7 +972,12 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
 fn github(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let user = &st.cfg.feeds.github;
-    title(ui, &mut a, "GitHub", user);
+    let mut h = a.cut_top(28.0);
+    a.cut_top(4.0);
+    ui.icon_button(h.cut_right(30.0).center(28.0, 28.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Feeds))).tip = Some(tr("Settings").into());
+    let uw = ui.p.measure(user, 12.5, 400) + 6.0;
+    ui.right(user, h.cut_right(uw), 12.5, 400, c.dim);
+    ui.text("GitHub", h, 15.0, 600, c.text);
     if user.is_empty() || st.github.is_empty() {
         ui.empty(rect(a.x, a.y, a.w, a.h - 46.0), g::CODE, if user.is_empty() { tr("Whose contributions?") } else { tr("Nothing to show yet") }, tr("Enter a user name in settings"));
         ui.button(a.cut_bottom(36.0), None, tr("Open settings"), Kind::Normal, Act::Open(What::Settings(Page::Feeds)));
@@ -1007,6 +1017,7 @@ fn screen(ui: &mut Ui, mut a: Rect) {
     let day = today.add(st.screen_day);
     let mut h = a.cut_top(34.0);
     a.cut_top(6.0);
+    ui.icon_button(h.cut_right(30.0).center(28.0, 28.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Privacy))).tip = Some(tr("Settings").into());
     if st.screen_day < 0 {
         ui.icon_button(h.cut_right(30.0).center(28.0, 28.0), g::RIGHT, tr("Next day"), Act::ScreenDay(st.screen_day + 1));
     } else {

@@ -36,7 +36,7 @@ class OrbitTools {
             string zip=offline??Path.Combine(tmp,"incy.zip");
             if(offline==null){
                 using(var web=new WebClient()){
-                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.2";
+                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.3";
                     web.DownloadFile(Url,zip);
                 }
             }
@@ -126,6 +126,29 @@ class OrbitTools {
                     break;
                 case "search-bg":
                     Launch(EnsureSearch(),"-startup");
+                    break;
+                case "unlink-vpn":
+                    try {
+                        string exeDir=AppDomain.CurrentDomain.BaseDirectory;
+                        string flag=Path.Combine(exeDir,"incy.enabled");
+                        if(File.Exists(flag))File.Delete(flag);
+                        if(File.Exists(Pref))File.Delete(Pref);
+                        string owned=Path.Combine(Tools,"Incy-3.9.12");
+                        if(Directory.Exists(owned)){
+                            string prefix=Path.GetFullPath(owned).TrimEnd('\\')+"\\";
+                            foreach(var p in Process.GetProcessesByName("incy")){
+                                try{
+                                    if(p.MainModule!=null && Path.GetFullPath(p.MainModule.FileName).StartsWith(prefix,StringComparison.OrdinalIgnoreCase)){
+                                        p.Kill();p.WaitForExit(3000);
+                                    }
+                                }catch{}
+                            }
+                            Directory.Delete(owned,true);
+                        }
+                    }catch(Exception ex){
+                        MessageBox.Show("Не удалось отключить Incy. "+ex.Message,"Smooth Orbit");
+                        return 1;
+                    }
                     break;
                 case "--test":
                     if(!Valid("https://example.org/sub")||Valid("file:///data")||Valid("https://example.org/\"")||Valid("https://localhost/a"))return 3;

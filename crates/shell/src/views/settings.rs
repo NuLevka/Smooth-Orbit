@@ -9,9 +9,9 @@ use smooth_core::usage::seats;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
-pub const W: f32 = 880.0;
-pub const H: f32 = 620.0;
-const NAV: f32 = 216.0;
+pub const W: f32 = 900.0;
+pub const H: f32 = 640.0;
+const NAV: f32 = 224.0;
 const ROW_PAD: f32 = 16.0;
 const ROW_RADIUS: f32 = 14.0;
 
@@ -20,15 +20,15 @@ fn page(p: Page) -> (char, &'static str) {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Bar => (g::APPS, tr("Bar")),
-        Page::Meters => (g::SPEED, tr("System widget")),
-        Page::Home => (g::HOME, tr("Home panel")),
-        Page::Search => (g::SEARCH, tr("Start and search")),
+        Page::Meters => (g::SPEED, tr("System and sensors")),
+        Page::Home => (g::HOME, tr("Home and alerts")),
+        Page::Search => (g::SEARCH, tr("Start and keys")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
-        Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
+        Page::Feeds => (g::GLOBE, tr("Weather and feeds")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
-        Page::Modules => (g::APPS, tr("Modules")),
+        Page::Modules => (g::APPS, tr("Modules and features")),
         Page::Battery => (g::BOLT, tr("Device battery")),
         Page::Transfer => (g::CAST, tr("File transfer")),
         Page::Convert => (g::RESTART, tr("Converter")),
@@ -44,39 +44,58 @@ fn page(p: Page) -> (char, &'static str) {
 pub fn draw(ui: &mut Ui, p: Page) {
     let c = ui.c;
     let mut a = ui.p.area();
-    let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
-    let mut top = nav.cut_top(46.0);
+    let mut nav = a.cut_left(NAV).inset(12.0, 12.0);
+    let mut top = nav.cut_top(44.0);
     top.cut_left(8.0);
     let badge=top.cut_left(22.0).center(22.0,22.0);
     ui.p.fill(badge,6.,smooth_core::color::rgb(0x09090b));
     mark(ui,badge.center(19.,19.));
     top.cut_left(10.0);
-    ui.text(smooth_core::BRAND, rect(top.x, top.y + 5.0, top.w, 20.0), 14.5, 600, c.text);
-    ui.text(&format!("v{} · {}", smooth_core::VERSION, smooth_core::edition()), rect(top.x, top.y + 25.0, top.w, 16.0), 11.0, 400, c.dim);
-    nav.cut_top(6.0);
-    for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
-        let on = x == p || (x == Page::Modules && Page::TOOLS.contains(&p));
-        let (gl, name) = page(x);
-        if on {
-            ui.out.ring = Some((r, 12.0));
+    ui.text(smooth_core::BRAND, rect(top.x, top.y + 4.0, top.w, 20.0), 14.5, 600, c.text);
+    ui.text(&format!("v{} · {}", smooth_core::VERSION, smooth_core::edition()), rect(top.x, top.y + 23.0, top.w, 16.0), 11.0, 400, c.dim);
+
+    let active = match p {
+        Page::Alerts => Page::Home,
+        Page::Keys => Page::Search,
+        other => other,
+    };
+    let groups: [(&str, &[Page]); 4] = [
+        (tr("Basics"), &[Page::General, Page::Look, Page::Bar]),
+        (tr("Widgets"), &[Page::Home, Page::Meters, Page::Ai, Page::Feeds, Page::Search]),
+        (tr("Extensions"), &[Page::Modules]),
+        (tr("System"), &[Page::Privacy, Page::About]),
+    ];
+    for (label, items) in groups {
+        nav.cut_top(10.0);
+        ui.text(label, nav.cut_top(20.0).inset(10.0, 0.0), 10.5, 600, c.faint);
+        for &x in items {
+            let r = nav.cut_top(35.0).inset(0.0, 1.5);
+            let on = x == active || (x == Page::Modules && Page::TOOLS.contains(&p));
+            let (gl, name) = page(x);
+            if on {
+                ui.out.ring = Some((r, 11.0));
+            }
+            ui.spot(r, name, 11.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
+            let mut q = r.inset(10.0, 0.0);
+            ui.p.icon(gl, q.cut_left(18.0), 14.5, if on { c.accent } else { c.dim });
+            q.cut_left(10.0);
+            if x == Page::About && smooth_core::UPDATE_REPO.is_some() && matches!(ui.st.update, crate::updater::UpdateState::Available(_)) {
+                let dot = q.cut_right(14.0);
+                ui.p.circle(dot.cx(), dot.cy(), 3.5, c.accent);
+            }
+            ui.text(name, q, 12.8, if on { 600 } else { 400 }, c.text);
         }
-        ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
-        let mut q = r.inset(11.0, 0.0);
-        ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
-        q.cut_left(11.0);
-        if x == Page::About && smooth_core::UPDATE_REPO.is_some() && matches!(ui.st.update, crate::updater::UpdateState::Available(_)) {
-            let dot = q.cut_right(14.0);
-            ui.p.circle(dot.cx(), dot.cy(), 3.5, c.accent);
-        }
-        ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
     }
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
     if Page::TOOLS.contains(&p) {
-        ui.icon_button(head.cut_left(38.).center(30.,30.),g::BACK,tr("Modules"),Act::Open(What::Settings(Page::Modules)));
+        let bl = tr("Modules");
+        let bw = ui.p.measure(bl, 12.0, 600) + 34.0;
+        let br = head.cut_left(bw).center(bw, 30.0);
+        ui.button(br, Some(g::BACK), bl, Kind::Quiet, Act::Open(What::Settings(Page::Modules)));
+        head.cut_left(10.0);
     }
     ui.text(page(p).1, head, 20.0, 600, c.text);
     a.cut_top(8.0);
@@ -211,6 +230,117 @@ impl List<'_, '_, '_> {
         q.cut_right(12.0);
         self.ui.text(smooth_core::APP, rect(q.x, q.y + 15.0, q.w, 22.0), 16.5, 600, c.text);
         self.ui.text(tr(smooth_core::EDITION_DESC), rect(q.x, q.y + 39.0, q.w, 18.0), 12.0, 400, c.dim);
+    }
+    fn home_tabs(&mut self, cur: HomeSettingsTab) {
+        let r = self.a.cut_top(42.0).inset(0.0, 4.0);
+        if self.dry {
+            return;
+        }
+        let items = [
+            (tr("Panel").to_string(), cur == HomeSettingsTab::Panel, Act::HomeTab(HomeSettingsTab::Panel)),
+            (tr("Notifications").to_string(), cur == HomeSettingsTab::Notifications, Act::HomeTab(HomeSettingsTab::Notifications)),
+        ];
+        self.ui.segments(rect(r.x, r.y, 280.0_f32.min(r.w), r.h), &items);
+    }
+    fn search_tabs(&mut self, cur: SearchSettingsTab) {
+        let r = self.a.cut_top(42.0).inset(0.0, 4.0);
+        if self.dry {
+            return;
+        }
+        let items = [
+            (tr("Start and search").to_string(), cur == SearchSettingsTab::Search, Act::SearchTab(SearchSettingsTab::Search)),
+            (tr("Shortcuts").to_string(), cur == SearchSettingsTab::Shortcuts, Act::SearchTab(SearchSettingsTab::Shortcuts)),
+        ];
+        self.ui.segments(rect(r.x, r.y, 320.0_f32.min(r.w), r.h), &items);
+    }
+    fn pack_card(
+        &mut self,
+        pack: crate::modules::ModulePack,
+        title: &str,
+        sub: &str,
+        enabled: bool,
+        toggle_act: Option<Act>,
+        cfg_page: Option<Page>,
+    ) {
+        use crate::modules::PackState;
+        let state = self.ui.st.packs.get(&pack).cloned().unwrap_or_default();
+        let installed = pack.installed();
+        if let PackState::Downloading(pct) = state {
+            let r = self.a.cut_top(68.0).inset(0.0, 3.0);
+            if self.dry {
+                return;
+            }
+            let c = self.ui.c;
+            self.ui.p.fill(r, ROW_RADIUS, c.card);
+            let q = r.inset(ROW_PAD, 0.0);
+            self.ui.text(&format!("{title} · {} {pct}%", tr("Downloading")), rect(q.x, q.y + 12.0, q.w, 20.0), 13.5, 600, c.text);
+            let bar = rect(q.x, q.y + 40.0, q.w, 6.0);
+            self.ui.p.fill(bar, 3.0, c.track);
+            let fw = (bar.w * (pct as f32 / 100.0)).max(6.0);
+            self.ui.p.fill(rect(bar.x, bar.y, fw, bar.h), 3.0, c.accent);
+            return;
+        }
+        if matches!(state, PackState::Installing | PackState::Removing) {
+            let status = if state == PackState::Installing { tr("Installing…") } else { tr("Removing…") };
+            self.button(title, status, status, Act::None);
+            return;
+        }
+        if let PackState::Error(err) = state {
+            let lbl = tr("Retry");
+            let w = self.ui.p.measure(lbl, 12.5, 600) + 28.0;
+            if let Some(q) = self.row(title, &err, w) {
+                self.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, lbl, Kind::Primary, Act::InstallPack(pack, cfg_page));
+            }
+            return;
+        }
+        if !installed {
+            let lbl = format!("{} · ~{} {}", tr("Install"), pack.approx_mb(), tr("MB"));
+            let w = self.ui.p.measure(&lbl, 12.5, 600) + 28.0;
+            if let Some(q) = self.row(title, sub, w) {
+                self.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, &lbl, Kind::Primary, Act::InstallPack(pack, cfg_page));
+            }
+            return;
+        }
+        // Installed: show optional inline toggle + Configure button side-by-side!
+        let cfg_w = if cfg_page.is_some() {
+            self.ui.p.measure(tr("Configure"), 12.5, 600) + 26.0
+        } else {
+            0.0
+        };
+        let tog_w = if toggle_act.is_some() { 48.0 } else { 0.0 };
+        let gap = if cfg_page.is_some() && toggle_act.is_some() { 10.0 } else { 0.0 };
+        let ctl_w = cfg_w + tog_w + gap;
+        if let Some(q) = self.row(title, sub, ctl_w) {
+            let mut right = q.right();
+            if let Some(dest) = cfg_page {
+                let br = rect(right - cfg_w, q.cy() - 15.0, cfg_w, 30.0);
+                self.ui.button(br, None, tr("Configure"), Kind::Normal, Act::Open(What::Settings(dest)));
+                right -= cfg_w + gap;
+            }
+            if let Some(act) = toggle_act {
+                let tr_rect = rect(right - 44.0, q.cy() - 14.0, 44.0, 28.0);
+                self.ui.toggle(tr_rect, 0.0, 14.0, enabled, title, act);
+            }
+        }
+    }
+    fn pack_manage(&mut self, pack: crate::modules::ModulePack) {
+        if smooth_core::UPDATE_REPO.is_none() && pack != crate::modules::ModulePack::CpuTemp {
+            return;
+        }
+        use crate::modules::PackState;
+        self.section(tr("Module management"));
+        let state = self.ui.st.packs.get(&pack).cloned().unwrap_or_default();
+        if matches!(state, PackState::Removing) {
+            self.note(tr("Removing…"));
+            return;
+        }
+        let lbl = format!("{} (~{} {})", tr("Remove module"), pack.disk_mb(), tr("MB"));
+        self.button(
+            tr(pack.label_key()),
+            tr("Free up disk space anytime"),
+            &lbl,
+            Act::UninstallPack(pack),
+        );
     }
     fn about_tabs(&mut self, cur: AboutTab) {
         let r = self.a.cut_top(42.0).inset(0.0, 4.0);
@@ -396,80 +526,163 @@ fn rows(l: &mut List, p: Page) {
     let cfg = &st.cfg;
     match p {
         Page::Modules => {
-            let bat_sub = if !cfg.bar.show_halo {
-                tr("Off").to_string()
-            } else if st.devices.cells.is_empty() {
-                tr("Device visibility and battery levels").to_string()
+            use crate::modules::ModulePack;
+            let (installed_count, total_mb) = crate::modules::installed_summary();
+            let summary_title = format!(
+                "{}: {installed_count} {} {}",
+                tr("Installed modules"),
+                tr("of"),
+                ModulePack::ALL.len()
+            );
+            let summary_sub = if installed_count == 0 {
+                tr("Lightweight mode: core only (~5 MB)").to_string()
             } else {
-                format!("{} · {}", tr("On"), plural(st.devices.cells.len() as u64, "item", "items"))
+                format!("~{total_mb} {} · {}", tr("MB"), tr("Free up disk space anytime"))
             };
-            let tr_sub = if !cfg.bar.localsend {
-                tr("Off").to_string()
-            } else if cfg.bar.receive_files {
-                format!("{} · {}", tr("Receiving on"), "LocalSend v2")
+            l.kv_pair((tr("Installed modules"), &format!("{installed_count} {} {}", tr("of"), ModulePack::ALL.len())), (tr("Disk"), &format!("~{total_mb} {}", tr("MB"))));
+            if installed_count == 0 {
+                l.note(&summary_sub);
             } else {
+                let _ = summary_title;
+            }
+
+            l.section(tr("Downloadable modules"));
+            let tr_sub = if !ModulePack::Transfer.installed() {
                 tr("Send and receive files on the local network").to_string()
-            };
-            let mut cv_groups = Vec::new();
-            if cfg.bar.conversion_images { cv_groups.push(tr("Images")); }
-            if cfg.bar.conversion_pdf { cv_groups.push("PDF"); }
-            if cfg.bar.conversion_media { cv_groups.push(tr("Audio and video")); }
-            let cv_sub = if !cfg.bar.conversion {
+            } else if cfg.bar.receive_files {
+                format!("{} · LocalSend v2", tr("Receiving on"))
+            } else if cfg.bar.localsend {
+                tr("On").to_string()
+            } else {
                 tr("Off").to_string()
-            } else if cv_groups.is_empty() {
-                tr("All groups are disabled").to_string()
-            } else {
-                cv_groups.join(" · ")
             };
-            let idx_sub = if cfg.search.everything && cfg.bar.file_preview {
-                "Everything · Ctrl + Space".to_string()
+            l.pack_card(
+                ModulePack::Transfer,
+                tr("File transfer"),
+                &tr_sub,
+                cfg.bar.localsend,
+                Some(Act::Set(Rc::new(|c| {
+                    c.bar.localsend ^= true;
+                    if !c.bar.localsend { c.bar.receive_files = false; }
+                    else { c.bar.show_files = true; }
+                }))),
+                Some(Page::Transfer),
+            );
+
+            let idx_sub = if !ModulePack::Search.installed() {
+                tr("Everything 1.4.1 · silent background indexing").to_string()
             } else if cfg.search.everything {
-                "Everything".to_string()
-            } else if cfg.bar.file_preview {
-                "Ctrl + Space".to_string()
+                "Everything · Ctrl + Space".to_string()
             } else {
-                tr("File search and preview").to_string()
+                tr("Off").to_string()
             };
-            let clip_sub = match (cfg.feeds.clipboard, cfg.bar.paste_file) {
-                (true, true) => "Win + V · PNG · TXT".to_string(),
-                (true, false) => "Win + V".to_string(),
-                (false, true) => "PNG · TXT".to_string(),
-                (false, false) => tr("Off").to_string(),
+            l.pack_card(
+                ModulePack::Search,
+                tr("Accelerated file search"),
+                &idx_sub,
+                cfg.search.everything,
+                Some(Act::Set(Rc::new(|c| c.search.everything ^= true))),
+                Some(Page::Index),
+            );
+
+            let eng_on = cfg.bar.show_halo || cfg.bar.conversion || cfg.bar.file_preview;
+            let eng_sub = tr("Device battery, Converter (images/PDF) and Ctrl+Space preview");
+            l.pack_card(
+                ModulePack::Engine,
+                tr("Battery, converter and preview"),
+                eng_sub,
+                eng_on,
+                None,
+                None,
+            );
+            if ModulePack::Engine.installed() {
+                let bat_sub = if !cfg.bar.show_halo {
+                    tr("Off").to_string()
+                } else if st.devices.cells.is_empty() {
+                    tr("Device visibility and battery levels").to_string()
+                } else {
+                    format!("{} · {}", tr("On"), plural(st.devices.cells.len() as u64, "item", "items"))
+                };
+                l.button(tr("Device battery"), &bat_sub, tr("Configure"), Act::Open(What::Settings(Page::Battery)));
+                let mut cv_groups = Vec::new();
+                if cfg.bar.conversion_images { cv_groups.push(tr("Images")); }
+                if cfg.bar.conversion_pdf { cv_groups.push("PDF"); }
+                if cfg.bar.conversion_media { cv_groups.push(tr("Audio and video")); }
+                let cv_sub = if !cfg.bar.conversion { tr("Off").to_string() } else if cv_groups.is_empty() { tr("All groups are disabled").to_string() } else { cv_groups.join(" · ") };
+                l.button(tr("Converter"), &cv_sub, tr("Configure"), Act::Open(What::Settings(Page::Convert)));
+            }
+
+            let codec_sub = if !ModulePack::Engine.installed() {
+                tr("Requires Battery/Converter engine").to_string()
+            } else {
+                tr("FFmpeg codecs for MP4, WebM, GIF, MP3, WAV, FLAC and M4A conversion").to_string()
             };
+            l.pack_card(
+                ModulePack::Codecs,
+                tr("Converter media codecs"),
+                &codec_sub,
+                cfg.bar.conversion_media,
+                ModulePack::Engine.installed().then(|| Act::Set(Rc::new(|c| c.bar.conversion_media ^= true))),
+                ModulePack::Engine.installed().then_some(Page::Convert),
+            );
+
             let sens_sub = match (st.stats.cpu_temp, st.stats.gpu_temp) {
                 (Some(ct), Some(gt)) => format!("CPU {ct}°C · GPU {gt}°C"),
                 (Some(ct), None) => format!("CPU {ct}°C"),
                 (None, Some(gt)) => format!("GPU {gt}°C"),
                 (None, None) => tr("CPU Temp, PawnIO and GPU").to_string(),
             };
+            l.pack_card(
+                ModulePack::CpuTemp,
+                tr("CPU temperature sensor"),
+                &sens_sub,
+                cfg.meters.cpu_temp != TempShow::Off,
+                Some(Act::Set(Rc::new(|c| {
+                    c.meters.cpu_temp = if c.meters.cpu_temp == TempShow::Off { TempShow::Panel } else { TempShow::Off };
+                }))),
+                Some(Page::Sensors),
+            );
+
+            let sync_sub = if !ModulePack::Sync.installed() {
+                tr("Sync folders across devices with Syncthing 2.2.0").to_string()
+            } else if cfg.bar.show_sync {
+                format!("Syncthing · {}", tr("On"))
+            } else {
+                tr("Off").to_string()
+            };
+            l.pack_card(
+                ModulePack::Sync,
+                tr("Folder sync"),
+                &sync_sub,
+                cfg.bar.show_sync,
+                Some(Act::Set(Rc::new(|c| c.bar.show_sync ^= true))),
+                Some(Page::Sync),
+            );
+
+            l.section(tr("Built-in and external"));
+            let clip_sub = match (cfg.feeds.clipboard, cfg.bar.paste_file) {
+                (true, true) => "Win + V · PNG · TXT".to_string(),
+                (true, false) => "Win + V".to_string(),
+                (false, true) => "PNG · TXT".to_string(),
+                (false, false) => tr("Always available in Core (~0 MB extra)").to_string(),
+            };
+            l.button(tr("Clipboard"), &clip_sub, tr("Configure"), Act::Open(What::Settings(Page::Clipboard)));
             let vpn_sub = if !crate::incy::available() {
-                tr("Official portable client · 150 MB").to_string()
+                tr("External portable client · 150 MB").to_string()
             } else if cfg.bar.show_incy {
                 tr("On").to_string()
             } else {
                 tr("Off").to_string()
             };
-            let sync_sub = if !(smooth_core::module("Syncthing.md") || smooth_core::edition() == "Source") {
-                "Enhanced".to_string()
-            } else if cfg.bar.show_sync {
-                format!("Enhanced · {}", tr("On"))
-            } else {
-                tr("Enhanced · Sync folders across devices").to_string()
-            };
-            for (dest, sub) in [
-                (Page::Battery, bat_sub),
-                (Page::Transfer, tr_sub),
-                (Page::Convert, cv_sub),
-                (Page::Index, idx_sub),
-                (Page::Clipboard, clip_sub),
-                (Page::Sensors, sens_sub),
-                (Page::Vpn, vpn_sub),
-                (Page::Sync, sync_sub),
-            ] {
-                l.button(page(dest).1, &sub, tr("Configure"), Act::Open(What::Settings(dest)));
-            }
+            l.button("Incy VPN", &vpn_sub, tr("Configure"), Act::Open(What::Settings(Page::Vpn)));
         }
         Page::Battery => {
+            use crate::modules::ModulePack;
+            if !ModulePack::Engine.installed() {
+                l.note(tr("Module is not installed yet"));
+                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Device battery, Converter (images/PDF) and Ctrl+Space preview"), false, None, Some(Page::Battery));
+                return;
+            }
             l.toggle(tr("Device battery"), "", cfg.bar.show_halo, |c| c.bar.show_halo ^= true);
             if cfg.bar.show_halo {
                 l.toggle(tr("Halo Battery inside status"), tr("Show device rings inside the right status pill"), cfg.bar.halo_in_status, |c| c.bar.halo_in_status ^= true);
@@ -510,8 +723,15 @@ fn rows(l: &mut List, p: Page) {
                     l.button(tr("Temporarily hidden"),"",tr("Show all"),Act::HaloUnhide);
                 }
             }
+            l.pack_manage(ModulePack::Engine);
         }
         Page::Transfer => {
+            use crate::modules::ModulePack;
+            if !ModulePack::Transfer.installed() {
+                l.note(tr("Module is not installed yet"));
+                l.pack_card(ModulePack::Transfer, tr("File transfer"), tr("Local transfer compatible with LocalSend v2"), false, None, Some(Page::Transfer));
+                return;
+            }
             l.toggle(tr("File transfer"),tr("Send and receive files on the local network"),cfg.bar.localsend,|c|c.bar.localsend^=true);
             if cfg.bar.localsend {
                 l.toggle(tr("Show the file button on the bar"),"",cfg.bar.show_files,|c|c.bar.show_files^=true);
@@ -522,37 +742,68 @@ fn rows(l: &mut List, p: Page) {
                 l.button(tr("Downloads folder"), "", tr("Open"), Act::Parcel("downloads".into()));
             }
             l.note(tr("Disabling LocalSend also turns off receiving. Turning it back on does not make this PC visible."));
+            l.pack_manage(ModulePack::Transfer);
         }
         Page::Convert => {
+            use crate::modules::ModulePack;
+            if !ModulePack::Engine.installed() {
+                l.note(tr("Module is not installed yet"));
+                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Device battery, Converter (images/PDF) and Ctrl+Space preview"), false, None, Some(Page::Convert));
+                return;
+            }
             l.toggle(tr("Converter"),tr("Convert files"),cfg.bar.conversion,|c|c.bar.conversion^=true);
             if cfg.bar.conversion {
                 l.toggle(tr("Show converter button on the bar"),"",cfg.bar.show_converter,|c|c.bar.show_converter^=true);
                 l.section(tr("What to show"));
                 l.toggle(tr("Images"),"PNG, JPG, WebP, BMP, TIFF",cfg.bar.conversion_images,|c|c.bar.conversion_images^=true);
                 l.toggle("PDF",tr("Office documents require Microsoft Office"),cfg.bar.conversion_pdf,|c|c.bar.conversion_pdf^=true);
-                l.toggle(tr("Audio and video"),"FFmpeg · MP4, WebM, GIF, MP3, WAV, FLAC, M4A",cfg.bar.conversion_media,|c|c.bar.conversion_media^=true);
+                if ModulePack::Codecs.installed() {
+                    l.toggle(tr("Audio and video"),"FFmpeg · MP4, WebM, GIF, MP3, WAV, FLAC, M4A",cfg.bar.conversion_media,|c|c.bar.conversion_media^=true);
+                } else {
+                    l.pack_card(ModulePack::Codecs, tr("Converter media codecs"), tr("FFmpeg codecs for MP4, WebM, GIF, MP3, WAV, FLAC and M4A conversion"), false, None, Some(Page::Convert));
+                }
                 l.toggle(tr("Open output folder"),tr("Save a new file beside the original"),cfg.bar.conversion_open_folder,|c|c.bar.conversion_open_folder^=true);
                 l.button(tr("Open converter"),"",tr("Open"),Act::Parcel("convert_dashboard".into()));
                 l.button(tr("Convert files"),tr("Save a new file beside the original"),tr("Choose files"),Act::Parcel("pick_convert".into()));
             }
+            if ModulePack::Codecs.installed() {
+                l.pack_manage(ModulePack::Codecs);
+            }
+            l.pack_manage(ModulePack::Engine);
         }
         Page::Index => {
+            use crate::modules::ModulePack;
             l.toggle(tr("Find files"),tr("Search from Start"),cfg.search.files,|c|c.search.files^=true);
-            l.toggle(tr("Search and preview"),tr("Use Windows Search when Everything is unavailable"),cfg.search.everything,|c|c.search.everything^=true);
-            if cfg.search.everything {
-                l.button("Everything 1.4",tr("Open the index and its settings"),tr("Open"),Act::OrbitTool("search"));
-                l.button(tr("Start index in background"),tr("Silent startup without opening a window"),tr("Open"),Act::OrbitTool("search-bg"));
+            if ModulePack::Search.installed() {
+                l.toggle(tr("Search and preview"),tr("Use Windows Search when Everything is unavailable"),cfg.search.everything,|c|c.search.everything^=true);
+                if cfg.search.everything {
+                    l.button("Everything 1.4",tr("Open the index and its settings"),tr("Open"),Act::OrbitTool("search"));
+                    l.button(tr("Start index in background"),tr("Silent startup without opening a window"),tr("Open"),Act::OrbitTool("search-bg"));
+                }
+            } else {
+                l.pack_card(ModulePack::Search, tr("Accelerated file search"), tr("Everything 1.4.1 · silent background indexing"), false, None, Some(Page::Index));
             }
-            l.toggle(tr("File preview"),"Ctrl + Space",cfg.bar.file_preview,|c|c.bar.file_preview^=true);
-            if cfg.bar.file_preview {
-                l.toggle(tr("Built-in preview priority"),tr("Use Orbit preview instead of PowerToys for supported files"),cfg.bar.preview_prefer_builtin,|c|c.bar.preview_prefer_builtin^=true);
+            if ModulePack::Engine.installed() {
+                l.toggle(tr("File preview"),"Ctrl + Space",cfg.bar.file_preview,|c|c.bar.file_preview^=true);
+                if cfg.bar.file_preview {
+                    l.toggle(tr("Built-in preview priority"),tr("Use Orbit preview instead of PowerToys for supported files"),cfg.bar.preview_prefer_builtin,|c|c.bar.preview_prefer_builtin^=true);
+                }
+            } else {
+                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Device battery, Converter (images/PDF) and Ctrl+Space preview"), false, None, Some(Page::Index));
+            }
+            if ModulePack::Search.installed() {
+                l.pack_manage(ModulePack::Search);
             }
         }
         Page::Clipboard => {
             l.toggle(tr("Show clipboard button on the bar"),"",cfg.home.stash,|c|c.home.stash^=true);
             l.toggle(tr("Remember what I copy"),tr("Existing entries stay on this PC"),cfg.feeds.clipboard,|c|c.feeds.clipboard^=true);
             l.toggle("Win + V",tr("What you copied"),cfg.general.clips_key,|c|c.general.clips_key^=true);
-            l.toggle(tr("Paste clipboard into a file"),"PNG · TXT",cfg.bar.paste_file,|c|c.bar.paste_file^=true);
+            if crate::modules::ModulePack::Engine.installed() {
+                l.toggle(tr("Paste clipboard into a file"),"PNG · TXT",cfg.bar.paste_file,|c|c.bar.paste_file^=true);
+            } else {
+                l.pack_card(crate::modules::ModulePack::Engine, tr("Paste clipboard into a file"), "PNG · TXT", false, None, Some(Page::Clipboard));
+            }
             l.button(tr("Open history"),"",tr("Open"),Act::Toggle(What::Clips));
             if !st.stash.items.is_empty() {
                 l.button(tr("Clear history"),"",tr("Delete"),Act::StashClear);
@@ -560,6 +811,7 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Privacy"),"",tr("Open"),Act::Open(What::Settings(Page::Privacy)));
         }
         Page::Sensors => {
+            use crate::modules::ModulePack;
             let m=&cfg.meters;
             let cpu_now = match (st.stats.cpu_temp, st.stats.cpu_temp_source) {
                 (Some(t), Some(src)) => format!("{t}°C · {src}"),
@@ -570,9 +822,14 @@ fn rows(l: &mut List, p: Page) {
             l.kv_pair(("CPU", &cpu_now), ("GPU", &gpu_now));
             l.pick(tr("CPU temperature"),"",picks!(m.cpu_temp, meters.cpu_temp; tr("Off") => TempShow::Off, tr("Panel") => TempShow::Panel, tr("Everywhere") => TempShow::Both));
             l.pick(tr("GPU temperature"),"",picks!(m.gpu_temp, meters.gpu_temp; tr("Off") => TempShow::Off, tr("Panel") => TempShow::Panel, tr("Everywhere") => TempShow::Both));
-            if let Ok(exe)=std::env::current_exe(){
-                let file=exe.with_file_name("CPU-Temp.exe");
-                if file.is_file(){l.button("CPU Temp",tr("Manage the CPU sensor and PawnIO"),tr("Open"),Act::Url(file.to_string_lossy().into_owned()));}
+            if ModulePack::CpuTemp.installed() {
+                if let Ok(exe)=std::env::current_exe(){
+                    let file=exe.with_file_name("CPU-Temp.exe");
+                    if file.is_file(){l.button("CPU Temp",tr("Manage the CPU sensor and PawnIO"),tr("Open"),Act::Url(file.to_string_lossy().into_owned()));}
+                }
+                l.pack_manage(ModulePack::CpuTemp);
+            } else {
+                l.pack_card(ModulePack::CpuTemp, tr("CPU temperature sensor"), tr("CPU Temp, PawnIO and GPU"), false, None, Some(Page::Sensors));
             }
             l.note(tr("Turning off readings does not remove the CPU Temp task. Manage it separately in CPU Temp."));
             l.button(tr("System widget"),"",tr("Configure"),Act::Open(What::Settings(Page::Meters)));
@@ -585,14 +842,17 @@ fn rows(l: &mut List, p: Page) {
                 if cfg.bar.show_incy {
                     l.button(tr("Servers"),tr("Select a server or measure latency"),tr("Open"),Act::Open(What::Widget(Island::Vpn)));
                 }
+                l.section(tr("Module management"));
+                l.button("Incy VPN", tr("Free up disk space anytime"), tr("Disconnect / remove"), Act::OrbitTool("unlink-vpn"));
             } else {
-                l.button("Incy VPN",tr("Official portable client · 150 MB"),tr("Install"),Act::OrbitTool("install"));
+                l.button("Incy VPN",tr("External portable client · 150 MB"),tr("Install"),Act::OrbitTool("install"));
                 l.button(tr("Already installed"),"incy.exe",tr("Choose"),Act::OrbitTool("choose"));
             }
             l.note(tr("Orbit does not include a VPN subscription. Hiding the button keeps your connection active."));
         }
         Page::Sync => {
-            if smooth_core::module("Syncthing.md") || smooth_core::edition()=="Source" {
+            use crate::modules::ModulePack;
+            if ModulePack::Sync.installed() {
                 l.toggle("Syncthing",tr("Show the sync button on the bar"),cfg.bar.show_sync,|c|c.bar.show_sync^=true);
                 if cfg.bar.show_sync {
                     l.button("Syncthing",if smooth_core::edition()=="Source" {tr("Check sync")} else {tr("Folders and devices")},tr("Open"),Act::SyncNow);
@@ -601,9 +861,13 @@ fn rows(l: &mut List, p: Page) {
                     for (title,name) in [("LAN","LAN.txt"),("VPS / VDS","Server.txt")] {
                         if let Ok(exe)=std::env::current_exe(){l.button(title,tr("Setup guide"),tr("Open"),Act::Url(exe.with_file_name(name).to_string_lossy().into_owned()));}
                     }
+                    l.pack_manage(ModulePack::Sync);
                 }
                 l.note(tr("Hiding the button does not stop folder sync."));
-            } else { l.note(tr("Run the installer again and select Enhanced to add Syncthing.")); }
+            } else {
+                l.note(tr("Module is not installed yet"));
+                l.pack_card(ModulePack::Sync, tr("Folder sync"), tr("Sync folders across devices with Syncthing 2.2.0"), false, None, Some(Page::Sync));
+            }
         }
         Page::General => {
             l.section(tr("Basics"));
@@ -680,17 +944,16 @@ fn rows(l: &mut List, p: Page) {
                 format!("{m_on}/5 · {}", m_names.join(" · "))
             };
             l.button(tr("System widget"), &m_sub, tr("Configure"), Act::Open(What::Settings(Page::Meters)));
-            l.button(tr("Modules"), "Заряд · Передача · Конвертер · Поиск · Буфер · Датчики", tr("Configure"), Act::Open(What::Settings(Page::Modules)));
-            l.toggle(tr("File transfer"), "", cfg.bar.show_files, |c| c.bar.show_files ^= true);
-            l.toggle(tr("Converter"), "", cfg.bar.show_converter, |c| c.bar.show_converter ^= true);
-            l.toggle(tr("Clipboard"), "", cfg.home.stash, |c| c.home.stash ^= true);
+            let (mod_cnt, mod_mb) = crate::modules::installed_summary();
+            let mod_sub = format!("{}: {mod_cnt}/{} · ~{mod_mb} {}", tr("Installed modules"), crate::modules::ModulePack::ALL.len(), tr("MB"));
+            l.button(tr("Modules and features"), &mod_sub, tr("Configure"), Act::Open(What::Settings(Page::Modules)));
             l.toggle(tr("Keyboard layout"), tr("Show the input language next to the clock"), cfg.bar.show_input_language, |c| c.bar.show_input_language ^= true);
             if !cfg.bar.positions.is_empty() || cfg.bar.order != smooth_core::config::Bar::default().order {
                 l.button(tr("Reset all widget positions"), "", tr("Reset"), Act::ResetAllIslands);
             }
-            l.note(tr("Drag modules onto the bar; right-click to pin or configure."));
+            l.note(tr("Manage feature packs in Modules"));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
-            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray && Meter::from_island(*i).is_none()) {
+            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray && Meter::from_island(*i).is_none() && !matches!(i, Island::Files | Island::Convert | Island::Stash | Island::Halo | Island::Sync | Island::Vpn)) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
@@ -824,29 +1087,45 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Reset widget settings"), tr("Restores default blocks, layout, sizes and spacing"), tr("Reset"), Act::Set(Rc::new(|c| c.meters = Meters::default())));
         }
         Page::Home => {
-            l.section(tr("What the pill opens"));
-            l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
-            l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
-            l.toggle(tr("Stash"), "Отдельный островок буфера обмена", cfg.home.stash, |c| c.home.stash ^= true);
-            l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
-            l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
-            l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
-            l.section(tr("Focus"));
-            l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
+            l.home_tabs(st.home_settings_tab);
+            match st.home_settings_tab {
+                HomeSettingsTab::Panel => {
+                    l.section(tr("What the pill opens"));
+                    l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
+                    l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
+                    l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
+                    l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
+                    l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
+                    l.section(tr("Focus"));
+                    l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
+                }
+                HomeSettingsTab::Notifications => {
+                    rows(l, Page::Alerts);
+                }
+            }
         }
         Page::Search => {
-            l.section(tr("Search"));
-            l.pick(
-                tr("Search the web with"),
-                "",
-                picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
-            );
-            l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
-            l.section(tr("Start"));
-            l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
-            l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
-            l.section(tr("Good to know"));
-            l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
+            l.search_tabs(st.search_settings_tab);
+            match st.search_settings_tab {
+                SearchSettingsTab::Search => {
+                    l.section(tr("Search"));
+                    l.pick(
+                        tr("Search the web with"),
+                        "",
+                        picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
+                    );
+                    l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
+                    l.button(tr("Search and preview"), "Everything · Ctrl + Space", tr("Configure"), Act::Open(What::Settings(Page::Index)));
+                    l.section(tr("Start"));
+                    l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
+                    l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+                    l.section(tr("Good to know"));
+                    l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
+                }
+                SearchSettingsTab::Shortcuts => {
+                    rows(l, Page::Keys);
+                }
+            }
         }
         Page::Alerts => {
             l.section(tr("Notifications"));
@@ -993,7 +1272,7 @@ fn rows(l: &mut List, p: Page) {
                     })),
                 );
             }
-            l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
+            l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or iCloud"), Field::Calendar, "https://…");
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
         }

@@ -847,6 +847,8 @@ pub fn halo(ui: &mut Ui) {
     let d = &ui.st.devices;
     let mut a = ui.p.area().inset(18., 18.);
     let mut h = a.cut_top(35.);
+    let gear = h.cut_right(30.).center(28., 28.);
+    ui.icon_button(gear, g::SETTINGS, smooth_core::i18n::tr("Settings"), Act::Open(What::Settings(Page::Battery))).tip = Some(smooth_core::i18n::tr("Settings").into());
     let button = h.cut_right(33.);
     if d.refreshing {
         ui.center("…", button, 18., 600, c.accent);
@@ -902,7 +904,10 @@ pub fn vpn(ui: &mut Ui) {
     let mut a = ui.p.area().inset(18., 18.);
     let mut h = a.cut_top(36.);
     let on = ui.st.vpn == Vpn::On;
-    ui.button(h.cut_right(114.), None, match ui.st.vpn { Vpn::Pending => "Секунду…", Vpn::On => "Отключить", Vpn::Off => "Включить", _ => "Переключить" }, if on { Kind::Normal } else { Kind::Primary }, Act::Incy);
+    let gear = h.cut_right(30.).center(28., 28.);
+    ui.icon_button(gear, g::SETTINGS, smooth_core::i18n::tr("Settings"), Act::Open(What::Settings(Page::Vpn))).tip = Some(smooth_core::i18n::tr("Settings").into());
+    h.cut_right(4.);
+    ui.button(h.cut_right(106.), None, match ui.st.vpn { Vpn::Pending => "Секунду…", Vpn::On => "Отключить", Vpn::Off => "Включить", _ => "Переключить" }, if on { Kind::Normal } else { Kind::Primary }, Act::Incy);
     h.cut_right(6.);
     ui.button(h.cut_right(82.), None, if d.busy { "…" } else { "Пинг" }, Kind::Normal, Act::Devices("ping".into()));
     ui.p.icon(g::SHIELD, h.cut_left(28.), 20., if on { rgb(0x54DDA0) } else { c.dim });
