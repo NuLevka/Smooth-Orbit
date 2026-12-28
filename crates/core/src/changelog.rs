@@ -34,6 +34,46 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.3.2",
+        build: "1.3.2",
+        date: "2026-12-29",
+        kind: "Patch",
+        title_ru: "Иконки Lucide, строго круглые кнопки панели и исправления настроек",
+        title_en: "Lucide dock icons, exact circular utility islands and Settings fixes",
+        added_ru: &[
+            "Встроенный рендерер SVG-путей Direct2D для набора Lucide Icons (ISC License) в единой сетке 24×24.",
+            "Регрессионные тесты геометрии кнопок панели при любой высоте, сброса прокрутки вкладок настроек и согласованности переключателей модулей.",
+        ],
+        added_en: &[
+            "Built-in Direct2D SVG path renderer for Lucide Icons (ISC License) on a uniform 24×24 grid.",
+            "Regression tests covering circular dock geometry across all bar heights, Settings sub-tab scroll reset and module toggle invariants.",
+        ],
+        improved_ru: &[
+            "Иконки «Конвертер», «Буфер обмена», «Передача файлов», «Синхронизация» и «VPN» заменены на официальные векторные иконки Lucide с единой толщиной линий и скруглениями.",
+            "Кнопки «Конвертер», «Буфер», «Передача файлов» и «Синхронизация» теперь всегда имеют строго круглую форму при любой высоте панели (32–52 px); зелёный индикатор приёма аккуратно смещён внутрь круга.",
+            "Компактнее боковое меню настроек, автоматический подбор ширины сегментов под русские подписи, проценты у ползунка оттенка и выровненные переключатели в каталоге модулей.",
+        ],
+        improved_en: &[
+            "Replaced Converter, Clipboard, File transfer, Sync and VPN icons with official Lucide vector paths using uniform stroke weight and rounding.",
+            "Converter, Clipboard, File transfer and Sync islands now stay mathematically circular at every bar height (32–52 px); the active receiving dot sits cleanly inside the pill.",
+            "More compact Settings sidebar, wider Russian segmented controls, live percentage readout on the Tint slider and centered inline module switches.",
+        ],
+        fixed_ru: &[
+            "Устранён овальный вид кнопки синхронизации и завышенный масштаб иконки передачи файлов с обрезкой зелёного индикатора.",
+            "Исправлен сброс прокрутки и отображение вкладок при переходе между «Главная / Уведомления» и «Пуск / Клавиши».",
+            "Текстовые поля настроек автоматически сохраняются при клике на другой элемент управления, включая ввод HEX/RGB.",
+            "Убрана пустая карточка установленного пакета Engine и неактивные кнопки загрузки в локальных сборках; добавлено автообновление статуса Incy VPN после запуска OrbitTools и живой опрос датчиков температуры на странице «Датчики».",
+            "Восстановление кнопок панели при повторном включении передачи файлов/конвертера и подсказка для Win + V при выключенной истории буфера.",
+        ],
+        fixed_en: &[
+            "Fixed the oval Sync island and oversized File transfer icon whose receiving dot clipped at the edge.",
+            "Fixed scroll reset and tab visibility when navigating between Home/Notifications and Start/Shortcuts.",
+            "Settings text fields now commit automatically when clicking another control, including HEX/RGB accent input.",
+            "Removed the empty installed Engine card and dead Install buttons in local builds; added live Incy VPN refresh after OrbitTools exits and active sensor polling on the Sensors page.",
+            "Re-enabling File transfer or Converter restores its bar button; Win + V shows a clear hint when clipboard history is disabled.",
+        ],
+    },
+    Note {
         version: "1.3.1",
         build: "1.3.1",
         date: "2026-12-29",

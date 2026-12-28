@@ -2,6 +2,7 @@
 pub mod bar;
 pub mod clips;
 pub mod home;
+pub mod lucide;
 pub mod menu;
 pub mod quick;
 pub mod settings;
@@ -153,6 +154,9 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Clips => ("clips".into(), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.
         What::Start => (format!("start{}", st.draft(Field::Search).is_empty()), String::new()),
+        What::Settings(Page::Home) => ("settings".into(), format!("Home:{:?}", st.home_settings_tab)),
+        What::Settings(Page::Search) => ("settings".into(), format!("Search:{:?}", st.search_settings_tab)),
+        What::Settings(Page::About) => ("settings".into(), format!("About:{:?}", st.about_tab)),
         What::Settings(p) => ("settings".into(), format!("{p:?}")),
         w => (format!("{w:?}"), String::new()),
     };
@@ -194,7 +198,7 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 /// Corner radius of the glass.
 pub fn radius(w: &What, h: f32) -> f32 {
     match w {
-        What::Island(_) => (h / 2.0).min(24.0),
+        What::Island(_) => (h / 2.0).min(26.0),
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
@@ -271,5 +275,29 @@ mod tests {
         assert_eq!(change(&key(&st, &What::Quick(Quick::Main)), &key(&st, &What::Quick(Quick::Wifi))), Change::Page);
         assert_eq!(change(&key(&st, &What::Welcome(0)), &key(&st, &What::Welcome(1))), Change::Page);
         assert_eq!(change(&home, &key(&st, &What::Settings(Page::General))), Change::Page);
+    }
+
+    #[test]
+    fn settings_subtabs_reset_content_and_islands_stay_round_at_max_height() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, russian: false, accent: None };
+        let mut st = State::new(Default::default(), look);
+
+        let h1 = key(&st, &What::Settings(Page::Home));
+        st.home_settings_tab = HomeSettingsTab::Notifications;
+        let h2 = key(&st, &What::Settings(Page::Home));
+        assert_eq!(change(&h1, &h2), Change::Content);
+
+        let s1 = key(&st, &What::Settings(Page::Search));
+        st.search_settings_tab = SearchSettingsTab::Shortcuts;
+        let s2 = key(&st, &What::Settings(Page::Search));
+        assert_eq!(change(&s1, &s2), Change::Content);
+
+        let a1 = key(&st, &What::Settings(Page::About));
+        st.about_tab = AboutTab::Notes;
+        let a2 = key(&st, &What::Settings(Page::About));
+        assert_eq!(change(&a1, &a2), Change::Content);
+
+        assert_eq!(radius(&What::Island(smooth_core::config::Island::Sync), 52.0), 26.0);
+        assert_eq!(radius(&What::Island(smooth_core::config::Island::Files), 40.0), 20.0);
     }
 }

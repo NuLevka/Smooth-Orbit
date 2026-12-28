@@ -24,6 +24,19 @@ pub enum Align {
     Right,
 }
 
+/// Compact vector command in a 24×24 SVG viewBox (used for Lucide icons).
+#[derive(Clone, Copy, Debug)]
+pub enum SvgCmd {
+    Move(f32, f32),
+    Line(f32, f32),
+    Arc { rx: f32, ry: f32, rot: f32, large: bool, sweep: bool, x: f32, y: f32 },
+    Cubic(f32, f32, f32, f32, f32, f32),
+    Close,
+    Rect { x: f32, y: f32, w: f32, h: f32, rx: f32 },
+    Circle { cx: f32, cy: f32, r: f32 },
+    Dot { cx: f32, cy: f32, r: f32 },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
     pub size: f32,
@@ -260,6 +273,97 @@ impl<'a> Painter<'a> {
             build(&s);
             s.Close().ok()?;
             Some(g)
+        }
+    }
+    /// Stroke an icon authored in a 24×24 SVG viewBox (e.g. Lucide Icons), centered in `r`.
+    pub fn svg_icon(&self, r: Rect, size: f32, stroke_width: f32, col: Color, cmds: &[SvgCmd]) {
+        if cmds.is_empty() || size <= 0.0 || col.a <= 0.0 || !self.sees(r) {
+            return;
+        }
+        let Some(brush) = self.brush(col) else { return };
+        let s = size / 24.0;
+        let ox = r.cx() - size * 0.5;
+        let oy = r.cy() - size * 0.5;
+        let pt = |x: f32, y: f32| v2(ox + x * s, oy + y * s);
+        let sw = (stroke_width * s).max(1.0);
+
+        let mut has_path = false;
+        let g = self.path(|sink| unsafe {
+            let mut open = false;
+            for cmd in cmds {
+                match *cmd {
+                    SvgCmd::Move(x, y) => {
+                        if open {
+                            sink.EndFigure(D2D1_FIGURE_END_OPEN);
+                        }
+                        sink.BeginFigure(pt(x, y), D2D1_FIGURE_BEGIN_HOLLOW);
+                        open = true;
+                        has_path = true;
+                    }
+                    SvgCmd::Line(x, y) if open => {
+                        sink.AddLine(pt(x, y));
+                    }
+                    SvgCmd::Arc { rx, ry, rot, large, sweep, x, y } if open => {
+                        sink.AddArc(&D2D1_ARC_SEGMENT {
+                            point: pt(x, y),
+                            size: D2D_SIZE_F { width: rx * s, height: ry * s },
+                            rotationAngle: rot,
+                            sweepDirection: if sweep {
+                                D2D1_SWEEP_DIRECTION_CLOCKWISE
+                            } else {
+                                D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE
+                            },
+                            arcSize: if large { D2D1_ARC_SIZE_LARGE } else { D2D1_ARC_SIZE_SMALL },
+                        });
+                    }
+                    SvgCmd::Cubic(x1, y1, x2, y2, x, y) if open => {
+                        sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                            point1: pt(x1, y1),
+                            point2: pt(x2, y2),
+                            point3: pt(x, y),
+                        });
+                    }
+                    SvgCmd::Close if open => {
+                        sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+                        open = false;
+                    }
+                    _ => {}
+                }
+            }
+            if open {
+                sink.EndFigure(D2D1_FIGURE_END_OPEN);
+            }
+        });
+        if has_path {
+            if let Some(g) = g {
+                unsafe { self.dc.DrawGeometry(&g, &brush, sw, &self.gfx.shared.round) }
+            }
+        }
+        for cmd in cmds {
+            match *cmd {
+                SvgCmd::Rect { x, y, w, h, rx } => {
+                    let rr = D2D1_ROUNDED_RECT {
+                        rect: D2D_RECT_F {
+                            left: ox + x * s,
+                            top: oy + y * s,
+                            right: ox + (x + w) * s,
+                            bottom: oy + (y + h) * s,
+                        },
+                        radiusX: rx * s,
+                        radiusY: rx * s,
+                    };
+                    unsafe { self.dc.DrawRoundedRectangle(&rr, &brush, sw, &self.gfx.shared.round) }
+                }
+                SvgCmd::Circle { cx, cy, r: cr } => {
+                    let el = D2D1_ELLIPSE { point: pt(cx, cy), radiusX: cr * s, radiusY: cr * s };
+                    unsafe { self.dc.DrawEllipse(&el, &brush, sw, &self.gfx.shared.round) }
+                }
+                SvgCmd::Dot { cx, cy, r: cr } => {
+                    let el = D2D1_ELLIPSE { point: pt(cx, cy), radiusX: cr * s, radiusY: cr * s };
+                    unsafe { self.dc.FillEllipse(&el, &brush) }
+                }
+                _ => {}
+            }
         }
     }
     /// Closed solid polygon filled with `col`.

@@ -224,7 +224,7 @@ pub fn file(name: &str) -> PathBuf {
 
 fn configure_sensors(m: &smooth_core::config::Meters) {
     use smooth_core::config::TempShow::Off;
-    os::stats::enable_temperatures(m.cpu && m.cpu_temp != Off, m.gpu && m.gpu_temp != Off);
+    os::stats::enable_temperatures(m.cpu_temp != Off, m.gpu_temp != Off);
 }
 
 impl App {
@@ -510,7 +510,7 @@ impl App {
             gaming,
             &screen_sides,
             meters_on,
-            widget.is_some_and(|i| measured(&i)),
+            widget.is_some_and(|i| measured(&i)) || matches!(self.panel(), Some(What::Settings(Page::Sensors))),
         );
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
@@ -1297,6 +1297,24 @@ impl App {
                     }
                 }
             }
+            Msg::OrbitToolDone(action) => {
+                if action == "error" {
+                    self.say("Smooth Orbit", "OrbitTools.exe недоступен");
+                    return;
+                }
+                let avail = crate::incy::available();
+                self.set(|c| {
+                    c.bar.show_incy = if action == "unlink-vpn" {
+                        false
+                    } else if matches!(action, "install" | "choose") {
+                        avail
+                    } else {
+                        c.bar.show_incy && avail
+                    };
+                });
+                crate::incy::configure(&self.st.cfg.bar);
+                self.dirty |= topic::ALL;
+            }
             Msg::Agents(now) => {
                 if now != st.agents {
                     self.agents(now);
@@ -1481,7 +1499,7 @@ impl App {
         self.reserve();
     }
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
-    fn reserve(&mut self) {
+    pub(crate) fn reserve(&mut self) {
         let c = &self.st.cfg;
         wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
@@ -1749,6 +1767,17 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        let what = match what {
+            What::Settings(Page::Alerts) => {
+                self.st.home_settings_tab = HomeSettingsTab::Notifications;
+                What::Settings(Page::Home)
+            }
+            What::Settings(Page::Keys) => {
+                self.st.search_settings_tab = SearchSettingsTab::Shortcuts;
+                What::Settings(Page::Search)
+            }
+            other => other,
+        };
         self.clear_tray_menu();
         self.close_menu();
         self.cancel(Tick::Unhover);
@@ -2161,6 +2190,9 @@ impl App {
         {
             crate::receive::enable(now.bar.receive_files, &now.bar.transfer_alias);
         }
+        if was.look.accent != now.look.accent {
+            self.st.drafts.remove(&Field::Accent);
+        }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
@@ -2169,7 +2201,7 @@ impl App {
             if was.look.glass != now.look.glass {
                 self.wallpaper();
             }
-            self.after(Tick::Restyle, 25);
+            self.later(Tick::Restyle, 40);
         }
         if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();
@@ -2223,10 +2255,12 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
         }
-        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
-            self.after(Tick::Restyle, 0);
+        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify {
+            self.later(Tick::Restyle, 0);
         }
-        if was.meters.bar_height != now.meters.bar_height {
+        if was.meters.bar_height != now.meters.bar_height
+            && !matches!(self.grab, crate::input::Grab::Slide(Slide::BarHeight, ..))
+        {
             self.reserve();
         }
         self.dirty = topic::ALL;

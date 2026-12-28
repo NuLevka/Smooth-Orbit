@@ -56,8 +56,22 @@ impl App {
         match a {
             Act::OrbitTool(action) => {
                 use std::os::windows::process::CommandExt;
-                let exe=std::env::current_exe().unwrap_or_default().with_file_name("OrbitTools.exe");
-                if std::process::Command::new(exe).arg(action).creation_flags(0x08000000).spawn().is_err() {
+                let exe = std::env::current_exe().unwrap_or_default().with_file_name("OrbitTools.exe");
+                if matches!(action, "install" | "choose" | "unlink-vpn" | "subscription") {
+                    let link = self.link.clone();
+                    util::thread("orbit-tool", move || {
+                        if let Ok(mut child) = std::process::Command::new(exe)
+                            .arg(action)
+                            .creation_flags(0x08000000)
+                            .spawn()
+                        {
+                            let _ = child.wait();
+                            link.send(jobs::Msg::OrbitToolDone(action));
+                        } else {
+                            link.send(jobs::Msg::OrbitToolDone("error"));
+                        }
+                    });
+                } else if std::process::Command::new(exe).arg(action).creation_flags(0x08000000).spawn().is_err() {
                     self.say("Smooth Orbit", "OrbitTools.exe недоступен");
                 }
             }
@@ -870,6 +884,14 @@ impl App {
         let Some(f) = self.st.field else { return };
         let t = self.st.draft(f).trim().to_string();
         match f {
+            Field::Accent => {
+                if !t.is_empty() {
+                    if let Some(hex) = parse_accent(&t) {
+                        self.set(|c| c.look.accent = hex);
+                    }
+                }
+                self.st.drafts.remove(&Field::Accent);
+            }
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
             Field::TransferAlias => self.set(|c| c.bar.transfer_alias = t),

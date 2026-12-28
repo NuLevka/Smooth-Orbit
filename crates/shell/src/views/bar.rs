@@ -11,7 +11,6 @@ use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, tr, weekday_short};
 use smooth_core::{rect, Rect};
 
-pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
 /// The sprite of the mark, among those of the apps.
@@ -226,56 +225,21 @@ fn on_bar(st: &State) -> impl Iterator<Item = (&smooth_core::usage::Plan, smooth
         })
 }
 
-// Unified vector utility glyphs matching `convert_icon` and `waves_icon` weight.
+// Cohesive Lucide 24×24 vector utility icons with uniform stroke weight and optical padding.
 pub(super) fn stash_icon(ui: &Ui, r: Rect, ink: Color) {
-    let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
-    let (cx, cy) = (r.cx(), r.cy());
-    let body = rect(cx - 6.2 * k, cy - 5.4 * k, 12.4 * k, 13.8 * k);
-    ui.p.fill(body, 2.6 * k, ink.alpha(0.14));
-    ui.p.stroke(body, 2.6 * k, 1.85 * k, ink);
-    ui.p.fill(rect(cx - 3.2 * k, cy - 7.6 * k, 6.4 * k, 3.4 * k), 1.4 * k, ink);
-    ui.p.polyline(&[(cx - 3.0 * k, cy + 0.1 * k), (cx + 3.0 * k, cy + 0.1 * k)], 1.6 * k, ink);
-    ui.p.polyline(&[(cx - 3.0 * k, cy + 3.6 * k), (cx + 1.4 * k, cy + 3.6 * k)], 1.6 * k, ink);
+    let size = (r.w.min(r.h) * 0.48).clamp(15.0, 24.0);
+    ui.p.svg_icon(r, size, 2.0, ink, super::lucide::CLIPBOARD_LIST);
 }
 
 pub(super) fn sync_icon(ui: &Ui, r: Rect, ink: Color) {
-    let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
-    let (cx, cy) = (r.cx(), r.cy());
-    let rad = 6.6 * k;
-    let sw = 1.9 * k;
-    for (from, to) in [(0.06_f32, 0.42_f32), (0.56_f32, 0.92_f32)] {
-        ui.p.arc(cx, cy, rad, sw, from, to, ink);
-        let a = to * std::f32::consts::TAU;
-        let (nx, ny) = (a.sin(), -a.cos());
-        let (tx, ty) = (a.cos(), a.sin());
-        let (ex, ey) = (cx + rad * nx, cy + rad * ny);
-        ui.p.polygon(
-            &[
-                (ex + 2.5 * k * tx, ey + 2.5 * k * ty),
-                (ex - 1.5 * k * tx + 2.6 * k * nx, ey - 1.5 * k * ty + 2.6 * k * ny),
-                (ex - 1.5 * k * tx - 2.6 * k * nx, ey - 1.5 * k * ty - 2.6 * k * ny),
-            ],
-            ink,
-        );
-    }
+    let size = (r.w.min(r.h) * 0.48).clamp(15.0, 24.0);
+    ui.p.svg_icon(r, size, 2.0, ink, super::lucide::REFRESH_CW);
 }
 
 pub(super) fn vpn_shield_icon(ui: &Ui, r: Rect, filled: bool, ink: Color) {
-    let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
-    let (cx, cy) = (r.cx(), r.cy());
-    let pts = [
-        (cx, cy - 7.8 * k),
-        (cx + 6.4 * k, cy - 5.2 * k),
-        (cx + 5.6 * k, cy + 1.8 * k),
-        (cx, cy + 7.4 * k),
-        (cx - 5.6 * k, cy + 1.8 * k),
-        (cx - 6.4 * k, cy - 5.2 * k),
-        (cx, cy - 7.8 * k),
-    ];
-    if filled {
-        ui.p.polygon(&pts[..6], ink.alpha(0.20));
-    }
-    ui.p.rounded_polyline(&pts, 2.0 * k, 1.8 * k, ink);
+    let size = (r.w.min(r.h) * 0.85).clamp(15.0, 20.0);
+    let cmds = if filled { super::lucide::SHIELD_CHECK } else { super::lucide::SHIELD };
+    ui.p.svg_icon(r, size, 2.0, ink, cmds);
 }
 
 // A dual-fan graphics card, drawn in DIPs at the same weight as the CPU glyph.
@@ -467,7 +431,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     ui.text("Скопировано",rect(r.x,20.,r.w,16.),11.5,400,c.dim);
                 });
             }else{
-                f.add(H,|ui,r|stash_icon(ui,r,c.accent));
+                let h = f.h;
+                f.add(h,|ui,r|stash_icon(ui,r,c.accent));
             }
             return;
         }
@@ -526,7 +491,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             return;
         }
         Island::Sync => {
-            f.add(44.0,|ui,r|{
+            let h = f.h;
+            f.add(h,|ui,r|{
                 if st.sync_state == 0 {
                     sync_icon(ui, r, c.accent);
                     return;
@@ -537,19 +503,22 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     3=>('\u{E823}',c.accent),
                     _=>('\u{E7BA}',smooth_core::color::rgb(0xFF886B)),
                 };
-                ui.p.circle(r.cx(),r.cy(),15.5,tint.alpha(0.15));
-                ui.p.icon(glyph,r,19.5,tint);
+                let d = r.w.min(r.h);
+                ui.p.circle(r.cx(),r.cy(),d * 0.36,tint.alpha(0.15));
+                ui.p.icon(glyph,r,d * 0.44,tint);
             });
             return;
         }
         Island::Files => {
-            f.add(H,|ui,r|{
+            let h = f.h;
+            f.add(h,|ui,r|{
                 crate::parcel::waves_icon(ui,r,st.cfg.bar.receive_files,c.accent);
             });
             return;
         }
         Island::Convert => {
-            f.add(H, |ui, r| {
+            let h = f.h;
+            f.add(h, |ui, r| {
                 crate::parcel::convert_icon(ui, r, st.parcel.busy && st.parcel.convert_mode, c.accent);
             });
             return;
@@ -1328,5 +1297,25 @@ mod tests {
         assert_eq!(super::spaced("482913"), "482 913");
         assert_eq!(super::spaced("1234"), "1234");
         assert_eq!(super::spaced("AB-12-CD"), "AB-12-CD");
+    }
+
+    #[test]
+    fn utility_islands_are_exact_circles_at_every_bar_height() {
+        let Ok(gfx) = smooth_compose::Gfx::new() else { return };
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, russian: false, accent: None };
+        let mut st = crate::state::State::new(Default::default(), look);
+        let ctx = crate::ui::Ctx { apps: 6, monitor: 1, w: 1920.0, h: 1080.0 };
+        for h in [32.0_f32, 40.0, 46.0, 52.0] {
+            st.cfg.meters.bar_height = h;
+            for i in [
+                smooth_core::config::Island::Convert,
+                smooth_core::config::Island::Stash,
+                smooth_core::config::Island::Files,
+                smooth_core::config::Island::Sync,
+            ] {
+                let (w, got_h) = super::size(&st, &gfx.shared, ctx, i);
+                assert_eq!((w, got_h), (h, h), "{i:?} must be circular at bar_height={h}");
+            }
+        }
     }
 }

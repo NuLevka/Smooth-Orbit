@@ -77,6 +77,7 @@ pub enum Msg {
     ModuleProgress(crate::modules::ModulePack, u8),
     ModuleStage(crate::modules::ModulePack, bool),
     ModuleDone(crate::modules::ModulePack, Option<crate::state::Page>, bool, Result<(), String>),
+    OrbitToolDone(&'static str),
 }
 
 /// A way back to the interface's thread, which it wakes up.

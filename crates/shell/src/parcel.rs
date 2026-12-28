@@ -321,78 +321,27 @@ fn action(key: &str) -> Act {
 }
 
 pub fn waves_icon(ui: &Ui, r: smooth_core::Rect, receiving: bool, ink: smooth_core::color::Color) {
-    let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
-    let (x, y) = (r.cx(), r.cy() - 0.8 * k);
-    for radius in [4.3 * k, 7.6 * k, 10.9 * k] {
-        ui.p.arc(x, y, radius, 1.75 * k, 0.62, 1.38, ink);
-    }
-    ui.p.circle(x, y, 1.7 * k, ink);
-    ui.p.polygon(
-        &[
-            (x, y + 2.6 * k),
-            (x - 4.7 * k, y + 10.4 * k),
-            (x + 4.7 * k, y + 10.4 * k),
-        ],
-        ink,
-    );
+    let size = (r.w.min(r.h) * 0.50).clamp(15.0, 24.0);
+    ui.p.svg_icon(r, size, 2.0, ink, crate::views::lucide::RADIO);
     if receiving {
-        ui.p.circle(x + 9.8 * k, y - 8.6 * k, 3.1 * k, ui.c.good);
+        let dot_r = (size * 0.13).clamp(2.2, 2.8);
+        let dx = size * 0.39;
+        let dy = size * 0.36;
+        ui.p.circle(r.cx() + dx, r.cy() - dy, dot_r + 1.0, ui.c.raised);
+        ui.p.circle(r.cx() + dx, r.cy() - dy, dot_r, ui.c.good);
     }
 }
 
-/// Unified converter glyph: two interlocking rounded U-brackets with solid opposing arrows.
+/// Converter glyph rendered from Lucide `repeat.svg` at uniform stroke weight.
 pub fn convert_icon(ui: &Ui, r: smooth_core::Rect, busy: bool, ink: smooth_core::color::Color) {
-    let k = (r.w.min(r.h) / 28.0).clamp(0.72, 1.35);
-    let (cx, cy) = (r.cx(), r.cy());
-    let sw = 2.15 * k;
-    let rad = 2.5 * k;
-
-    // Top-left open bracket turning right into a solid arrowhead.
-    ui.p.rounded_polyline(
-        &[
-            (cx + 2.2 * k, cy - 3.6 * k),
-            (cx + 2.2 * k, cy - 6.8 * k),
-            (cx - 6.8 * k, cy - 6.8 * k),
-            (cx - 6.8 * k, cy + 2.0 * k),
-            (cx + 2.6 * k, cy + 2.0 * k),
-        ],
-        rad,
-        sw,
-        ink,
-    );
-    ui.p.polygon(
-        &[
-            (cx + 1.8 * k, cy - 0.7 * k),
-            (cx + 6.4 * k, cy + 2.0 * k),
-            (cx + 1.8 * k, cy + 4.7 * k),
-        ],
-        ink,
-    );
-
-    // Bottom-right 180-degree symmetric bracket turning left into a solid arrowhead.
-    ui.p.rounded_polyline(
-        &[
-            (cx - 2.2 * k, cy + 3.6 * k),
-            (cx - 2.2 * k, cy + 6.8 * k),
-            (cx + 6.8 * k, cy + 6.8 * k),
-            (cx + 6.8 * k, cy - 2.0 * k),
-            (cx - 2.6 * k, cy - 2.0 * k),
-        ],
-        rad,
-        sw,
-        ink,
-    );
-    ui.p.polygon(
-        &[
-            (cx - 1.8 * k, cy + 0.7 * k),
-            (cx - 6.4 * k, cy - 2.0 * k),
-            (cx - 1.8 * k, cy - 4.7 * k),
-        ],
-        ink,
-    );
-
+    let size = (r.w.min(r.h) * 0.48).clamp(15.0, 24.0);
+    ui.p.svg_icon(r, size, 2.0, ink, crate::views::lucide::REPEAT);
     if busy {
-        ui.p.circle(cx + 9.8 * k, cy - 8.6 * k, 3.1 * k, ui.c.good);
+        let dot_r = (size * 0.13).clamp(2.2, 2.8);
+        let dx = size * 0.39;
+        let dy = size * 0.36;
+        ui.p.circle(r.cx() + dx, r.cy() - dy, dot_r + 1.0, ui.c.raised);
+        ui.p.circle(r.cx() + dx, r.cy() - dy, dot_r, ui.c.good);
     }
 }
 

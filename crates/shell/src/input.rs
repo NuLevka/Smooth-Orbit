@@ -414,6 +414,14 @@ impl App {
         if self.soft && button == Button::Left && matches!(spot.act, Act::Field(_)) {
             self.keep_open(h);
         }
+        // Blur and commit any active settings text field when clicking another control.
+        if button == Button::Left
+            && !matches!(spot.act, Act::Field(_) | Act::Submit(_))
+            && self.st.field.is_some()
+            && self.st.field != self.home_field()
+        {
+            self.set_field(None);
+        }
         // Back from another window to one of ours that stayed open.
         if slot == Slot::Sheet && matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) && wins::foreground() != h {
             self.keep_open(h);
@@ -646,6 +654,9 @@ impl App {
         // A song is moved once, when the finger lifts.
         if let (Slide::Seek, Some(t)) = (s, &self.st.track) {
             let _ = self.to.media.send(smooth_platform::media::Cmd::Seek(t.position));
+        }
+        if matches!(s, Slide::BarHeight) {
+            self.reserve();
         }
     }
 

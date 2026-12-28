@@ -66,10 +66,10 @@ pub fn draw(ui: &mut Ui, p: Page) {
         (tr("System"), &[Page::Privacy, Page::About]),
     ];
     for (label, items) in groups {
-        nav.cut_top(10.0);
+        nav.cut_top(8.0);
         ui.text(label, nav.cut_top(20.0).inset(10.0, 0.0), 10.5, 600, c.faint);
         for &x in items {
-            let r = nav.cut_top(35.0).inset(0.0, 1.5);
+            let r = nav.cut_top(33.0).inset(0.0, 1.5);
             let on = x == active || (x == Page::Modules && Page::TOOLS.contains(&p));
             let (gl, name) = page(x);
             if on {
@@ -159,8 +159,16 @@ impl List<'_, '_, '_> {
         }
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
+        let inner_w = self.a.w - 2.0 * ROW_PAD;
+        let text_need = self
+            .ui
+            .p
+            .measure(title, 13.5, 400)
+            .max(if sub.is_empty() { 0.0 } else { self.ui.p.measure(sub, 12.0, 400) })
+            .min(inner_w * 0.42);
+        let max_w = (inner_w - text_need - 20.0).clamp(inner_w * 0.50, inner_w * 0.68);
         let w = items.iter().map(|i| self.ui.p.measure(i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        let w = (w * items.len() as f32).min(max_w);
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
         let v: Vec<_> = items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect();
@@ -294,6 +302,14 @@ impl List<'_, '_, '_> {
             return;
         }
         if !installed {
+            if smooth_core::UPDATE_REPO.is_none() {
+                let lbl = tr("Not installed locally");
+                let w = self.ui.p.measure(lbl, 12.0, 400) + 12.0;
+                if let Some(q) = self.row(title, sub, w) {
+                    self.ui.right(lbl, rect(q.right() - w, q.y, w, q.h), 12.0, 400, self.ui.c.faint);
+                }
+                return;
+            }
             let lbl = format!("{} · ~{} {}", tr("Install"), pack.approx_mb(), tr("MB"));
             let w = self.ui.p.measure(&lbl, 12.5, 600) + 28.0;
             if let Some(q) = self.row(title, sub, w) {
@@ -307,7 +323,7 @@ impl List<'_, '_, '_> {
         } else {
             0.0
         };
-        let tog_w = if toggle_act.is_some() { 48.0 } else { 0.0 };
+        let tog_w = if toggle_act.is_some() { 46.0 } else { 0.0 };
         let gap = if cfg_page.is_some() && toggle_act.is_some() { 10.0 } else { 0.0 };
         let ctl_w = cfg_w + tog_w + gap;
         if let Some(q) = self.row(title, sub, ctl_w) {
@@ -318,8 +334,24 @@ impl List<'_, '_, '_> {
                 right -= cfg_w + gap;
             }
             if let Some(act) = toggle_act {
-                let tr_rect = rect(right - 44.0, q.cy() - 14.0, 44.0, 28.0);
-                self.ui.toggle(tr_rect, 0.0, 14.0, enabled, title, act);
+                let tr_rect = rect(right - 46.0, q.cy() - 14.0, 46.0, 28.0);
+                self.ui.inline_toggle(tr_rect, enabled, title, act);
+            }
+        }
+    }
+    fn tool_row(&mut self, title: &str, sub: &str, enabled: bool, toggle_act: Option<Act>, cfg_page: Page) {
+        let cfg_w = self.ui.p.measure(tr("Configure"), 12.5, 600) + 26.0;
+        let tog_w = if toggle_act.is_some() { 46.0 } else { 0.0 };
+        let gap = if toggle_act.is_some() { 10.0 } else { 0.0 };
+        let ctl_w = cfg_w + tog_w + gap;
+        if let Some(q) = self.row(title, sub, ctl_w) {
+            let mut right = q.right();
+            let br = rect(right - cfg_w, q.cy() - 15.0, cfg_w, 30.0);
+            self.ui.button(br, None, tr("Configure"), Kind::Normal, Act::Open(What::Settings(cfg_page)));
+            right -= cfg_w + gap;
+            if let Some(act) = toggle_act {
+                let tr_rect = rect(right - 46.0, q.cy() - 14.0, 46.0, 28.0);
+                self.ui.inline_toggle(tr_rect, enabled, title, act);
             }
         }
     }
@@ -585,16 +617,6 @@ fn rows(l: &mut List, p: Page) {
                 Some(Page::Index),
             );
 
-            let eng_on = cfg.bar.show_halo || cfg.bar.conversion || cfg.bar.file_preview;
-            let eng_sub = tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview");
-            l.pack_card(
-                ModulePack::Engine,
-                tr("Battery, converter and preview"),
-                eng_sub,
-                eng_on,
-                None,
-                None,
-            );
             if ModulePack::Engine.installed() {
                 let bat_sub = if !cfg.bar.show_halo {
                     tr("Off").to_string()
@@ -603,13 +625,38 @@ fn rows(l: &mut List, p: Page) {
                 } else {
                     format!("{} · {}", tr("On"), plural(st.devices.cells.len() as u64, "item", "items"))
                 };
-                l.button(tr("Device battery"), &bat_sub, tr("Configure"), Act::Open(What::Settings(Page::Battery)));
+                l.tool_row(
+                    tr("Device battery"),
+                    &bat_sub,
+                    cfg.bar.show_halo,
+                    Some(Act::Set(Rc::new(|c| c.bar.show_halo ^= true))),
+                    Page::Battery,
+                );
                 let mut cv_groups = Vec::new();
                 if cfg.bar.conversion_images { cv_groups.push(tr("Images")); }
                 if cfg.bar.conversion_pdf { cv_groups.push("PDF"); }
                 if cfg.bar.conversion_media { cv_groups.push(tr("Audio and video")); }
                 let cv_sub = if !cfg.bar.conversion { tr("Off").to_string() } else if cv_groups.is_empty() { tr("All groups are disabled").to_string() } else { cv_groups.join(" · ") };
-                l.button(tr("Converter"), &cv_sub, tr("Configure"), Act::Open(What::Settings(Page::Convert)));
+                l.tool_row(
+                    tr("Converter"),
+                    &cv_sub,
+                    cfg.bar.conversion,
+                    Some(Act::Set(Rc::new(|c| {
+                        c.bar.conversion ^= true;
+                        if c.bar.conversion { c.bar.show_converter = true; }
+                    }))),
+                    Page::Convert,
+                );
+            } else {
+                let eng_sub = tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview");
+                l.pack_card(
+                    ModulePack::Engine,
+                    tr("Battery, converter and preview"),
+                    eng_sub,
+                    false,
+                    None,
+                    None,
+                );
             }
 
             let sens_sub = match (st.stats.cpu_temp, st.stats.gpu_temp) {
@@ -652,15 +699,28 @@ fn rows(l: &mut List, p: Page) {
                 (false, true) => "PNG · TXT".to_string(),
                 (false, false) => tr("Always available in Core (~0 MB extra)").to_string(),
             };
-            l.button(tr("Clipboard"), &clip_sub, tr("Configure"), Act::Open(What::Settings(Page::Clipboard)));
-            let vpn_sub = if !crate::incy::available() {
+            l.tool_row(
+                tr("Clipboard"),
+                &clip_sub,
+                cfg.home.stash,
+                Some(Act::Set(Rc::new(|c| c.home.stash ^= true))),
+                Page::Clipboard,
+            );
+            let vpn_avail = crate::incy::available();
+            let vpn_sub = if !vpn_avail {
                 tr("External portable client · 150 MB").to_string()
             } else if cfg.bar.show_incy {
                 tr("On").to_string()
             } else {
                 tr("Off").to_string()
             };
-            l.button("Incy VPN", &vpn_sub, tr("Configure"), Act::Open(What::Settings(Page::Vpn)));
+            l.tool_row(
+                "Incy VPN",
+                &vpn_sub,
+                cfg.bar.show_incy,
+                vpn_avail.then(|| Act::Set(Rc::new(|c| c.bar.show_incy ^= true))),
+                Page::Vpn,
+            );
         }
         Page::Battery => {
             use crate::modules::ModulePack;
@@ -718,7 +778,10 @@ fn rows(l: &mut List, p: Page) {
                 l.pack_card(ModulePack::Transfer, tr("File transfer"), tr("Local transfer compatible with LocalSend v2"), false, None, Some(Page::Transfer));
                 return;
             }
-            l.toggle(tr("File transfer"),tr("Send and receive files on the local network"),cfg.bar.localsend,|c|c.bar.localsend^=true);
+            l.toggle(tr("File transfer"),tr("Send and receive files on the local network"),cfg.bar.localsend,|c|{
+                c.bar.localsend ^= true;
+                if c.bar.localsend { c.bar.show_files = true; }
+            });
             if cfg.bar.localsend {
                 l.toggle(tr("Show the file button on the bar"),"",cfg.bar.show_files,|c|c.bar.show_files^=true);
                 l.toggle(tr("Visible in LocalSend"), tr("Ask before saving to Downloads"), cfg.bar.receive_files, |c| c.bar.receive_files ^= true);
@@ -737,7 +800,10 @@ fn rows(l: &mut List, p: Page) {
                 l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview"), false, None, Some(Page::Convert));
                 return;
             }
-            l.toggle(tr("Converter"),tr("Convert files"),cfg.bar.conversion,|c|c.bar.conversion^=true);
+            l.toggle(tr("Converter"),tr("Convert files"),cfg.bar.conversion,|c|{
+                c.bar.conversion ^= true;
+                if c.bar.conversion { c.bar.show_converter = true; }
+            });
             if cfg.bar.conversion {
                 l.toggle(tr("Show converter button on the bar"),"",cfg.bar.show_converter,|c|c.bar.show_converter^=true);
                 l.section(tr("What to show"));
@@ -777,7 +843,12 @@ fn rows(l: &mut List, p: Page) {
         Page::Clipboard => {
             l.toggle(tr("Show clipboard button on the bar"),"",cfg.home.stash,|c|c.home.stash^=true);
             l.toggle(tr("Remember what I copy"),tr("Existing entries stay on this PC"),cfg.feeds.clipboard,|c|c.feeds.clipboard^=true);
-            l.toggle("Win + V",tr("What you copied"),cfg.general.clips_key,|c|c.general.clips_key^=true);
+            l.toggle(
+                "Win + V",
+                if cfg.feeds.clipboard { tr("What you copied") } else { tr("Needs “Remember what I copy”, under Privacy") },
+                cfg.general.clips_key,
+                |c| c.general.clips_key ^= true,
+            );
             if crate::modules::ModulePack::Engine.installed() {
                 l.toggle(tr("Paste clipboard into a file"),"PNG · TXT",cfg.bar.paste_file,|c|c.bar.paste_file^=true);
             } else {
@@ -868,10 +939,14 @@ fn rows(l: &mut List, p: Page) {
                 tr("Live blurs what is behind; wallpaper costs less"),
                 picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
             );
-            if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 230.0) {
-                let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
-                l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
-            }
+            l.slider_row(
+                tr("Tint"),
+                tr("How strongly the glass is coloured"),
+                (cfg.look.tint - 0.3) / 0.65,
+                &format!("{}%", (cfg.look.tint * 100.0).round() as u32),
+                Slide::Tint,
+                None,
+            );
             accent(l);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));
@@ -1412,4 +1487,47 @@ fn accent(l: &mut List) {
 fn short_url(u: &str) -> String {
     let host = u.split("//").nth(1).unwrap_or(u).split('/').next().unwrap_or(u);
     format!("{host}/…")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn module_and_bar_toggles_keep_config_consistent() {
+        let mut c = Config::default();
+        // Disabling LocalSend must clear receiving; re-enabling must restore button without enabling visibility.
+        c.bar.localsend = true;
+        c.bar.receive_files = true;
+        c.bar.show_files = true;
+        c.bar.localsend = false;
+        c.repair();
+        assert!(!c.bar.receive_files);
+        c.bar.localsend = true;
+        c.bar.show_files = true;
+        c.repair();
+        assert!(!c.bar.receive_files && c.bar.show_files);
+
+        // Converter toggle restores show_converter when turned on.
+        c.bar.conversion = false;
+        c.bar.show_converter = false;
+        c.bar.conversion = true;
+        c.bar.show_converter = true;
+        c.repair();
+        assert!(c.bar.conversion && c.bar.show_converter);
+
+        // Temperature settings are independent of CPU/GPU meter visibility.
+        c.meters.cpu = false;
+        c.meters.cpu_temp = TempShow::Panel;
+        c.repair();
+        assert_eq!(c.meters.cpu_temp, TempShow::Panel);
+
+        // Fixed islands are never dropped when toggling non-fixed bar islands.
+        c.bar.order.retain(|x| *x != Island::Ai);
+        c.repair();
+        assert!(!c.bar.order.contains(&Island::Ai));
+        assert!(c.bar.order.contains(&Island::Pill));
+        assert!(c.bar.order.contains(&Island::Apps));
+        assert!(c.bar.order.contains(&Island::Status));
+    }
 }

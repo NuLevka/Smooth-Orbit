@@ -69,6 +69,11 @@ pub fn run(args: &[String]) -> Result<()> {
             std::process::exit(2);
         };
         let out = args.get(1).cloned().unwrap_or("out.png".into());
+        if name == "dock-icons" {
+            let (w, h, px) = paint_dock_icons(&gfx, &st, scale.max(2.0))?;
+            os::image::save_png(std::path::Path::new(&out), &Pixels { w, h, bgra: px })?;
+            return Ok(());
+        }
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
             let (w, h, px) = paint(&gfx, &st, &list, scale)?;
@@ -88,9 +93,26 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "dock" => {
-            st.cfg.bar.order=vec![Island::Pill,Island::Memory,Island::Cpu,Island::Ai,Island::Apps,Island::Files,Island::Convert,Island::Status];
+            st.cfg.bar.order=vec![Island::Pill,Island::Memory,Island::Cpu,Island::Ai,Island::Apps,Island::Files,Island::Convert,Island::Stash,Island::Sync,Island::Status];
+            st.cfg.bar.show_sync = true;
+            st.cfg.bar.receive_files = true;
             st.code=None;st.shot=None;st.timer=None;
             return Some(vec![])
+        }
+        "dock-icons" => {
+            st.cfg.bar.order = vec![Island::Convert, Island::Stash, Island::Files, Island::Sync, Island::Vpn];
+            st.cfg.bar.show_sync = true;
+            st.cfg.bar.show_incy = true;
+            st.cfg.bar.receive_files = true;
+            st.cfg.bar.show_files = true;
+            st.cfg.bar.show_converter = true;
+            st.cfg.home.stash = true;
+            st.cfg.bar.hide_idle_pill = true;
+            st.vpn = crate::incy::Vpn::On;
+            st.code = None;
+            st.shot = None;
+            st.timer = None;
+            return Some(vec![]);
         }
         "bar" => return Some(vec![]),
         "localsend" | "airdrop" | "transfer" => What::Parcel,
@@ -464,6 +486,32 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     });
     out
 }
+fn paint_dock_icons(gfx: &Rc<Gfx>, st: &State, scale: f32) -> Result<(u32, u32, Vec<u8>)> {
+    let sh = &gfx.shared;
+    let ctx = Ctx { apps: 6, monitor: 1, w: 1920.0, h: 1080.0 };
+    let items = [Island::Convert, Island::Stash, Island::Files, Island::Sync, Island::Vpn];
+    let gap = 12.0;
+    let pad_x = 22.0;
+    let pad_y = 18.0;
+    let sizes: Vec<(f32, f32)> = items.iter().map(|i| views::bar::size(st, sh, ctx, *i)).collect();
+    let total_w: f32 = sizes.iter().map(|s| s.0).sum::<f32>() + gap * (items.len() - 1) as f32;
+    let max_h: f32 = sizes.iter().map(|s| s.1).fold(40.0, f32::max);
+    let (w, h) = (total_w + pad_x * 2.0, max_h + pad_y * 2.0);
+    let (pw, ph) = ((w * scale).ceil() as u32, (h * scale).ceil() as u32);
+    let px = gfx.offscreen(pw, ph, scale, |p| {
+        p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0xd84315)), (1.0, rgb(0xef6c00))], true);
+        let mut x = pad_x;
+        for (&i, &(iw, ih)) in items.iter().zip(sizes.iter()) {
+            let r = rect(x, pad_y + (max_h - ih) * 0.5, iw, ih);
+            let what = What::Island(i);
+            glass(p, st, r, views::radius(&what, r.h));
+            view(p, st, ctx, &what, r);
+            x += iw + gap;
+        }
+    })?;
+    Ok((pw, ph, px))
+}
+
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
