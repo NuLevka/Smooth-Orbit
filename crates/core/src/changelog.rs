@@ -35,11 +35,26 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 pub const NOTES: &[Note] = &[
     Note {
         version: "1.0.5", build: "1.0.5", date: "2026-12-28", kind: "Patch",
-        title_ru: "Halo Battery и Circularity в комплекте", title_en: "Bundled Halo Battery and Circularity",
-        added_ru: &["Полные архивы обеих редакций включают монитор батарей и конвертер с FFmpeg."],
-        added_en: &["Both full editions include the battery monitor and converter with FFmpeg."],
-        improved_ru: &["Панель запускает Halo Battery, конвертация работает без установки .NET."],
-        improved_en: &["Orbit starts Halo Battery and conversion uses the bundled runtime."],
+        title_ru: "Встроенные модули: Halo, Circularity, CPU Temp и Syncthing",
+        title_en: "Bundled Halo, Circularity, CPU Temp and Syncthing",
+        added_ru: &[
+            "Halo Battery 2.1.1, Circularity 0.8.1, FFmpeg и среда .NET в полных архивах обеих редакций.",
+            "CPU Temp и официальный установщик PawnIO 2.2.0 в комплекте; Syncthing 2.2.0 в Enhanced.",
+            "Встроенные предпросмотр файлов, сохранение из буфера и список серверов Incy без Python.",
+        ],
+        added_en: &[
+            "Halo Battery 2.1.1, Circularity 0.8.1, FFmpeg and .NET runtime in both Full packages.",
+            "Bundled CPU Temp with official PawnIO 2.2.0 installer; Syncthing 2.2.0 in Enhanced.",
+            "Built-in file preview, clipboard save and Incy server list without Python.",
+        ],
+        improved_ru: &[
+            "Панель управляет встроенным монитором Halo в отдельном профиле и не мешает сторонней копии.",
+            "Обновление с 1.0.4 использует компактный ZIP с проверкой Orbit-Runtime.zip; с 1.0.5 обновлятор берёт Full.",
+        ],
+        improved_en: &[
+            "Orbit manages the built-in Halo monitor in an isolated profile without stopping an external copy.",
+            "Upgrades from 1.0.4 use a compact ZIP with verified Orbit-Runtime.zip; from 1.0.5 the updater downloads Full.",
+        ],
         fixed_ru: &[], fixed_en: &[],
     },
     Note {

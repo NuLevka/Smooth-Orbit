@@ -1,5 +1,6 @@
 // .NET Framework launcher. Unpack only to a new, protected Program Files directory.
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
@@ -41,6 +42,13 @@ class Setup
                 if (test || child.ExitCode == 2) Directory.Delete(dir, true);
                 return child.ExitCode == 2 ? 0 : child.ExitCode;
             }
+        }
+        catch (Win32Exception ex)
+        {
+            if (ex.NativeErrorCode == 1223) return 0;
+            if (!test) MessageBox.Show(ex.Message, "CPU Temp");
+            else Console.Error.WriteLine(ex);
+            return 1;
         }
         catch (Exception e)
         {

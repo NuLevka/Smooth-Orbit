@@ -97,31 +97,43 @@ impl App {
                 self.dirty |= topic::VIEW;
                 let link=self.link.clone();
                 let result=std::thread::Builder::new().name("syncthing".into()).spawn(move || {
-                    use std::{os::windows::process::CommandExt,process::{Command,Stdio}};
+                    use std::{ffi::OsStr,os::windows::process::CommandExt,process::{Command,Stdio}};
                     let local = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
                     let bundled = util::data_dir().join("Tools").join("syncthing-windows-amd64-v2.2.0").join("syncthing.exe");
-                    let mut cmd=Command::new(bundled);
+                    let profile = util::data_dir().join("SyncProfile");
                     // Never migrate an existing user's database. For a fresh install,
-                    // start the bundled server only on an explicit click.
+                    // start the bundled server only on an explicit click; if it is already
+                    // running (serve exits non-zero with existing config.xml), open its GUI.
                     let external=local.join(r"Syncthing\config.xml").is_file()
                         || std::env::var_os("STHOMEDIR").is_some() || std::env::var_os("STCONFDIR").is_some();
-                    if external {
-                        cmd.arg("browser");
-                    } else {
-                        cmd.arg("--home").arg(util::data_dir().join("SyncProfile")).args(["serve","--no-upgrade"]);
-                    }
-                    let code=cmd.current_dir(util::data_dir()).creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
-                        .spawn().ok().map(|mut child|{
-                            let deadline=Instant::now()+Duration::from_secs(3);
-                            loop {
-                                match child.try_wait(){
-                                    Ok(Some(status))=>break status.code().unwrap_or(1),
-                                    Ok(None) if Instant::now()<deadline=>std::thread::sleep(Duration::from_millis(100)),
-                                    Ok(None)=>break 0,
-                                    Err(_)=>break 8,
+                    let run = |args: &[&OsStr], wait_secs: u64, keep_running: bool| -> i32 {
+                        Command::new(&bundled).args(args).current_dir(util::data_dir())
+                            .creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+                            .spawn().ok().map(|mut child| {
+                                let deadline = Instant::now() + Duration::from_secs(wait_secs);
+                                loop {
+                                    match child.try_wait() {
+                                        Ok(Some(status)) => break status.code().unwrap_or(1),
+                                        Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+                                        Ok(None) if keep_running => break 0,
+                                        _ => { let _ = child.kill(); let _ = child.wait(); break 8; }
+                                    }
                                 }
-                            }
-                        }).unwrap_or(-1);
+                            }).unwrap_or(-1)
+                    };
+                    let code = if external {
+                        run(&[OsStr::new("browser")], 15, false)
+                    } else {
+                        let serve = run(&[
+                            OsStr::new("--home"), profile.as_os_str(),
+                            OsStr::new("serve"), OsStr::new("--no-upgrade"),
+                        ], 3, true);
+                        if serve != 0 && serve != -1 && profile.join("config.xml").is_file() {
+                            run(&[OsStr::new("--home"), profile.as_os_str(), OsStr::new("browser")], 15, false)
+                        } else {
+                            serve
+                        }
+                    };
                     link.send(jobs::Msg::SyncDone(code));
                 });
                 if result.is_err(){ self.st.sync_state=0; self.say("Syncthing","Не удалось запустить проверку"); }

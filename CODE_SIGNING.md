@@ -9,8 +9,8 @@
 Проверить подлинность скачанного архива или `smooth.exe` можно командой GitHub CLI:
 
 ```powershell
-gh attestation verify Smooth-Orbit-Standard.zip --repo NuLevka/Smooth-Orbit
-gh attestation verify Smooth-Orbit-Enhanced.zip --repo NuLevka/Smooth-Orbit
+gh attestation verify Smooth-Orbit-Standard-Full.zip --repo NuLevka/Smooth-Orbit
+gh attestation verify Smooth-Orbit-Enhanced-Full.zip --repo NuLevka/Smooth-Orbit
 ```
 
 ## Code Signing (SignPath Foundation)
@@ -23,7 +23,8 @@ Free code signing is provided by [SignPath.io](https://signpath.io/), certificat
   - `smooth.exe` — основная оболочка панели (Rust / MSVC);
   - `Silky\send.exe` — модуль LocalSend v2 (Go);
   - `Silky\Silky.dll` — мост конвертации (.NET 10).
-- **НЕ включены и НЕ подписываются этим проектом:** сторонние программы (`Everything`, `LocalSend` desktop/mobile, `Circularity`, `Halo Battery`, `Syncthing`, `Obsidian`, `Incy VPN`, `PowerToys`, `PasteIntoFile`).
+- **Включены неизменёнными с проверкой SHA-256 (не подписываются этим проектом):** `PawnIO_setup.exe` (с оригинальной подписью автора), `ffmpeg.exe`, `hidapi.dll` и `Syncthing 2.2.0` (только в `Enhanced`).
+- **Не включены в комплект:** сторонние приложения (`Everything`, `LocalSend` desktop/mobile, `Obsidian`, `Incy VPN`, `PowerToys`).
 
 ### Team & Roles / Роли
 

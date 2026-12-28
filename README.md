@@ -22,7 +22,7 @@
 **Smooth Orbit** is an independent GPL-3.0 fork of [Smooth](https://github.com/fursonek/smooth) by **Nulevka** for Windows 11 x64. It replaces or complements the taskbar with floating glass islands: centered app dock, dynamic pill (media/timer/notifications/2FA codes), independent system meters (RAM, CPU, GPU, Network, Disk), AI usage rings & 7-day chart, clipboard stash, **Halo Battery** peripheral monitor, built-in **LocalSend v2** two-way file transfer, unified RGB/HEX accent picker, and draggable settings.
 
 - **Standard** (`Smooth-Orbit-Standard-Full.zip`) — standalone desktop panel with all core features, LocalSend v2, and optional Incy VPN integration.
-- **Enhanced** (`Smooth-Orbit-Enhanced-Full.zip`) — everything in Standard plus optional **Syncthing** launcher and guides (`LAN.txt`, `Server.txt`) for building a private cross-device **AI-Memory** (Obsidian + Syncthing) vault for AI coding assistants.
+- **Enhanced** (`Smooth-Orbit-Enhanced-Full.zip`) — everything in Standard plus bundled **Syncthing 2.2.0** and guides (`LAN.txt`, `Server.txt`) for building a private cross-device **AI-Memory** (Obsidian + Syncthing) vault for AI coding assistants.
 - **Install**: download a ZIP from [Releases](https://github.com/NuLevka/Smooth-Orbit/releases/latest), verify its SHA-256 against `SHA256SUMS.txt`, extract into a clean folder, and run `Install.cmd` (CPU Temp requests elevation). Full setup commands, firewall rules, and update safety table are below.
 - **Attribution**: based on [fursonek/smooth](https://github.com/fursonek/smooth). Source and build instructions: [BUILD.md](BUILD.md) · [NOTICE.md](NOTICE.md).
 
