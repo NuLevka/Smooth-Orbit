@@ -1,9 +1,9 @@
 <p align="center"><img src="docs/logo.png" width="92" alt="Smooth Orbit"></p>
 <h1 align="center">Smooth Orbit</h1>
-<p align="center">Модульная плавающая панель задач и док для Windows 11 · x64 · v1.0.3</p>
+<p align="center">Модульная плавающая панель задач и док для Windows 11 · x64 · v1.0.4</p>
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-11%20x64-0078D4?style=flat-square" alt="Windows 11 x64">
-  <img src="https://img.shields.io/badge/Release-v1.0.3-FF791A?style=flat-square" alt="Release v1.0.3">
+  <img src="https://img.shields.io/badge/Release-v1.0.4-FF791A?style=flat-square" alt="Release v1.0.4">
   <img src="https://img.shields.io/badge/License-GPL--3.0-4C8DFF?style=flat-square" alt="GPL-3.0">
 </p>
 <p align="center">
@@ -159,7 +159,11 @@ winget install --id Obsidian.Obsidian -e
 
 #### Дополнительно (по желанию)
 
-- **Температура CPU на ПК (без прав админа и драйверов ядра):** температура GPU (NVIDIA, AMD, Intel) работает автоматически через NVML и Windows WDDM. Для температуры CPU на настольных ПК (где ACPI часто отдаёт статическую заглушку) можно запустить **HWiNFO64** с включённой опцией *Shared Memory*, **MSI Afterburner** или **Core Temp** — Smooth Orbit прочитает данные напрямую из общей памяти.
+- **Раскладка клавиатуры.** Рядом с часами виден язык активного окна. Нажми на код языка для перехода к настройкам Windows. Отключить индикатор можно в настройках панели.
+- **Температура CPU.** Скачай [CPU-Temp.exe](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.0.4/CPU-Temp.exe) отдельно для любой редакции. Запусти из своей учётной записи администратора, подтверди UAC и установку драйвера [PawnIO 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0), если его ещё нет. В системном виджете выбери «Температура ЦП» → «В плашке» или «Везде». Дополнительные приложения мониторинга не нужны.
+  - Модуль запускается с повышенными правами при входе через Планировщик и каждые две секунды передаёт максимальную температуру датчиков CPU через HKCU. Через восемь секунд без обновления Orbit вернётся к доступным источникам HWiNFO64, MSI Afterburner, Core Temp или ACPI. Поддержка зависит от процессора и драйвера.
+  - Для отключения запусти CPU-Temp.exe повторно и выбери «Нет». Путь к оставшейся папке будет показан после удаления задачи. PawnIO можно удалить отдельно через установленные приложения, если другие программы его не используют. Стандартная установка Orbit и автообновление не устанавливают модуль или драйвер.
+
 - **Incy VPN** ([incy.cc](https://incy.cc/) · [GitHub Releases](https://github.com/INCY-DEV/incy-platforms/releases)) + **Python 3** (`winget install --id Python.Python.3.13 -e` · [python.org](https://www.python.org/downloads/)) — управление VPN и выбор серверов прямо с панели (установи клиент, добавь свой профиль, закрой Incy через трей, затем включи интеграцию в `Install.cmd`).
 - **Microsoft PowerToys** (`winget install --id Microsoft.PowerToys -e` · [GitHub Releases](https://github.com/microsoft/PowerToys/releases)) — быстрый предпросмотр файлов (Peek) из результатов поиска.
 - **PasteIntoFile `v5.6.2`** ([GitHub v5.6.2](https://github.com/eltos/PasteIntoFile/releases/tag/v5.6.2)) — быстрая вставка из буфера прямо в папку (положи `PasteIntoFile-5.6.2\PasteIntoFile.exe` рядом с `smooth.exe`).

@@ -458,6 +458,7 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("System widget"), &m_sub, tr("Configure"), Act::Open(What::Settings(Page::Meters)));
             l.toggle(tr("Visible in LocalSend"), tr("Ask before saving to Downloads"), cfg.bar.receive_files, |c| c.bar.receive_files ^= true);
             l.toggle(tr("Files"), "", cfg.bar.show_files, |c| c.bar.show_files ^= true);
+            l.toggle(tr("Keyboard layout"), tr("Show the input language next to the clock"), cfg.bar.show_input_language, |c| c.bar.show_input_language ^= true);
             l.toggle("Halo Battery", "", cfg.bar.show_halo, |c| c.bar.show_halo ^= true);
             if cfg.bar.show_halo {
                 l.toggle(tr("Halo Battery inside status"), tr("Show device rings inside the right status pill"), cfg.bar.halo_in_status, |c| c.bar.halo_in_status ^= true);
@@ -526,7 +527,7 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             if (m.cpu && m.cpu_temp != TempShow::Off) || (m.gpu && m.gpu_temp != TempShow::Off) {
-                l.note(tr("GPU temperature works automatically (NVIDIA, AMD, Intel). Desktop CPU temperature uses HWiNFO64 (Shared Memory), MSI Afterburner, Core Temp, or ACPI thermal zones — no admin rights or kernel drivers required."));
+                l.note(tr("CPU Temp.exe is optional and requires PawnIO and admin rights. Existing monitoring tools and ACPI are also supported."));
             }
             if m.mode == MeterLayout::Combined {
                 l.toggle(tr("Dividers between blocks"), "", m.show_separators, |c| c.meters.show_separators ^= true);
@@ -802,6 +803,10 @@ fn rows(l: &mut List, p: Page) {
                             }
                             crate::updater::UpdateState::Error(msg) => {
                                 l.button(tr("Update failed"), msg, tr("Retry"), Act::CheckUpdate);
+                                let log = smooth_platform::util::data_dir().join("update.log");
+                                if log.is_file() {
+                                    l.button(tr("Open update log"), "update.log", tr("Open"), Act::Url(log.to_string_lossy().into_owned()));
+                                }
                                 l.button(tr("Open Releases"), repo, tr("Open"), Act::Url(format!("https://github.com/{repo}/releases")));
                             }
                             crate::updater::UpdateState::Idle => {

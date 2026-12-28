@@ -691,3 +691,10 @@ Everywhere = Везде
 GPU temperature works automatically (NVIDIA, AMD, Intel). Desktop CPU temperature uses HWiNFO64 (Shared Memory), MSI Afterburner, Core Temp, or ACPI thermal zones — no admin rights or kernel drivers required. = Температура GPU работает сразу (NVIDIA, AMD, Intel). Для CPU на ПК используется HWiNFO64 (Shared Memory), MSI Afterburner, Core Temp или ACPI-датчики — без прав администратора и драйверов ядра.
 For desktop CPU temp, run HWiNFO64 (Shared Memory), MSI Afterburner, or Core Temp = Для t° CPU на ПК запусти HWiNFO64 (Shared Memory), MSI Afterburner или Core Temp
 Reliable in-app updates with installer monitoring, error reporting, and safe process shutdown. = Надёжное обновление внутри приложения с контролем установщика, показом ошибок и корректным закрытием процессов.
+
+Keyboard layout = Раскладка клавиатуры
+Win+Space to switch = Win+Пробел для смены
+Show the input language next to the clock = Показывать язык ввода рядом с часами
+Open update log = Открыть журнал обновления
+CPU Temp.exe is optional and requires PawnIO and admin rights. Existing monitoring tools and ACPI are also supported. = Для CPU Temp.exe нужны драйвер PawnIO и права администратора. Также поддерживаются установленные программы мониторинга и ACPI.
+Download CPU Temp.exe from Releases or use an existing CPU monitor = Скачай CPU Temp.exe из релизов или запусти установленную программу мониторинга

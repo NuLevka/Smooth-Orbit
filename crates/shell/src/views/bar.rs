@@ -560,6 +560,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
                 }
             });
+            if st.cfg.bar.show_input_language && !st.input_language.is_empty() {
+                chunk(f, tr("Keyboard layout"), format!("{} · {}", st.input_language, tr("Win+Space to switch")),
+                    Act::Url("ms-settings:regionlanguage".into()), true, &mut |f| {
+                        f.sized(&st.input_language, "ENG", 12.5, 600, c.text);
+                    });
+            }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, "Календарь", now, Act::Toggle(What::Home), false, &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);

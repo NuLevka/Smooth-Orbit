@@ -36,6 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Tick {
     SyncReset,
     Minute,
+    InputLanguage,
     Second,
     Stats,
     /// Something the pill shows has run out.
@@ -471,6 +472,13 @@ impl App {
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network);
         let meters_on = self.st.cfg.meters.any_enabled() || self.st.cfg.bar.order.iter().any(measured);
+        if self.visible && self.st.cfg.bar.show_input_language && self.st.cfg.bar.order.contains(&Island::Status) {
+            if !self.waiting(Tick::InputLanguage) {
+                self.after(Tick::InputLanguage, 0);
+            }
+        } else {
+            self.cancel(Tick::InputLanguage);
+        }
         let stats = should_poll_stats(
             self.visible,
             self.game,
@@ -528,6 +536,16 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::InputLanguage => {
+                if !self.visible || !self.st.cfg.bar.show_input_language { return; }
+                if let Some(language) = keys::input_language() {
+                    if self.st.input_language != language {
+                        self.st.input_language = language;
+                        self.dirty |= topic::CLOCK;
+                    }
+                }
+                self.after(Tick::InputLanguage, 400);
+            }
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;

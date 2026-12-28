@@ -255,6 +255,7 @@ pub struct Bar {
     pub show_files: bool,
     pub receive_files: bool,
     pub show_sync: bool,
+    pub show_input_language: bool,
     pub show_halo: bool,
     pub halo_in_status: bool,
     /// Minutes before sleeping Halo Battery devices hide (0 = never hide).
@@ -554,6 +555,7 @@ impl Default for Bar {
             show_files: true,
             receive_files: false,
             show_sync: false,
+            show_input_language: true,
             show_halo: true,
             halo_in_status: true,
             halo_timeout_min: 30,

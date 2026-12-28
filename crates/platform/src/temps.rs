@@ -1,6 +1,6 @@
-//! Zero-admin, zero-kernel-driver temperature readers.
+//! Orbit runs unprivileged. Optional CPU Temp supplies fresh readings via HKCU.
 //!
-//! Priority for CPU temperature:
+//! Fallback priority after CPU Temp:
 //!   1. HWiNFO64 shared memory (`Global\HWiNFO_SENS_SM2` / `Local\HWiNFO_SENS_SM2`)
 //!   2. MSI Afterburner shared memory (`MAHMSharedMemory` / `Global\MAHMSharedMemory`)
 //!   3. Core Temp shared memory (`CoreTempMappingObjectEx` / `CoreTempMappingObject`)
@@ -400,15 +400,35 @@ pub struct TempSampler {
     acpi_live: bool,
 }
 
+fn orbit_sample(value: &str, now: u64) -> Option<u32> {
+    let (time, degrees) = value.split_once(':')?;
+    let age = now.checked_sub(time.parse().ok()?)?;
+    let temp: u32 = degrees.parse().ok()?;
+    (age <= 8 && is_valid_temp(temp as f64)).then_some(temp)
+}
+
+#[test]
+fn orbit_sample_rejects_stale_future_and_invalid_data() {
+    assert_eq!(orbit_sample("92:62", 100), Some(62));
+    for bad in ["91:62", "101:62", "99:999", "99:0", "99:", ""] {
+        assert_eq!(orbit_sample(bad, 100), None);
+    }
+}
+
 impl TempSampler {
     pub fn sample(&mut self, hw_gpu: Option<u32>) -> Readings {
-        let mut cpu = None;
-        let mut cpu_source = None;
+        let mut cpu = crate::util::reg_text(
+            windows::Win32::System::Registry::HKEY_CURRENT_USER, r"Software\SmoothOrbit\CpuTemp", "Sample",
+        ).and_then(|value| {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?;
+            orbit_sample(&value, now.as_secs())
+        });
+        let mut cpu_source = cpu.map(|_| "CPU Temp");
         let mut sh_gpu = None;
 
         if let Some(m) = MappedMemory::open(&[r"Global\HWiNFO_SENS_SM2", r"Local\HWiNFO_SENS_SM2"]) {
             let (c, g) = parse_hwinfo(m.bytes());
-            if c.is_some() {
+            if cpu.is_none() && c.is_some() {
                 cpu = c;
                 cpu_source = Some("HWiNFO64");
             }
@@ -429,7 +449,7 @@ impl TempSampler {
             }
         }
         if cpu.is_none() {
-            if let Some(m) = MappedMemory::open(&["CoreTempMappingObjectEx", "CoreTempMappingObject"]) {
+            if let Some(m) = MappedMemory::open(&["CoreTempMappingObjectEx", r"Global\CoreTempMappingObjectEx", "CoreTempMappingObject", r"Global\CoreTempMappingObject"]) {
                 if let Some(c) = parse_coretemp(m.bytes()) {
                     cpu = Some(c);
                     cpu_source = Some("Core Temp");

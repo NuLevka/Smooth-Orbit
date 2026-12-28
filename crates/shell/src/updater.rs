@@ -344,6 +344,46 @@ fn summarize_installer_failure(code: Option<i32>, log: &str) -> String {
     }
 }
 
+fn spawn_installer(install_ps1: &Path, work_dir: &Path, log_path: &Path) -> std::io::Result<std::process::Child> {
+    let (stdout_io, stderr_io) = match OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(log_path)
+    {
+        Ok(out_file) => match out_file.try_clone() {
+            Ok(err_file) => (Stdio::from(out_file), Stdio::from(err_file)),
+            Err(_) => (Stdio::from(out_file), Stdio::null()),
+        },
+        Err(_) => (Stdio::null(), Stdio::null()),
+    };
+
+    Command::new(powershell_exe())
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            &install_ps1.to_string_lossy(),
+            "-Update",
+        ])
+        .current_dir(work_dir)
+        .creation_flags(installer_creation_flags())
+        .stdin(Stdio::null())
+        .stdout(stdout_io)
+        .stderr(stderr_io)
+        .spawn()
+}
+
+fn wait_installer(child: &mut std::process::Child, timeout: Duration) -> std::io::Result<Option<std::process::ExitStatus>> {
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? { return Ok(Some(status)); }
+        if started.elapsed() >= timeout { return Ok(None); }
+        std::thread::sleep(INSTALLER_POLL);
+    }
+}
+
 pub fn download_and_install(info: ReleaseInfo, link: Link) {
     cleanup_stale_stages(&std::env::temp_dir(), STALE_STAGE_AGE);
 
@@ -437,35 +477,7 @@ pub fn download_and_install(info: ReleaseInfo, link: Link) {
     let data_dir = util::data_dir();
     let _ = std::fs::create_dir_all(&data_dir);
     let log_path = data_dir.join("update.log");
-    let (stdout_io, stderr_io) = match OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(&log_path)
-    {
-        Ok(out_file) => match out_file.try_clone() {
-            Ok(err_file) => (Stdio::from(out_file), Stdio::from(err_file)),
-            Err(_) => (Stdio::from(out_file), Stdio::null()),
-        },
-        Err(_) => (Stdio::null(), Stdio::null()),
-    };
-
-    let mut child = match Command::new(&ps)
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            &install_ps1.to_string_lossy(),
-            "-Update",
-        ])
-        .current_dir(work_dir)
-        .creation_flags(installer_creation_flags())
-        .stdin(Stdio::null())
-        .stdout(stdout_io)
-        .stderr(stderr_io)
-        .spawn()
-    {
+    let mut child = match spawn_installer(&install_ps1, work_dir, &log_path) {
         Ok(c) => c,
         Err(e) => {
             let _ = std::fs::remove_dir_all(&stage);
@@ -474,37 +486,26 @@ pub fn download_and_install(info: ReleaseInfo, link: Link) {
         }
     };
 
-    let started = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                // Brief grace period in case a graceful quit signal is already shutting us down.
-                std::thread::sleep(Duration::from_millis(500));
-                let log_bytes = std::fs::read(&log_path).unwrap_or_default();
-                let log_text = String::from_utf8_lossy(&log_bytes);
-                let _ = std::fs::remove_dir_all(&stage);
-                let msg = summarize_installer_failure(status.code(), &log_text);
-                link.send(Msg::UpdateState(UpdateState::Error(msg)));
-                return;
-            }
-            Ok(None) => {
-                if started.elapsed() >= INSTALLER_TIMEOUT {
-                    let log_bytes = std::fs::read(&log_path).unwrap_or_default();
-                    let log_text = String::from_utf8_lossy(&log_bytes);
-                    let msg = match first_meaningful_line(&log_text) {
-                        Some(line) => format!("Installer timed out: {line}"),
-                        None => "Installer timed out — see update.log".into(),
-                    };
-                    link.send(Msg::UpdateState(UpdateState::Error(msg)));
-                    return;
-                }
-                std::thread::sleep(INSTALLER_POLL);
-            }
-            Err(e) => {
-                let _ = std::fs::remove_dir_all(&stage);
-                link.send(Msg::UpdateState(UpdateState::Error(format!("Installer monitor error: {e}"))));
-                return;
-            }
+    match wait_installer(&mut child, INSTALLER_TIMEOUT) {
+        Ok(Some(status)) => {
+            // A successful restart normally exits Orbit before this point.
+            std::thread::sleep(Duration::from_millis(500));
+            let bytes = std::fs::read(&log_path).unwrap_or_default();
+            let msg = summarize_installer_failure(status.code(), &String::from_utf8_lossy(&bytes));
+            let _ = std::fs::remove_dir_all(&stage);
+            link.send(Msg::UpdateState(UpdateState::Error(msg)));
+        }
+        Ok(None) => {
+            let bytes = std::fs::read(&log_path).unwrap_or_default();
+            let msg = match first_meaningful_line(&String::from_utf8_lossy(&bytes)) {
+                Some(line) => format!("Installer timed out: {line}"),
+                None => "Installer timed out — see update.log".into(),
+            };
+            link.send(Msg::UpdateState(UpdateState::Error(msg)));
+        }
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&stage);
+            link.send(Msg::UpdateState(UpdateState::Error(format!("Installer monitor error: {e}"))));
         }
     }
 }
@@ -512,6 +513,28 @@ pub fn download_and_install(info: ReleaseInfo, link: Link) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn real_powershell_installer() {
+        let dir = std::env::temp_dir().join(format!("Orbit test {} {}", std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir(&dir).unwrap();
+        let script = dir.join("Install.ps1");
+        let log = dir.join("update.log");
+        for (body, expected) in [("exit 0", 0), ("exit 7", 7)] {
+            std::fs::write(&script, format!("param([switch]$Update)\nif (!$Update) {{ exit 8 }}\nWrite-Output orbit-test\n{body}")).unwrap();
+            let mut child = spawn_installer(&script, &dir, &log).unwrap();
+            assert_eq!(wait_installer(&mut child, Duration::from_secs(30)).unwrap().unwrap().code(), Some(expected));
+            assert!(std::fs::read_to_string(&log).unwrap().contains("orbit-test"));
+        }
+        std::fs::write(&script, "param([switch]$Update)\nStart-Sleep -Seconds 30").unwrap();
+        let mut child = spawn_installer(&script, &dir, &log).unwrap();
+        let result = wait_installer(&mut child, Duration::from_millis(500));
+        let _ = child.kill();
+        child.wait().unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(result.unwrap().is_none());
+    }
 
     #[test]
     fn trusted_github_urls() {

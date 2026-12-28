@@ -349,7 +349,7 @@ fn draw_meter_block(ui: &mut Ui, mut a: Rect, m: Meter, compact: bool, detailed:
             if temp.is_none() && m == Meter::Cpu {
                 let s = ui.spot(pill, tr("CPU temperature"), 7.0, Act::None);
                 s.glow = None;
-                s.tip = Some(tr("For desktop CPU temp, run HWiNFO64 (Shared Memory), MSI Afterburner, or Core Temp").into());
+                s.tip = Some(tr("Download CPU Temp.exe from Releases or use an existing CPU monitor").into());
             } else if let (Some(t), Meter::Cpu, Some(src)) = (temp, m, st.stats.cpu_temp_source) {
                 let s = ui.spot(pill, tr("CPU temperature"), 7.0, Act::None);
                 s.glow = None;

@@ -34,6 +34,16 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.0.4", build: "1.0.4", date: "2026-12-28", kind: "Patch",
+        title_ru: "Раскладка и датчик CPU Temp", title_en: "Keyboard layout and CPU Temp",
+        added_ru: &["Раскладка активного окна рядом с часами. Отдельный модуль CPU Temp доступен в релизе."],
+        added_en: &["Active input language beside the clock. Optional CPU Temp download in Releases."],
+        improved_ru: &["При ошибке обновления можно открыть журнал."],
+        improved_en: &["Open the installer log after an update failure."],
+        fixed_ru: &["Чтение глобальной общей памяти Core Temp."],
+        fixed_en: &["Read global Core Temp mappings."],
+    },
+    Note {
         version: "1.0.3",
         build: "1.0.3",
         date: "2026-12-28",
