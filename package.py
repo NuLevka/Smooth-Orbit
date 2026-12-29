@@ -23,6 +23,7 @@ RES = [
     'docs/logo.png', 'docs/settings-look.png', 'docs/dock.png',
     'docs/localsend.png', 'docs/converter.png', 'docs/about.png',
     'docs/installer.png', 'docs/modules.png', 'docs/ai.png',
+    'docs/home.png', 'docs/start.png', 'docs/clips.png',
 ]
 EXTRA = ['Syncthing.md', 'LAN.txt', 'Server.txt']
 CORE_BINS = ['smooth.exe', 'OrbitTools.exe']
