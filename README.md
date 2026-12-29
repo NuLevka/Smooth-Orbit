@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square)](https://github.com/NuLevka/Smooth-Orbit/releases/latest)
 [![Provenance](https://img.shields.io/badge/provenance-Sigstore-34d399?style=flat-square)](CODE_SIGNING.md)
 
-[**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe) · [Что нового в 1.3.3](RELEASE_NOTES.md) · [Все выпуски](https://github.com/NuLevka/Smooth-Orbit/releases) · [Сообщить об ошибке](https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml)
+[**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe) · [Что нового в 1.3.4](RELEASE_NOTES.md) · [Все выпуски](https://github.com/NuLevka/Smooth-Orbit/releases) · [Сообщить об ошибке](https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml)
 
 </div>
 
@@ -27,7 +27,7 @@
 2. Выбери профиль **Лёгкий старт (~5 МБ)** или **Полный набор (~153 МБ)**, либо отметь нужные модули вручную.
 3. После запуска открой **Настройки → Модули и фичи**, чтобы включать, дозагружать или удалять компоненты.
 
-<p align="center"><img src="docs/installer.png" width="560" alt="Модульный установщик Smooth Orbit 1.3.3"></p>
+<p align="center"><img src="docs/installer.png" width="560" alt="Модульный установщик Smooth Orbit 1.3.4"></p>
 
 ## 5 независимых модулей
 

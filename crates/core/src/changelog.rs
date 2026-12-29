@@ -34,6 +34,40 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.3.4",
+        build: "1.3.4",
+        date: "2026-12-29",
+        kind: "Patch",
+        title_ru: "Неподвижная панель при скриншотах, облачко синхронизации, склейка зарядки и поиск по пути",
+        title_en: "In-place clipboard hop, cloud sync icon, unified battery dedup and partial-path search",
+        added_ru: &[
+            "Поиск папок и файлов по неполному пути (с `/`, `\\` и пробелами) через Everything `path:` / `MATCH_PATH` и Windows Search.",
+            "Регрессионные тесты неподвижности панели при скриншотах/копировании, склейки проводных и беспроводных устройств и ранжирования путей.",
+        ],
+        added_en: &[
+            "Partial-path folder and file search (with `/`, `\\`, and spaces) via Everything `path:` / `MATCH_PATH` and Windows Search.",
+            "Regression tests for stationary bar layout on screenshot/copy, wired/wireless device deduplication and path ranking.",
+        ],
+        improved_ru: &[
+            "При скриншоте или копировании подпрыгивает и обновляется только круглая кнопка буфера обмена (с миниатюрой снимка внутри) — вся остальная панель остаётся неподвижной и не перерисовывается (`topic::STASH`).",
+            "Иконка синхронизации заменена на минималистичное облако Lucide `cloud` без стрелок — не путается с кнопкой конвертера.",
+            "Единая проверка включения источника Antigravity в `jobs.rs` при отсутствии явного флага в конфиге.",
+        ],
+        improved_en: &[
+            "Screenshots and copies now hop and update only the round Clipboard button in-place (with the thumbnail inside it) while the rest of the bar stays stationary (`topic::STASH`).",
+            "Replaced the Sync button icon with minimal Lucide `cloud` (no arrows) so it is clearly distinct from Converter.",
+            "Aligned Antigravity source auto-enable logic in `jobs.rs` when no explicit toggle flag is stored.",
+        ],
+        fixed_ru: &[
+            "Проводные и беспроводные записи одного устройства (например, мышь по кабелю и по 2.4 ГГц) снова объединяются в одну карточку с приоритетом активной зарядки.",
+            "Убран повтор подписи «Заряжается» на карточке устройства при отсутствии прогноза времени до 100%.",
+        ],
+        fixed_en: &[
+            "Wired and wireless entries for the same device (e.g., USB charging and 2.4 GHz dongle) now merge into a single card prioritizing the active charging reading.",
+            "Removed the duplicate charging label on device battery cards when no ETA to 100% is available yet.",
+        ],
+    },
+    Note {
         version: "1.3.3",
         build: "1.3.3",
         date: "2026-12-29",

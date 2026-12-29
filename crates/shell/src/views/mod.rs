@@ -40,6 +40,7 @@ pub mod topic {
     pub const PRIVACY: u32 = 1 << 20;
     pub const PILL: u32 = 1 << 21;
     pub const VIEW: u32 = 1 << 22;
+    pub const STASH: u32 = 1 << 23;
     pub const PLAYERS: u32 = 1 << 24;
     pub const ALL: u32 = u32::MAX;
 }
@@ -74,7 +75,7 @@ pub fn topics(w: &What) -> u32 {
     use smooth_core::config::Island as I;
     use topic::*;
     match w {
-        What::Island(I::Stash)=>PILL | LISTS | ICONS | VIEW,
+        What::Island(I::Stash) => STASH | LISTS | ICONS | VIEW,
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
         What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | VIEW,
         What::Island(I::Files | I::Convert | I::Sync | I::Vpn | I::Halo) => VIEW,
@@ -93,7 +94,7 @@ pub fn topics(w: &What) -> u32 {
         What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Code => PILL | VIEW,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
-        What::Shot => PILL | LISTS | ICONS | VIEW,
+        What::Shot => STASH | LISTS | ICONS | VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
         What::Quick(_) => SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER,
         What::Weather => WEATHER,
@@ -145,7 +146,6 @@ pub fn key(st: &State, w: &What) -> Key {
             },
             String::new(),
         ),
-        What::Island(I::Stash)=>(format!("stash{:?}",st.shot.map(|s|s.id).or(st.flash.map(|f|f.0))),String::new()),
         What::Island(i) => (format!("{i:?}"), String::new()),
         What::Player => ("player".into(),String::new()),
         What::Parcel => ("parcel".into(),st.parcel.page.clone()),
@@ -256,10 +256,10 @@ mod tests {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, russian: false, accent: None };
         let mut st = State::new(Default::default(), look);
         let music=key(&st,&What::Island(smooth_core::config::Island::Pill));
-        let idle=key(&st,&What::Island(smooth_core::config::Island::Stash));
-        st.shot=Some(Shot{id:42,until:std::time::Instant::now()+std::time::Duration::from_secs(3),away:false});
-        assert_eq!(change(&music,&key(&st,&What::Island(smooth_core::config::Island::Pill))),Change::InPlace);
-        assert_ne!(change(&idle,&key(&st,&What::Island(smooth_core::config::Island::Stash))),Change::InPlace);
+        let idle = key(&st, &What::Island(smooth_core::config::Island::Stash));
+        st.shot = Some(Shot { id: 42, until: std::time::Instant::now() + std::time::Duration::from_secs(3), away: false });
+        assert_eq!(change(&music, &key(&st, &What::Island(smooth_core::config::Island::Pill))), Change::InPlace);
+        assert_eq!(change(&idle, &key(&st, &What::Island(smooth_core::config::Island::Stash))), Change::InPlace);
         st.shot=None;
         st.tab=Tab::Notes;
         let home = key(&st, &What::Home);

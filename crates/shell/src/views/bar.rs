@@ -11,6 +11,7 @@ use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, tr, weekday_short};
 use smooth_core::{rect, Rect};
 
+#[cfg(test)]
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
 /// The sprite of the mark, among those of the apps.
@@ -61,13 +62,7 @@ pub fn pill_height_base(st: &State) -> f32 {
 }
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     let base_h = island_height(st);
-    let h = if i == Island::Pill {
-        pill_height(st)
-    } else if i == Island::Stash && st.shot.is_some() {
-        pill_height_base(st)
-    } else {
-        base_h
-    };
+    let h = if i == Island::Pill { pill_height(st) } else { base_h };
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
@@ -86,9 +81,9 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
         s.alt = if i != Island::Apps { Act::Open(What::Menu(Menu::Island(i))) } else { Act::Open(What::Menu(Menu::Bar)) };
         s.detail = detail(st, i);
-        if i==Island::Stash {
-            s.take=st.shot.map(|s|s.id).or(st.flash.map(|f|f.0)).filter(|id|st.stash.get(*id).is_some());
-            s.alt=Act::Toggle(What::Clips);
+        if i == Island::Stash {
+            s.take = st.shot.map(|s| s.id).or(st.flash.map(|f| f.0)).filter(|id| st.stash.get(*id).is_some());
+            s.alt = Act::Toggle(What::Clips);
         }
         // Without words on it, it says them when pointed at.
         s.tip = if i==Island::Vpn {Some(st.vpn.tip().into())}
@@ -232,8 +227,8 @@ pub(super) fn stash_icon(ui: &Ui, r: Rect, ink: Color) {
 }
 
 pub(super) fn sync_icon(ui: &Ui, r: Rect, ink: Color) {
-    let size = (r.w.min(r.h) * 0.48).clamp(15.0, 24.0);
-    ui.p.svg_icon(r, size, 2.0, ink, super::lucide::REFRESH_CW);
+    let size = (r.w.min(r.h) * 0.50).clamp(15.0, 24.0);
+    ui.p.svg_icon(r, size, 2.0, ink, super::lucide::CLOUD);
 }
 
 pub(super) fn vpn_shield_icon(ui: &Ui, r: Rect, filled: bool, ink: Color) {
@@ -415,25 +410,27 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let day = Date::of(st.now);
     match i {
         Island::Pill => return pill(f, st,st.pill()),
-        Island::Stash=>{
-            if st.shot.is_some(){return pill(f,st,Pill::Shot)}
-            if let Some(item)=st.flash.and_then(|f|st.stash.get(f.0)){
-                use smooth_core::stash::StashKind;
-                let label=match &item.kind{
-                    StashKind::Files(_)=>"Файлы",StashKind::Image(_)=>"Изображение",
-                    StashKind::Text(_) if item.link().is_some()=>"Ссылка",_=>"Текст"
-                };
-                f.gap(7.);
-                f.add(28.,|ui,r|super::clips::tile(ui,item,r.center(28.,28.),8.));
-                f.gap(9.);
-                f.add(104.,|ui,r|{
-                    ui.text(label,rect(r.x,3.,r.w,18.),13.,600,c.text);
-                    ui.text("Скопировано",rect(r.x,20.,r.w,16.),11.5,400,c.dim);
-                });
-            }else{
-                let h = f.h;
-                f.add(h,|ui,r|stash_icon(ui,r,c.accent));
-            }
+        Island::Stash => {
+            let h = f.h;
+            f.add(h, |ui, r| {
+                let thumb = st
+                    .shot
+                    .filter(|s| !s.away)
+                    .and_then(|s| st.stash.get(s.id))
+                    .and_then(|it| it.face())
+                    .and_then(|p| st.icon(&format!("{}{p}", crate::icons::BIG)));
+                if let Some(b) = thumb {
+                    let inner = r.inset(5.0, 5.0);
+                    let rad = (inner.w / 2.0).min(11.0);
+                    ui.p.image(&b, inner, rad, 1.0);
+                    ui.p.stroke(inner, rad, 1.5, c.accent);
+                } else {
+                    stash_icon(ui, r, c.accent);
+                    if st.shot.is_some() || st.flash.is_some() {
+                        ui.p.stroke(r.inset(1.5, 1.5), (r.h / 2.0).min(26.0), 1.8, c.accent);
+                    }
+                }
+            });
             return;
         }
         Island::Halo=>{
@@ -1069,7 +1066,7 @@ pub fn music_color(st: &State) -> Color {
 pub fn shot_place(st: &State) -> Option<Rect> {
     let p = st.stash.get(st.shot?.id)?.picture?;
     let w = (SHOT_H * p.w as f32 / p.h.max(1) as f32).clamp(SHOT_H, 64.0).round();
-    Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
+    Some(rect(SHOT_GAP, (pill_height_base(st) - SHOT_H) / 2.0, w, SHOT_H))
 }
 
 fn pill(f: &mut Flow, st: &State, mode:Pill) {

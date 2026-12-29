@@ -824,6 +824,7 @@ Module is not installed yet = Модуль ещё не установлен
 Not installed locally = Не установлен локально
 Cohesive Lucide vector dock icons, perfectly circular utility buttons at every bar height and Settings reliability fixes. = Единые векторные иконки Lucide на панели, строго круглые кнопки при любой высоте и исправленные настройки.
 Streamlined popovers, polished AI limits, instant device battery ETA and spike protection, calmer animations and Extensions grouping. = Лаконичные окна, аккуратные лимиты ИИ, прогноз и защита скачков заряда, плавные анимации и группа «Расширения».
+In-place clipboard hop on screenshot/copy, clean cloud sync icon, unified wired/wireless battery dedup and partial-path search. = Прыжок только кнопки буфера при скриншоте, иконка облака, склейка проводной/беспроводной зарядки и поиск по части пути.
 Drop files or choose from PC = Перетащи файлы или выбери на ПК
 Photos = Фото
 Enable format groups in converter settings = Включи группы форматов в настройках конвертера

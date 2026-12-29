@@ -1,3 +1,13 @@
+## Smooth Orbit 1.3.4 · Windows 11 x64
+
+[**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.4/Smooth-Orbit-Setup.exe) · [Суммы SHA-256](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.4/SHA256SUMS.txt)
+
+- **Неподвижная панель при скриншотах и копировании.** Прыгает и обновляется только круглая кнопка буфера обмена (с миниатюрой снимка внутри); вся остальная панель не сдвигается и не перерисовывается (`topic::STASH`).
+- **Иконка синхронизации `cloud`.** Минималистичное облако Lucide `cloud` без стрелок вместо `refresh-cw`, чтобы кнопка не путалась с конвертером.
+- **Склейка проводной и беспроводной зарядки.** Записи одного устройства (по `vid` и базовому имени без суффиксов транспорта) снова объединяются в одну карточку с приоритетом активной зарядки; убран повтор подписи «Заряжается».
+- **Поиск по неполному пути.** Поддержка запросов с `/`, `\` и пробелами (`steamapp common`, `steamapps/common`) через Everything `path:` / `MATCH_PATH` и Windows Search `System.ItemPathDisplay`; улучшено ранжирование папок.
+- **Лимиты ИИ.** Исправлено автоопределение включённого источника Antigravity в `jobs.rs` при отсутствии явного флага в конфиге.
+
 ## Smooth Orbit 1.3.3 · Windows 11 x64
 
 [**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.3/Smooth-Orbit-Setup.exe) · [Суммы SHA-256](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.3/SHA256SUMS.txt)

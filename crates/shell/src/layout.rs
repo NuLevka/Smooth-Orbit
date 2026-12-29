@@ -211,7 +211,6 @@ pub fn preview(st:&State,sh:&Shared,ctx:&mut Ctx,grown:Option<(Island,(f32,f32))
         let h = match dock_grown {
             Some((i, s)) if i == p.kind => s.1,
             _ if p.kind == Island::Pill => bar::pill_height(st),
-            _ if p.kind == Island::Stash && st.shot.is_some() => pill_h,
             _ => base_h,
         };
         // Panels grow away from the edge.
@@ -626,6 +625,30 @@ mod tests {
         });
         let media = islands(&st, &sh, &mut ctx, None);
         assert!(media.iter().any(|i| i.0 == Island::Pill), "pill must appear when media plays");
+    }
+
+    #[test]
+    fn screenshot_and_copy_flash_do_not_move_any_bar_island() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        if !st.cfg.bar.order.contains(&Island::Stash) {
+            st.cfg.bar.order.push(Island::Stash);
+        }
+        st.cfg.home.stash = true;
+        let base = islands(&st, &sh, &mut ctx, None);
+        st.stash.push(
+            smooth_core::stash::StashKind::Image("shot.png".into()),
+            0,
+            Some(smooth_core::stash::Picture { w: 800, h: 600, bytes: 1024, shot: true }),
+        );
+        let id = st.stash.items[0].id;
+        st.shot = Some(crate::state::Shot { id, until: std::time::Instant::now() + std::time::Duration::from_secs(5), away: false });
+        let with_shot = islands(&st, &sh, &mut ctx, None);
+        assert_eq!(base, with_shot, "screenshot toast must not move or resize any bar island");
+        st.shot = None;
+        st.flash = Some((id, std::time::Instant::now() + std::time::Duration::from_secs(3)));
+        let with_flash = islands(&st, &sh, &mut ctx, None);
+        assert_eq!(base, with_flash, "copy flash toast must not move or resize any bar island");
     }
 
     #[test]

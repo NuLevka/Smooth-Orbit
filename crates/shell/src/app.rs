@@ -594,18 +594,26 @@ impl App {
             }
             Tick::Pill => {
                 let now = Instant::now();
+                let mut pill_dirty = false;
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
                     self.st.toast = None;
+                    pill_dirty = true;
                 }
                 if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
                     self.st.code = None;
+                    pill_dirty = true;
                     if self.soft && self.panel() == Some(&What::Code) {
                         self.close(false);
                     }
                 }
-                if self.st.flash.is_some_and(|(_,end)|end<=Instant::now()){self.st.flash=None;}
+                if self.st.flash.is_some_and(|(_, end)| end <= Instant::now()) {
+                    self.st.flash = None;
+                    self.dirty |= topic::STASH;
+                }
                 self.shot_expires();
-                self.dirty |= topic::PILL | topic::NOTES;
+                if pill_dirty {
+                    self.dirty |= topic::PILL | topic::NOTES;
+                }
             }
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
@@ -1129,7 +1137,20 @@ impl App {
                             _ => true,
                         });
                         let n = f.name.to_lowercase();
-                        h.score = if f.folder && n == key { 925 } else if f.folder && n.starts_with(&key) { 750 } else { 60 } - i as i32;
+                        let p = f.path.to_lowercase();
+                        let has_sep = key.contains(['/', '\\']);
+                        let norm = key.replace('/', "\\");
+                        let norm_trim = norm.trim_end_matches('\\');
+                        let leaf = norm_trim.rsplit(|c: char| c == '\\' || c.is_whitespace()).next().unwrap_or(&key);
+                        h.score = if f.folder && (n == leaf || (!norm_trim.is_empty() && has_sep && p.ends_with(norm_trim))) {
+                            925
+                        } else if f.folder && n.starts_with(leaf) {
+                            750
+                        } else if has_sep {
+                            200
+                        } else {
+                            60
+                        } - i as i32;
                         h
                     }));
                     crate::search::sort(&mut st.results);

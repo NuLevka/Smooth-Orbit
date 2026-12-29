@@ -4,6 +4,7 @@ use super::files::Hit;
 use std::{cell::RefCell, sync::OnceLock, time::{Duration,Instant}};
 use windows::{core::*,Win32::{Foundation::*,System::{DataExchange::COPYDATASTRUCT,LibraryLoader::GetModuleHandleW},UI::WindowsAndMessaging::*}};
 const COOKIE:usize=0x534D4F4F;
+const MATCH_PATH:u32=0x0000_0004;
 const CLASS:PCWSTR=w!("Smooth.Everything.Result.1");
 thread_local! { static RESPONSE:RefCell<Option<Vec<Hit>>>=const {RefCell::new(None)}; }
 
@@ -48,14 +49,14 @@ unsafe extern "system" fn receive(h:HWND,msg:u32,w:WPARAM,l:LPARAM)->LRESULT{
 }
 struct Reply(HWND);
 impl Drop for Reply {fn drop(&mut self){unsafe{let _=DestroyWindow(self.0);}}}
-fn query(target:HWND,q:&str)->Option<Vec<Hit>>{
+fn query(target:HWND,q:&str,flags:u32)->Option<Vec<Hit>>{
     unsafe {
         static READY:OnceLock<bool>=OnceLock::new();
         let hi=GetModuleHandleW(None).ok()?.into();
         if !*READY.get_or_init(|| RegisterClassW(&WNDCLASSW{lpfnWndProc:Some(receive),hInstance:hi,lpszClassName:CLASS,..Default::default()})!=0){return None}
         let reply=Reply(CreateWindowExW(Default::default(),CLASS,None,Default::default(),0,0,0,0,Some(HWND_MESSAGE),None,Some(hi),None).ok()?);
         RESPONSE.with(|r|r.take());
-        let header=[reply.0.0 as u32,COOKIE as u32,0,0,256];
+        let header=[reply.0.0 as u32,COOKIE as u32,flags,0,256];
         let mut buf:Vec<u8>=header.into_iter().flat_map(u32::to_le_bytes).collect();
         buf.extend(q.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
         let packet=COPYDATASTRUCT{dwData:2,cbData:buf.len() as u32,lpData:buf.as_mut_ptr().cast()};
@@ -71,18 +72,89 @@ fn query(target:HWND,q:&str)->Option<Vec<Hit>>{
         None
     }
 }
+fn split_tokens(q:&str)->(bool,Vec<&str>){
+    let q=q.trim();
+    let has_sep=q.contains(['/','\\']);
+    let tokens:Vec<&str>=if has_sep {
+        q.split(['/','\\']).map(str::trim).filter(|s|!s.is_empty()).collect()
+    } else {
+        q.split_whitespace().filter(|s|!s.is_empty()).collect()
+    };
+    (has_sep,tokens)
+}
+fn path_leaf_query(tokens:&[&str])->Option<String>{
+    if tokens.len()<2 {return None}
+    let quote=|s:&str|{
+        let clean=s.replace('"',"");
+        if clean.contains(' ') {format!("\"{clean}\"")} else {clean}
+    };
+    let mut parts:Vec<String>=tokens[..tokens.len()-1].iter().map(|t|format!("path:{}",quote(t))).collect();
+    parts.push(quote(tokens[tokens.len()-1]));
+    Some(parts.join(" "))
+}
+fn merge_hits(dst:&mut Vec<Hit>,more:Vec<Hit>){
+    for h in more {
+        if !dst.iter().any(|x|x.path.eq_ignore_ascii_case(&h.path)) {
+            dst.push(h);
+        }
+    }
+}
+fn ordered_in_path(path_low:&str,tokens:&[String])->bool{
+    let mut pos=0;
+    for t in tokens {
+        let Some(found)=path_low[pos..].find(t.as_str()) else {return false};
+        pos+=found+t.len();
+    }
+    true
+}
 fn rank(hits:&mut Vec<Hit>,q:&str,max:usize){
-    let key=q.to_lowercase();
+    let (has_sep,raw_tokens)=split_tokens(q);
+    let tokens:Vec<String>=raw_tokens.into_iter().map(|s|s.to_lowercase()).collect();
+    let leaf=tokens.last().map(|s|s.as_str()).unwrap_or("");
+    let norm_path=q.trim().replace('/',"\\").trim_end_matches('\\').to_lowercase();
     hits.sort_by_cached_key(|h|{
         let n=h.name.to_lowercase();
-        (n!=key,!n.starts_with(&key),!h.folder,n.len(),h.path.len())
+        let p=h.path.to_lowercase();
+        let ends_path=has_sep && !norm_path.is_empty() && (p.ends_with(&norm_path) || p==norm_path);
+        let in_order=tokens.len()<=1 || ordered_in_path(&p,&tokens);
+        (!ends_path,!in_order,n!=leaf,!n.starts_with(leaf),!h.folder,p.matches('\\').count(),n.len(),p.len())
     });
     hits.truncate(max)
 }
 pub fn search(q:&str,max:usize)->Option<Vec<Hit>>{
+    let q=q.trim();
     if q.is_empty() || q.len()>512 || q.contains('\0'){return None}
     let target=unsafe{FindWindowW(w!("EVERYTHING_TASKBAR_NOTIFICATION"),None)}.ok()?;
-    let mut hits=query(target,q)?;
+    let (has_sep,tokens)=split_tokens(q);
+    let norm=q.replace('/',"\\");
+    let norm_trim=norm.trim_end_matches('\\');
+    let mut hits=Vec::new();
+    if has_sep {
+        if let Some(pq)=path_leaf_query(&tokens){
+            if let Some(more)=query(target,&pq,0){merge_hits(&mut hits,more);}
+        }
+        if hits.is_empty() && !norm_trim.is_empty() {
+            if let Some(more)=query(target,norm_trim,MATCH_PATH){merge_hits(&mut hits,more);}
+        }
+        if hits.is_empty() && tokens.len()>=2 {
+            if let Some(more)=query(target,&tokens.join(" "),MATCH_PATH){merge_hits(&mut hits,more);}
+        }
+    } else if tokens.len()>=2 {
+        if let Some(more)=query(target,q,0){merge_hits(&mut hits,more);}
+        if hits.len()<max {
+            if let Some(pq)=path_leaf_query(&tokens){
+                if let Some(more)=query(target,&pq,0){merge_hits(&mut hits,more);}
+            }
+        }
+        if hits.is_empty() {
+            if let Some(more)=query(target,q,MATCH_PATH){merge_hits(&mut hits,more);}
+        }
+    } else {
+        if let Some(more)=query(target,q,0){merge_hits(&mut hits,more);}
+        if hits.is_empty() {
+            if let Some(more)=query(target,q,MATCH_PATH){merge_hits(&mut hits,more);}
+        }
+    }
     if hits.is_empty(){return None}
     rank(&mut hits,q,max);
     Some(hits)
@@ -101,6 +173,29 @@ mod tests{
     #[test] fn steam(){
         let mut a=vec!["steamapp.exe","mysteamapp","steamapps"].into_iter().map(|n|Hit{name:n.into(),path:n.into(),folder:n=="steamapps"}).collect();
         rank(&mut a,"SteamApp",1);assert_eq!(a[0].name,"steamapps");
+    }
+    #[test] fn path_queries_and_ranking(){
+        assert_eq!(path_leaf_query(&split_tokens("steamapp common").1).as_deref(),Some("path:steamapp common"));
+        assert_eq!(path_leaf_query(&split_tokens("steamapps/common").1).as_deref(),Some("path:steamapps common"));
+        assert_eq!(path_leaf_query(&split_tokens("Program Files/Steam/common").1).as_deref(),Some("path:\"Program Files\" path:Steam common"));
+        for q in ["steamapp common","steamapps/common","steamapps\\common"] {
+            let mut hits=vec![
+                Hit{name:"common.dll".into(),path:r"D:\SteamLibrary\steamapps\common\Game\common.dll".into(),folder:false},
+                Hit{name:"common".into(),path:r"C:\Other\common".into(),folder:true},
+                Hit{name:"common".into(),path:r"D:\SteamLibrary\steamapps\common".into(),folder:true},
+            ];
+            rank(&mut hits,q,8);
+            assert_eq!(hits[0].path,r"D:\SteamLibrary\steamapps\common","query={q}");
+        }
+    }
+    #[test]
+    #[ignore]
+    fn live_everything_partial_path(){
+        for q in ["steamapp common","steamapps/common","steamapps\\common"] {
+            let hits=search(q,8).unwrap_or_default();
+            println!("LIVE {q:?} -> {:?}",hits.iter().map(|h|(&h.path,h.folder)).collect::<Vec<_>>());
+            assert!(hits.iter().any(|h|h.folder && h.path.to_lowercase().ends_with(r"steamapps\common")),"missing steamapps\\common for {q:?}: {hits:?}");
+        }
     }
 }
 
@@ -126,8 +221,8 @@ mod ipc_tests {
             let class=w!("Smooth.MockEverything");
             RegisterClassW(&WNDCLASSW{lpfnWndProc:Some(server),hInstance:hi,lpszClassName:class,..Default::default()});
             let win=Reply(CreateWindowExW(Default::default(),class,None,Default::default(),0,0,0,0,Some(HWND_MESSAGE),None,Some(hi),None).unwrap());
-            assert_eq!(query(win.0,"steamapp").unwrap()[0].path,r"D:\Games\Steam\steamapps");
-            assert!(query(win.0,"other").is_none());
+            assert_eq!(query(win.0,"steamapp",0).unwrap()[0].path,r"D:\Games\Steam\steamapps");
+            assert!(query(win.0,"other",0).is_none());
         }
     }
 }

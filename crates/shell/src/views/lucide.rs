@@ -53,22 +53,14 @@ pub const RADIO: &[SvgCmd] = &[
     Circle { cx: 12.0, cy: 12.0, r: 2.0 },
 ];
 
-/// `refresh-cw.svg` — Folder sync widget.
-pub const REFRESH_CW: &[SvgCmd] = &[
-    Move(3.0, 12.0),
-    Arc { rx: 9.0, ry: 9.0, rot: 0.0, large: false, sweep: true, x: 12.0, y: 3.0 },
-    Arc { rx: 9.75, ry: 9.75, rot: 0.0, large: false, sweep: true, x: 18.74, y: 5.74 },
-    Line(21.0, 8.0),
-    Move(21.0, 3.0),
-    Line(21.0, 8.0),
-    Line(16.0, 8.0),
-    Move(21.0, 12.0),
-    Arc { rx: 9.0, ry: 9.0, rot: 0.0, large: false, sweep: true, x: 12.0, y: 21.0 },
-    Arc { rx: 9.75, ry: 9.75, rot: 0.0, large: false, sweep: true, x: 5.26, y: 18.26 },
-    Line(3.0, 16.0),
-    Move(8.0, 16.0),
-    Line(3.0, 16.0),
-    Line(3.0, 21.0),
+/// `cloud.svg` — Cloud / folder sync widget.
+pub const CLOUD: &[SvgCmd] = &[
+    Move(17.5, 19.0),
+    Line(9.0, 19.0),
+    Arc { rx: 7.0, ry: 7.0, rot: 0.0, large: true, sweep: true, x: 15.71, y: 10.0 },
+    Line(17.5, 10.0),
+    Arc { rx: 4.5, ry: 4.5, rot: 0.0, large: true, sweep: true, x: 17.5, y: 19.0 },
+    Close,
 ];
 
 /// `shield.svg` — Incy VPN (disconnected/pending).

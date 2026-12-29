@@ -59,7 +59,10 @@ fn remaining(d: &Value, level: u64) -> Option<f64> {
 }
 
 fn sibling_mouse_vid(key: &str) -> Option<&str> {
-    let rest = key.strip_prefix("pulsar:").or_else(|| key.strip_prefix("lamzu:"))?;
+    let rest = key
+        .strip_prefix("pulsar:")
+        .or_else(|| key.strip_prefix("lamzu:"))
+        .or_else(|| key.strip_prefix("compx:"))?;
     (rest.len() >= 4 && rest[..4].bytes().all(|b| b.is_ascii_hexdigit())).then_some(&rest[..4])
 }
 
@@ -68,6 +71,41 @@ fn device_group_key(key: &str) -> String {
         Some(vid) => format!("vid:{vid}"),
         None => key.to_owned(),
     }
+}
+
+fn base_device_name(name: &str) -> Option<String> {
+    const SUFFIXES: &[&str] = &[
+        "(wired)",
+        "(usb)",
+        "(2.4 ghz)",
+        "(2.4ghz)",
+        "(2.4g)",
+        "(2.4)",
+        "(wireless)",
+        "(dongle)",
+        "(receiver)",
+        "(bt)",
+        "(bluetooth)",
+        "(cable)",
+        "(провод)",
+        "(проводной)",
+        "(проводная)",
+    ];
+    let mut s = name.trim().to_lowercase();
+    loop {
+        let mut stripped = false;
+        for suf in SUFFIXES {
+            if let Some(rest) = s.strip_suffix(suf) {
+                s = rest.trim_end().to_owned();
+                stripped = true;
+                break;
+            }
+        }
+        if !stripped {
+            break;
+        }
+    }
+    (!s.is_empty()).then_some(s)
 }
 
 fn remaining_for(history: &Value, key: &str, level: u64) -> Option<f64> {
@@ -457,9 +495,10 @@ impl Devices {
         }
 
         // Apply temporary-hide state machine: auto-unhide once the device goes inactive and comes back active.
+        let same_dev = |a: &str, b: &str| a == b || (!a.starts_with("pad:") && !b.starts_with("pad:") && device_group_key(a) == device_group_key(b));
         let mut to_unhide = Vec::new();
         for (hid, saw_inactive) in &mut self.hidden {
-            match rows.iter().find(|r| r.id == *hid) {
+            match rows.iter().find(|r| same_dev(&r.id, hid)) {
                 None => *saw_inactive = true,
                 Some(row) if !row.active => *saw_inactive = true,
                 Some(_) if *saw_inactive => to_unhide.push(hid.clone()),
@@ -471,9 +510,9 @@ impl Devices {
         }
 
         self.available = rows.clone();
-        rows.retain(|r| !self.excluded.contains(&r.id));
+        rows.retain(|r| !self.excluded.iter().any(|e| same_dev(&r.id, e)));
         let before = rows.len();
-        rows.retain(|r| !self.hidden.contains_key(&r.id));
+        rows.retain(|r| !self.hidden.keys().any(|h| same_dev(&r.id, h)));
         self.suppressed = before.saturating_sub(rows.len());
         self.cells = rows;
     }
@@ -735,9 +774,16 @@ fn combine(status: &Value, history: &Value, hist: &Value, now: u64) -> Cells {
 }
 
 fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: &mut Seen, live_chg: &mut LiveCharge, ttl_sec: u64) -> Cells {
+    struct SlotMeta {
+        group: String,
+        base_name: Option<(char, String)>,
+        active: bool,
+        charging: bool,
+        t: u64,
+    }
     seen.retain(|_, t| now.saturating_sub(*t) < ttl_sec);
     let mut out: Cells = vec![];
-    let mut keys: Vec<(String, u64)> = vec![];
+    let mut slots: Vec<SlotMeta> = vec![];
     let mut add = |key: &str, name: &str, kind: &str, l: &Value, t: u64, mode: &str, asleep: bool, active: bool, charging: bool, full: bool, eta: Option<f64>, predict: bool| {
         let Some(mut n) = l.as_u64().filter(|v| *v <= 100) else { return };
         let age = now.saturating_sub(t);
@@ -745,10 +791,7 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
             return;
         }
         let canonical = canonical_key(key);
-        let index = keys.iter().position(|(k, _)| k == canonical);
-        if index.is_some_and(|i| keys[i].1 >= t) {
-            return;
-        }
+        let is_pad = pad_name(key).or_else(|| pad_name(name)).is_some();
         let (id, title, icon) = if let Some(title) = pad_name(key).or_else(|| pad_name(name)) {
             (format!("pad:{title}"), title, PAD)
         } else {
@@ -765,6 +808,16 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
             });
             (canonical.to_owned(), title, icon)
         };
+        let slot_group = if is_pad { canonical.to_owned() } else { device_group_key(key) };
+        let bname = (!is_pad && !name.trim().is_empty()).then(|| base_device_name(title)).flatten().map(|b| (icon, b));
+        let index = slots.iter().position(|s| s.group == slot_group || (bname.is_some() && s.base_name == bname));
+        let prio = (active, charging, t);
+        if let Some(i) = index {
+            let old = &slots[i];
+            if (old.active, old.charging, old.t) >= prio {
+                return;
+            }
+        }
         let info = if age >= 3600 {
             format!("{} ч назад", age / 3600)
         } else if age < 45 {
@@ -834,12 +887,23 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
         } else {
             (info, time)
         };
-        let row = Cell { id, name: title.to_owned(), level: n as u8, note: info, icon, time, active, asleep };
+        let resolved_name = match index {
+            Some(i) if name.trim().is_empty() && !out[i].name.is_empty() => out[i].name.clone(),
+            _ => title.to_owned(),
+        };
+        let row = Cell { id, name: resolved_name, level: n as u8, note: info, icon, time, active, asleep };
+        let meta = SlotMeta {
+            group: slot_group,
+            base_name: bname.or_else(|| index.and_then(|i| slots[i].base_name.clone())),
+            active,
+            charging,
+            t,
+        };
         if let Some(i) = index {
-            keys[i].1 = t;
+            slots[i] = meta;
             out[i] = row;
         } else {
-            keys.push((canonical.to_owned(), t));
+            slots.push(meta);
             out.push(row);
         }
     };
@@ -991,7 +1055,7 @@ pub fn halo(ui: &mut Ui) {
         }
         ui.text(&cell.name, row, 13.5, 600, if cell.active { c.text } else { c.dim });
         let mut meta = r.cut_top(18.);
-        if !cell.time.is_empty() {
+        if !cell.time.is_empty() && cell.time != cell.note {
             let tw = (ui.p.measure(&cell.time, 11.5, 600) + 6.0).min(156.0);
             ui.right(&cell.time, meta.cut_right(tw), 11.5, 600, if charging { tint } else if cell.time == "Сбор данных" { c.dim } else { c.text });
         }
@@ -1283,9 +1347,46 @@ fn instant_live_spike_protection_and_vid_sibling_linking() {
         {"key":"lamzu:3554f510","name":"Mouse","level":90,"charging":true,"full":false,"online":true,"asleep":false,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""}
     ]});
     let rows = collect_cells(&s2, &history, &day, 1002, &mut seen, &mut live, HALO_TTL);
+    assert_eq!(rows.len(), 1, "wired and wireless sibling keys must merge into one device");
     let m = rows.iter().find(|r| r.id == "lamzu:3554f510").unwrap();
     assert_eq!(m.level, 70, "voltage spike must be smoothed on second 0, got {}%", m.level);
     assert!(m.time.contains("до 100%"), "expected charging ETA, got {:?}", m.time);
     assert!(charge_keys(&day, "lamzu:3554f510").contains(&"pulsar:3554f50d"));
     assert!(remaining_for(&history, "lamzu:3554f510", 70).is_some());
+}
+
+#[test]
+fn wired_and_wireless_merge_into_single_device() {
+    // 1. Both pulsar:3554f50d (asleep) and lamzu:3554f510 (active + charging) in status.json -> 1 row, active wins.
+    let s1 = serde_json::json!({"running":true,"updated_unix":5000,"devices":[
+        {"key":"pulsar:3554f50d","name":"Lamzu Atlantis V2 (2.4 GHz)","level":65,"charging":false,"full":false,"online":false,"asleep":true,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""},
+        {"key":"lamzu:3554f510","name":"LAMZU Thorn (wired)","level":65,"charging":true,"full":false,"online":true,"asleep":false,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""}
+    ]});
+    let r1 = combine(&s1, &Value::Null, &Value::Null, 5000);
+    assert_eq!(r1.len(), 1, "expected 1 merged mouse, got {r1:?}");
+    assert_eq!(r1[0].id, "lamzu:3554f510");
+    assert!(r1[0].active);
+
+    // 2. Same device under different keys matched by stripped transport suffix.
+    let s2 = serde_json::json!({"running":true,"updated_unix":5000,"devices":[
+        {"key":"razer:001","name":"Razer Viper V3 Pro (2.4 GHz)","level":72,"charging":false,"full":false,"online":false,"asleep":true,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""},
+        {"key":"razer:002","name":"Razer Viper V3 Pro (wired)","level":74,"charging":true,"full":false,"online":true,"asleep":false,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""}
+    ]});
+    let r2 = combine(&s2, &Value::Null, &Value::Null, 5000);
+    assert_eq!(r2.len(), 1, "expected 1 merged Razer mouse, got {r2:?}");
+    assert_eq!(r2[0].id, "razer:002");
+
+    // 3. Headset + wired mouse + stale wireless sibling in day-history -> exactly 2 rows.
+    let s3 = serde_json::json!({"running":true,"updated_unix":5000,"devices":[
+        {"key":"astro:0b1c","name":"Astro A50 Gen 5","level":66,"charging":false,"full":false,"online":true,"asleep":false,"kind":"headset","charging_known":true,"polling_stale":false,"approx":"","seconds_left":61980.0},
+        {"key":"lamzu:3554f510","name":"LAMZU Thorn (wired)","level":65,"charging":true,"full":false,"online":true,"asleep":false,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""}
+    ]});
+    let day3 = serde_json::json!({"devices":{
+        "pulsar:3554f50d":[4900,4999,65,1],
+        "lamzu:3554f510":[4995,5000,65,3]
+    }});
+    let r3 = combine(&s3, &Value::Null, &day3, 5000);
+    assert_eq!(r3.len(), 2, "expected Astro + single Lamzu, got {r3:?}");
+    assert!(r3.iter().any(|r| r.id == "astro:0b1c"));
+    assert!(r3.iter().any(|r| r.id == "lamzu:3554f510"));
 }

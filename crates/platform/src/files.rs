@@ -35,10 +35,23 @@ const OF_NO_USE: [&str; 2] = [r"\AppData\", r"\Start Menu\"];
 fn home() -> Option<String> {
     std::env::var("USERPROFILE").ok().filter(|h| !h.is_empty())
 }
-/// The question to the index: every word somewhere in the name.
+/// The question to the index: prefix parts match the path, last part matches the name.
 fn names(query: &str) -> Option<String> {
-    let words: Vec<String> = query.split_whitespace().map(|w| w.replace(['"', '*', '(', ')', ':'], "")).filter(|w| !w.is_empty()).collect();
-    (!words.is_empty()).then(|| words.iter().map(|w| format!("System.FileName:~=\"{w}\"")).collect::<Vec<_>>().join(" AND "))
+    let clean = |w: &str| w.replace(['"', '*', '(', ')', ':'], "").trim().to_owned();
+    let words: Vec<String> = if query.contains(['/', '\\']) {
+        query.split(['/', '\\']).map(clean).filter(|w| !w.is_empty()).collect()
+    } else {
+        query.split_whitespace().map(clean).filter(|w| !w.is_empty()).collect()
+    };
+    match words.len() {
+        0 => None,
+        1 => Some(format!("System.FileName:~=\"{}\"", words[0])),
+        n => {
+            let mut parts: Vec<String> = words[..n - 1].iter().map(|w| format!("System.ItemPathDisplay:~=\"{w}\"")).collect();
+            parts.push(format!("System.FileName:~=\"{}\"", words[n - 1]));
+            Some(parts.join(" AND "))
+        }
+    }
 }
 fn find(dir: &str, filter: &str, max: usize) -> Result<Vec<Hit>> {
     let o = QueryOptions::new()?;

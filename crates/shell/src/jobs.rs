@@ -434,7 +434,10 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
             found.own.push(own.len());
             all.extend(own);
         }
-        if cfg.antigravity == Some(true) && !all.iter().any(|p|p.maker=="Antigravity" && p.name=="Gemini") {
+        let agy_on = cfg.antigravity.unwrap_or_else(|| {
+            cfg.sources.iter().any(|s| s.to_ascii_lowercase().replace('\\', "/").ends_with("/smoothantigravity/limits.json"))
+        });
+        if agy_on && !all.iter().any(|p| p.maker == "Antigravity" && p.name == "Gemini") {
             all.extend(agy_limits().unwrap_or_default());
         }
         all = usage::merge(all);
