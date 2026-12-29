@@ -66,12 +66,15 @@ fn formats(files: &[String], bar: &smooth_core::config::Bar) -> Vec<&'static str
 }
 
 fn job(action: &str, files: Vec<String>, peer: Option<Value>) -> Result<Value, String> {
-    let dir = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("Silky");
     let (mut cmd, payload) = if action == "scan" || action == "send" {
+        let dir = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("Silky");
         (Command::new(dir.join("send.exe")), json!({ "peer": peer, "files": files }))
     } else {
-        let mut cmd = Command::new(dir.join("Silky.exe"));
-        cmd.current_dir(&dir);
+        let exe = crate::modules::convert_exe().ok_or_else(|| "Модуль конвертации не установлен".to_string())?;
+        let mut cmd = Command::new(&exe);
+        if let Some(dir) = exe.parent() {
+            cmd.current_dir(dir);
+        }
         (cmd, json!(files))
     };
     let mut child = cmd

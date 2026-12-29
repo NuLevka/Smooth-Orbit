@@ -62,7 +62,13 @@ pub fn pill_height_base(st: &State) -> f32 {
 }
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     let base_h = island_height(st);
-    let h = if i == Island::Pill { pill_height(st) } else { base_h };
+    let h = if i == Island::Pill {
+        pill_height(st)
+    } else if i == Island::Stash && st.shot.is_some() {
+        pill_height_base(st)
+    } else {
+        base_h
+    };
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
@@ -411,26 +417,28 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     match i {
         Island::Pill => return pill(f, st,st.pill()),
         Island::Stash => {
-            let h = f.h;
-            f.add(h, |ui, r| {
-                let thumb = st
-                    .shot
-                    .filter(|s| !s.away)
-                    .and_then(|s| st.stash.get(s.id))
-                    .and_then(|it| it.face())
-                    .and_then(|p| st.icon(&format!("{}{p}", crate::icons::BIG)));
-                if let Some(b) = thumb {
-                    let inner = r.inset(5.0, 5.0);
-                    let rad = (inner.w / 2.0).min(11.0);
-                    ui.p.image(&b, inner, rad, 1.0);
-                    ui.p.stroke(inner, rad, 1.5, c.accent);
-                } else {
-                    stash_icon(ui, r, c.accent);
-                    if st.shot.is_some() || st.flash.is_some() {
-                        ui.p.stroke(r.inset(1.5, 1.5), (r.h / 2.0).min(26.0), 1.8, c.accent);
-                    }
-                }
-            });
+            if st.shot.is_some() {
+                return pill(f, st, Pill::Shot);
+            }
+            if let Some(item) = st.flash.and_then(|f| st.stash.get(f.0)) {
+                use smooth_core::stash::StashKind;
+                let label = match &item.kind {
+                    StashKind::Files(_) => "Файлы",
+                    StashKind::Image(_) => "Изображение",
+                    StashKind::Text(_) if item.link().is_some() => "Ссылка",
+                    _ => "Текст",
+                };
+                f.gap(7.);
+                f.add(28., |ui, r| super::clips::tile(ui, item, r.center(28., 28.), 8.));
+                f.gap(9.);
+                f.add(104., |ui, r| {
+                    ui.text(label, rect(r.x, 3., r.w, 18.), 13., 600, c.text);
+                    ui.text("Скопировано", rect(r.x, 20., r.w, 16.), 11.5, 400, c.dim);
+                });
+            } else {
+                let h = f.h;
+                f.add(h, |ui, r| stash_icon(ui, r, c.accent));
+            }
             return;
         }
         Island::Halo=>{
@@ -1296,6 +1304,20 @@ mod tests {
         assert_eq!(super::spaced("AB-12-CD"), "AB-12-CD");
     }
 
+    #[test]
+    fn shot_place_centers_at_custom_bar_height() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, russian: false, accent: None };
+        let mut st = crate::state::State::new(Default::default(), look);
+        st.cfg.meters.bar_height = 56.0;
+        let pic = smooth_core::stash::Picture { w: 1920, h: 1080, bytes: 1, shot: true };
+        st.stash.push(smooth_core::stash::StashKind::Image("shot.png".into()), 1, Some(pic));
+        let id = st.stash.items[0].id;
+        st.shot = Some(crate::state::Shot { id, until: std::time::Instant::now() + std::time::Duration::from_secs(3), away: false });
+        let r = super::shot_place(&st).unwrap();
+        let expected_y = (super::pill_height_base(&st) - super::SHOT_H) / 2.0;
+        assert!((r.y - expected_y).abs() < 0.01);
+        assert_eq!(r.h, super::SHOT_H);
+    }
     #[test]
     fn utility_islands_are_exact_circles_at_every_bar_height() {
         let Ok(gfx) = smooth_compose::Gfx::new() else { return };

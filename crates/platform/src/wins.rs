@@ -391,6 +391,23 @@ fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT,
     r.left <= q.left && r.top <= q.top && r.right >= q.right && r.bottom >= q.bottom
 }
 
+fn is_capture_overlay(exe: &str) -> bool {
+    let name = exe.rsplit(['\\', '/']).next().unwrap_or(exe).to_ascii_lowercase();
+    matches!(
+        name.as_str(),
+        "screenclippinghost.exe"
+            | "snippingtool.exe"
+            | "screensketch.exe"
+            | "sharex.exe"
+            | "greenshot.exe"
+            | "lightshot.exe"
+            | "flameshot.exe"
+            | "snipaste.exe"
+            | "pixpin.exe"
+            | "picpick.exe"
+    )
+}
+
 /// The monitor a window covers completely, taskbar area included.
 pub fn fullscreen(h: isize) -> Option<isize> {
     unsafe {
@@ -401,6 +418,15 @@ pub fn fullscreen(h: isize) -> Option<isize> {
         let mut pid = 0;
         GetWindowThreadProcessId(w, Some(&mut pid));
         if pid == GetCurrentProcessId() {
+            return None;
+        }
+        let cls = class(w);
+        if cls == "ApplicationFrameWindow" {
+            if let Ok(c) = FindWindowExW(Some(w), None, w!("Windows.UI.Core.CoreWindow"), None) {
+                GetWindowThreadProcessId(c, Some(&mut pid));
+            }
+        }
+        if process_path(pid).is_some_and(|p| is_capture_overlay(&p)) {
             return None;
         }
         let ex = WINDOW_EX_STYLE(GetWindowLongW(w, GWL_EXSTYLE) as u32);
@@ -415,7 +441,7 @@ pub fn fullscreen(h: isize) -> Option<isize> {
             return None;
         }
         let style = WINDOW_STYLE(GetWindowLongW(w, GWL_STYLE) as u32);
-        is_fullscreen_window(&class(w), style, IsZoomed(w).as_bool(), r, i.rcMonitor).then_some(m.0 as isize)
+        is_fullscreen_window(&cls, style, IsZoomed(w).as_bool(), r, i.rcMonitor).then_some(m.0 as isize)
     }
 }
 /// Does what is visible of a window reach into this part of a monitor (`left, top, right, bottom`)?
@@ -613,6 +639,16 @@ mod tests {
         assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_THICKFRAME, false, screen, screen));
         assert!(!is_fullscreen_window("IslandWindow", WS_POPUP, false, screen, screen));
         assert!(!is_fullscreen_window("Windows.UI.Core.CoreWindow", WS_POPUP, false, screen, screen));
+    }
+    #[test]
+    fn capture_overlays_are_not_fullscreen_apps() {
+        assert!(is_capture_overlay(r"C:\Windows\SystemApps\MicrosoftWindows.Client.CBS\ScreenClippingHost.exe"));
+        assert!(is_capture_overlay(r"C:\Program Files\WindowsApps\Microsoft.ScreenSketch\SnippingTool\SnippingTool.exe"));
+        assert!(is_capture_overlay("ShareX.exe"));
+        assert!(is_capture_overlay("FLAMESHOT.EXE"));
+        assert!(!is_capture_overlay(r"C:\Program Files\Google\Chrome\Application\chrome.exe"));
+        assert!(!is_capture_overlay("vlc.exe"));
+        assert!(!is_capture_overlay(""));
     }
     #[test]
     fn click_through_and_overlay_styles() {

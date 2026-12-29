@@ -34,6 +34,44 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.3.5",
+        build: "1.3.5",
+        date: "2026-12-29",
+        kind: "Patch",
+        title_ru: "Мгновенная анимация скриншотов и полностью раздельный установщик",
+        title_en: "Instant screenshot animation and fully decoupled per-widget installer",
+        added_ru: &[
+            "Полностью раздельные пакеты «Заряд устройств» (Orbit-Battery.zip) и «Конвертер файлов» (Orbit-Converter.zip) — каждый модуль устанавливается и удаляется независимо.",
+            "Выбор каждого встроенного виджета панели (мониторинг системы, буфер и скриншоты, лимиты ИИ, домашняя панель, предпросмотр Ctrl+Space) прямо в установщике.",
+            "Лёгкий встроенный предпросмотр картинок, папок, текста и кода (Ctrl+Space) и вставка из буфера в файл прямо в ядре Orbit (~5 МБ) через OrbitTools.exe без дозагрузки конвертера.",
+            "Фильтр оверлеев захвата экрана (Win+Shift+S / Snipping Tool / ShareX / Flameshot и др.) и быстрый WIC-масштабатор с фоновой записью PNG на диск.",
+        ],
+        added_en: &[
+            "Completely decoupled Device battery (Orbit-Battery.zip) and File converter (Orbit-Converter.zip) packs — each can be installed and removed independently.",
+            "Per-widget selection for built-in bar widgets (system meters, clipboard & screenshots, AI limits, home panel, Ctrl+Space preview) right inside the installer.",
+            "Lightweight built-in image, folder, text and code preview (Ctrl+Space) plus clipboard-to-file paste directly in Orbit Core (~5 MB) via OrbitTools.exe.",
+            "Capture-overlay filter (Win+Shift+S / Snipping Tool / ShareX / Flameshot, etc.) and fast WIC preview scaling with asynchronous PNG disk persistence.",
+        ],
+        improved_ru: &[
+            "Возвращена исходная плавная анимация полёта скриншота в капсулу, ускорена до 240 мс и лишена паузы в воздухе (мгновенный старт для полного экрана и Win+Shift+S).",
+            "Окно установщика обновлено до двух профилей («Лёгкий старт ~5 МБ» и «Установить всё ~191 МБ») с 7 независимыми модулями и 5 встроенными виджетами.",
+            "Определена полная обратная совместимость при обновлении с legacy Silky.exe.",
+        ],
+        improved_en: &[
+            "Restored the original smooth screenshot flight into the pill, sped it up to 240 ms and removed the mid-air hover stall (instant start for both full-screen and Win+Shift+S captures).",
+            "Updated installer presets to Lightweight start (~5 MB) and Install all (~191 MB) with 7 independent modules and 5 built-in widgets.",
+            "Preserved full backward compatibility when upgrading from legacy Silky.exe installs.",
+        ],
+        fixed_ru: &[
+            "Выделение области через Win+Shift+S больше не помечает монитор полноэкранным приложением и не вызывает перезапуск всей панели задач.",
+            "Центровка превью скриншота в капсуле теперь учитывает пользовательскую высоту панели (bar_height), а высокие узкие снимки корректно масштабируются при полёте.",
+        ],
+        fixed_en: &[
+            "Region captures via Win+Shift+S no longer mark the monitor as fullscreen or trigger a full taskbar restart wave.",
+            "Screenshot thumbnail landing now centers accurately at any custom bar_height, and tall/narrow snips clamp smoothly during flight.",
+        ],
+    },
+    Note {
         version: "1.3.4",
         build: "1.3.4",
         date: "2026-12-29",

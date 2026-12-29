@@ -617,47 +617,48 @@ fn rows(l: &mut List, p: Page) {
                 Some(Page::Index),
             );
 
-            if ModulePack::Engine.installed() {
-                let bat_sub = if !cfg.bar.show_halo {
-                    tr("Off").to_string()
-                } else if st.devices.cells.is_empty() {
-                    tr("Device visibility and battery levels").to_string()
-                } else {
-                    format!("{} · {}", tr("On"), plural(st.devices.cells.len() as u64, "item", "items"))
-                };
-                l.tool_row(
-                    tr("Device battery"),
-                    &bat_sub,
-                    cfg.bar.show_halo,
-                    Some(Act::Set(Rc::new(|c| c.bar.show_halo ^= true))),
-                    Page::Battery,
-                );
-                let mut cv_groups = Vec::new();
-                if cfg.bar.conversion_images { cv_groups.push(tr("Images")); }
-                if cfg.bar.conversion_pdf { cv_groups.push("PDF"); }
-                if cfg.bar.conversion_media { cv_groups.push(tr("Audio and video")); }
-                let cv_sub = if !cfg.bar.conversion { tr("Off").to_string() } else if cv_groups.is_empty() { tr("All groups are disabled").to_string() } else { cv_groups.join(" · ") };
-                l.tool_row(
-                    tr("Converter"),
-                    &cv_sub,
-                    cfg.bar.conversion,
-                    Some(Act::Set(Rc::new(|c| {
-                        c.bar.conversion ^= true;
-                        if c.bar.conversion { c.bar.show_converter = true; }
-                    }))),
-                    Page::Convert,
-                );
+            let bat_sub = if !ModulePack::Battery.installed() {
+                tr("Wireless mice, headsets and controllers battery").to_string()
+            } else if !cfg.bar.show_halo {
+                tr("Off").to_string()
+            } else if st.devices.cells.is_empty() {
+                tr("Device visibility and battery levels").to_string()
             } else {
-                let eng_sub = tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview");
-                l.pack_card(
-                    ModulePack::Engine,
-                    tr("Battery, converter and preview"),
-                    eng_sub,
-                    false,
-                    None,
-                    None,
-                );
-            }
+                format!("{} · {}", tr("On"), plural(st.devices.cells.len() as u64, "item", "items"))
+            };
+            l.pack_card(
+                ModulePack::Battery,
+                tr("Device battery"),
+                &bat_sub,
+                cfg.bar.show_halo,
+                Some(Act::Set(Rc::new(|c| c.bar.show_halo ^= true))),
+                Some(Page::Battery),
+            );
+
+            let mut cv_groups = Vec::new();
+            if cfg.bar.conversion_images { cv_groups.push(tr("Images")); }
+            if cfg.bar.conversion_pdf { cv_groups.push("PDF"); }
+            if cfg.bar.conversion_media { cv_groups.push(tr("Audio and video")); }
+            let cv_sub = if !ModulePack::Converter.installed() {
+                tr("Photos, PDF, Office, audio and video (FFmpeg)").to_string()
+            } else if !cfg.bar.conversion {
+                tr("Off").to_string()
+            } else if cv_groups.is_empty() {
+                tr("All groups are disabled").to_string()
+            } else {
+                cv_groups.join(" · ")
+            };
+            l.pack_card(
+                ModulePack::Converter,
+                tr("Converter"),
+                &cv_sub,
+                cfg.bar.conversion,
+                Some(Act::Set(Rc::new(|c| {
+                    c.bar.conversion ^= true;
+                    if c.bar.conversion { c.bar.show_converter = true; }
+                }))),
+                Some(Page::Convert),
+            );
 
             let sens_sub = match (st.stats.cpu_temp, st.stats.gpu_temp) {
                 (Some(ct), Some(gt)) => format!("CPU {ct}°C · GPU {gt}°C"),
@@ -724,9 +725,9 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Battery => {
             use crate::modules::ModulePack;
-            if !ModulePack::Engine.installed() {
+            if !ModulePack::Battery.installed() {
                 l.note(tr("Module is not installed yet"));
-                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview"), false, None, Some(Page::Battery));
+                l.pack_card(ModulePack::Battery, tr("Device battery"), tr("Wireless mice, headsets and controllers battery"), false, None, Some(Page::Battery));
                 return;
             }
             l.toggle(tr("Device battery"), "", cfg.bar.show_halo, |c| c.bar.show_halo ^= true);
@@ -769,7 +770,7 @@ fn rows(l: &mut List, p: Page) {
                     l.button(tr("Temporarily hidden"),"",tr("Show all"),Act::HaloUnhide);
                 }
             }
-            l.pack_manage(ModulePack::Engine);
+            l.pack_manage(ModulePack::Battery);
         }
         Page::Transfer => {
             use crate::modules::ModulePack;
@@ -795,9 +796,9 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Convert => {
             use crate::modules::ModulePack;
-            if !ModulePack::Engine.installed() {
+            if !ModulePack::Converter.installed() {
                 l.note(tr("Module is not installed yet"));
-                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview"), false, None, Some(Page::Convert));
+                l.pack_card(ModulePack::Converter, tr("Converter"), tr("Photos, PDF, Office, audio and video (FFmpeg)"), false, None, Some(Page::Convert));
                 return;
             }
             l.toggle(tr("Converter"),tr("Convert files"),cfg.bar.conversion,|c|{
@@ -814,7 +815,7 @@ fn rows(l: &mut List, p: Page) {
                 l.button(tr("Open converter"),"",tr("Open"),Act::Parcel("convert_dashboard".into()));
                 l.button(tr("Convert files"),tr("Save a new file beside the original"),tr("Choose files"),Act::Parcel("pick_convert".into()));
             }
-            l.pack_manage(ModulePack::Engine);
+            l.pack_manage(ModulePack::Converter);
         }
         Page::Index => {
             use crate::modules::ModulePack;
@@ -828,13 +829,12 @@ fn rows(l: &mut List, p: Page) {
             } else {
                 l.pack_card(ModulePack::Search, tr("Accelerated file search"), tr("Everything 1.4.1 · silent background indexing"), false, None, Some(Page::Index));
             }
-            if ModulePack::Engine.installed() {
-                l.toggle(tr("File preview"),"Ctrl + Space",cfg.bar.file_preview,|c|c.bar.file_preview^=true);
-                if cfg.bar.file_preview {
-                    l.toggle(tr("Built-in preview priority"),tr("Use Orbit preview instead of PowerToys for supported files"),cfg.bar.preview_prefer_builtin,|c|c.bar.preview_prefer_builtin^=true);
-                }
-            } else {
-                l.pack_card(ModulePack::Engine, tr("Battery, converter and preview"), tr("Battery, Converter (photo/PDF/media with FFmpeg) and preview"), false, None, Some(Page::Index));
+            l.toggle(tr("File preview"),"Ctrl + Space",cfg.bar.file_preview,|c|c.bar.file_preview^=true);
+            if cfg.bar.file_preview {
+                l.toggle(tr("Built-in preview priority"),tr("Use Orbit preview instead of PowerToys for supported files"),cfg.bar.preview_prefer_builtin,|c|c.bar.preview_prefer_builtin^=true);
+            }
+            if !ModulePack::Converter.installed() {
+                l.note(tr("PDF cover preview uses the Converter module. Images, folders, text and code work right away."));
             }
             if ModulePack::Search.installed() {
                 l.pack_manage(ModulePack::Search);
@@ -849,11 +849,7 @@ fn rows(l: &mut List, p: Page) {
                 cfg.general.clips_key,
                 |c| c.general.clips_key ^= true,
             );
-            if crate::modules::ModulePack::Engine.installed() {
-                l.toggle(tr("Paste clipboard into a file"),"PNG · TXT",cfg.bar.paste_file,|c|c.bar.paste_file^=true);
-            } else {
-                l.pack_card(crate::modules::ModulePack::Engine, tr("Paste clipboard into a file"), "PNG · TXT", false, None, Some(Page::Clipboard));
-            }
+            l.toggle(tr("Paste clipboard into a file"),"PNG · TXT",cfg.bar.paste_file,|c|c.bar.paste_file^=true);
             l.button(tr("Open history"),"",tr("Open"),Act::Toggle(What::Clips));
             if !st.stash.items.is_empty() {
                 l.button(tr("Clear history"),"",tr("Delete"),Act::StashClear);

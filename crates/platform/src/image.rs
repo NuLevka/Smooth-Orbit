@@ -125,6 +125,38 @@ pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
         copy_out(&f, &d.GetFrame(0)?.cast()?, max)
     }
 }
+/// Decode a PNG/image stream directly to preview size via WIC, returning `(orig_w, orig_h, scaled)`.
+pub fn decode_preview(bytes: &[u8], max: u32) -> Result<(u32, u32, Pixels)> {
+    unsafe {
+        let f = wic()?;
+        let s = f.CreateStream()?;
+        s.InitializeFromMemory(bytes)?;
+        let d = f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
+        let fr = d.GetFrame(0)?;
+        let (mut orig_w, mut orig_h) = (0, 0);
+        fr.GetSize(&mut orig_w, &mut orig_h)?;
+        let scaled = copy_out(&f, &fr.cast()?, max)?;
+        Ok((orig_w, orig_h, scaled))
+    }
+}
+/// Fast native WIC scaling for an in-memory premultiplied BGRA bitmap.
+pub fn scale(p: &Pixels, max: u32) -> Result<Pixels> {
+    unsafe {
+        let f = wic()?;
+        let bmp = f.CreateBitmapFromMemory(p.w, p.h, &GUID_WICPixelFormat32bppPBGRA, p.w * 4, &p.bgra)?;
+        copy_out(&f, &bmp.cast()?, max)
+    }
+}
+pub fn save_png_atomic(path: &std::path::Path, p: &Pixels) -> Result<()> {
+    let tmp = path.with_extension("png.tmp");
+    if let Err(e) = save_png(&tmp, p) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    }).map_err(|e| Error::from(HRESULT(e.raw_os_error().unwrap_or(E_FAIL.0))))
+}
 pub fn save_png(path: &std::path::Path, p: &Pixels) -> Result<()> {
     unsafe {
         let f = wic()?;

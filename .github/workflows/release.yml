@@ -113,7 +113,8 @@ jobs:
             out/bin/OrbitTools.exe
             out/CPU-Temp.exe
             out/bin/Silky/send.exe
-            out/engine/Silky.dll
+            out/battery/OrbitBattery.dll
+            out/convert/OrbitConvert.dll
 
       - name: Sign binaries with SignPath Foundation
         if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
@@ -136,7 +137,8 @@ jobs:
           if (Test-Path out\signed-bin\OrbitTools.exe) { Copy-Item -Force out\signed-bin\OrbitTools.exe out\bin\OrbitTools.exe }
           if (Test-Path out\signed-bin\CPU-Temp.exe) { Copy-Item -Force out\signed-bin\CPU-Temp.exe out\CPU-Temp.exe }
           if (Test-Path out\signed-bin\Silky\send.exe) { Copy-Item -Force out\signed-bin\Silky\send.exe out\bin\Silky\send.exe }
-          if (Test-Path out\signed-bin\Silky\Silky.dll) { Copy-Item -Force out\signed-bin\Silky\Silky.dll out\engine\Silky.dll }
+          if (Test-Path out\signed-bin\battery\OrbitBattery.dll) { Copy-Item -Force out\signed-bin\battery\OrbitBattery.dll out\battery\OrbitBattery.dll }
+          if (Test-Path out\signed-bin\convert\OrbitConvert.dll) { Copy-Item -Force out\signed-bin\convert\OrbitConvert.dll out\convert\OrbitConvert.dll }
 
       - name: Package and verify modular releases
         shell: pwsh
@@ -157,13 +159,17 @@ jobs:
           try {
             $coreDir = Join-Path $env:RUNNER_TEMP ("setup-core-" + [guid]::NewGuid().ToString('N'))
             $tCore = Start-Process out/release/Smooth-Orbit-Setup.exe -ArgumentList ('--test-core "' + $coreDir + '"') -Wait -PassThru -WindowStyle Hidden
-            if ($tCore.ExitCode -ne 0 -or !(Test-Path "$coreDir/program/smooth.exe") -or (Test-Path "$coreDir/program/Silky/Silky.exe") -or (Test-Path "$coreDir/program/Syncthing.md")) { throw 'Core setup failed' }
+            if ($tCore.ExitCode -ne 0 -or !(Test-Path "$coreDir/program/smooth.exe") -or (Test-Path "$coreDir/program/Silky/Battery/OrbitBattery.exe") -or (Test-Path "$coreDir/program/Silky/Convert/OrbitConvert.exe") -or (Test-Path "$coreDir/program/Syncthing.md")) { throw 'Core setup failed' }
+
+            $batDir = Join-Path $env:RUNNER_TEMP ("setup-bat-" + [guid]::NewGuid().ToString('N'))
+            $tBat = Start-Process out/release/Smooth-Orbit-Setup.exe -ArgumentList ('--test-battery "' + $batDir + '"') -Wait -PassThru -WindowStyle Hidden
+            if ($tBat.ExitCode -ne 0 -or !(Test-Path "$batDir/program/Silky/Battery/OrbitBattery.exe") -or (Test-Path "$batDir/program/Silky/Convert/OrbitConvert.exe")) { throw 'Battery-only setup failed' }
 
             foreach ($edition in 'standard','enhanced') {
               $folder = Join-Path $env:RUNNER_TEMP ("setup-" + [guid]::NewGuid().ToString('N'))
               $test = Start-Process out/release/Smooth-Orbit-Setup.exe -ArgumentList ("--test-" + $edition + ' "' + $folder + '"') -Wait -PassThru -WindowStyle Hidden
               if ($test.ExitCode -ne 0 -or (Test-Path "$folder/program/Syncthing.md") -ne ($edition -eq 'enhanced')) { throw "Setup failed: $edition" }
-              if (!(Test-Path "$folder/program/Silky/Silky.exe") -or !(Test-Path "$folder/program/Silky/send.exe") -or !(Test-Path "$folder/program/Silky/ffmpeg.exe") -or !(Test-Path "$folder/program/CPU-Temp.exe")) { throw "Missing modular pack in $edition" }
+              if (!(Test-Path "$folder/program/Silky/Battery/OrbitBattery.exe") -or !(Test-Path "$folder/program/Silky/Convert/OrbitConvert.exe") -or !(Test-Path "$folder/program/Silky/send.exe") -or !(Test-Path "$folder/program/Silky/Convert/ffmpeg.exe") -or !(Test-Path "$folder/program/CPU-Temp.exe")) { throw "Missing modular pack in $edition" }
             }
           } finally {
             $env:PSExecutionPolicyPreference = $oldPolicy
@@ -193,13 +199,21 @@ jobs:
             }
           }
 
-          # Smoke-test Engine-only image conversion (includes FFmpeg).
-          $engOnly = Join-Path $env:RUNNER_TEMP 'orbit-engine-only'
-          if (Test-Path $engOnly) { Remove-Item -Recurse -Force $engOnly }
-          Expand-Archive -LiteralPath 'out\release\Orbit-Engine.zip' -DestinationPath $engOnly -Force
-          Copy-Item docs/logo.png "$engOnly\sample.png"
-          $engResp = (ConvertTo-Json -Compress -InputObject @("$engOnly\sample.png")) | & "$engOnly\Silky\Silky.exe" webp
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path "$engOnly\sample.webp")) { throw "Engine-only WebP failed: $engResp" }
+          # Smoke-test Converter-only image conversion (includes FFmpeg) and Battery-only helper.
+          $batOnly = Join-Path $env:RUNNER_TEMP 'orbit-battery-only'
+          if (Test-Path $batOnly) { Remove-Item -Recurse -Force $batOnly }
+          Expand-Archive -LiteralPath 'out\release\Orbit-Battery.zip' -DestinationPath $batOnly -Force
+          & "$batOnly\Silky\Battery\OrbitBattery.exe" --battery-test "$batOnly\check"
+          if ($LASTEXITCODE -ne 0) { throw 'Battery-only test failed' }
+          & "$batOnly\Silky\Battery\OrbitBattery.exe" --servers-test
+          if ($LASTEXITCODE -ne 0) { throw 'Battery-only servers test failed' }
+
+          $convOnly = Join-Path $env:RUNNER_TEMP 'orbit-converter-only'
+          if (Test-Path $convOnly) { Remove-Item -Recurse -Force $convOnly }
+          Expand-Archive -LiteralPath 'out\release\Orbit-Converter.zip' -DestinationPath $convOnly -Force
+          Copy-Item docs/logo.png "$convOnly\sample.png"
+          $convResp = (ConvertTo-Json -Compress -InputObject @("$convOnly\sample.png")) | & "$convOnly\Silky\Convert\OrbitConvert.exe" webp
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path "$convOnly\sample.webp")) { throw "Converter-only WebP failed: $convResp" }
 
           # Smoke-test Install.ps1 verification and staging for Core and offline Full bundles.
           $tmp = Join-Path $env:RUNNER_TEMP 'orbit-smoke'
@@ -219,16 +233,17 @@ jobs:
             powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$pkg\Install.ps1" -TestFolder $stg
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             if (!$bundle.Full) {
-              if ((Test-Path "$stg\program\Silky\Silky.exe") -or (Test-Path "$stg\program\CPU-Temp.exe")) { throw 'Core staging included heavy modules' }
+              if ((Test-Path "$stg\program\Silky\Battery\OrbitBattery.exe") -or (Test-Path "$stg\program\Silky\Convert\OrbitConvert.exe") -or (Test-Path "$stg\program\CPU-Temp.exe")) { throw 'Core staging included heavy modules' }
               continue
             }
-            $converter = Join-Path $stg 'program\Silky\Silky.exe'
+            $converter = Join-Path $stg 'program\Silky\Convert\OrbitConvert.exe'
+            $battery = Join-Path $stg 'program\Silky\Battery\OrbitBattery.exe'
             $source = Join-Path $stg 'sample.png'
             Copy-Item docs/logo.png $source
             $json = ConvertTo-Json -Compress -InputObject @($source)
             $response = $json | & $converter webp
             if ($LASTEXITCODE -ne 0 -or !(Test-Path "$stg\sample.webp")) { throw "Circularity: $response" }
-            & $converter --battery-test "$stg\check"
+            & $battery --battery-test "$stg\check"
             if ($LASTEXITCODE -ne 0) { throw 'Halo test failed' }
             if ($bundle.Sync) {
               & "$stg\profile\Tools\syncthing-windows-amd64-v2.2.0\syncthing.exe" --version
@@ -242,7 +257,7 @@ jobs:
           $status = if (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue) { Get-MpComputerStatus -ErrorAction SilentlyContinue }
           if ($status.AntivirusEnabled) {
             $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
-            foreach ($path in 'out/bin','out/cpu','out/engine','out/release') {
+            foreach ($path in 'out/bin','out/cpu','out/battery','out/convert','out/release') {
               & $scanner -Scan -ScanType 3 -File (Resolve-Path $path).Path
               if ($LASTEXITCODE -ne 0) { throw "Defender scan failed for $path" }
             }
@@ -257,7 +272,8 @@ jobs:
             out/release/Smooth-Orbit-Core.zip
             out/release/Orbit-Transfer.zip
             out/release/Orbit-Search.zip
-            out/release/Orbit-Engine.zip
+            out/release/Orbit-Battery.zip
+            out/release/Orbit-Converter.zip
             out/release/Orbit-CpuTemp.zip
             out/release/Orbit-Sync.zip
             out/release/Smooth-Orbit-Standard-Full.zip
@@ -273,7 +289,8 @@ jobs:
             out/release/Smooth-Orbit-Core.zip
             out/release/Orbit-Transfer.zip
             out/release/Orbit-Search.zip
-            out/release/Orbit-Engine.zip
+            out/release/Orbit-Battery.zip
+            out/release/Orbit-Converter.zip
             out/release/Orbit-CpuTemp.zip
             out/release/Orbit-Sync.zip
             out/release/Smooth-Orbit-Standard-Full.zip
@@ -293,7 +310,8 @@ jobs:
             'out/release/Smooth-Orbit-Core.zip',
             'out/release/Orbit-Transfer.zip',
             'out/release/Orbit-Search.zip',
-            'out/release/Orbit-Engine.zip',
+            'out/release/Orbit-Battery.zip',
+            'out/release/Orbit-Converter.zip',
             'out/release/Orbit-CpuTemp.zip',
             'out/release/Orbit-Sync.zip',
             'out/release/Smooth-Orbit-Standard-Full.zip',

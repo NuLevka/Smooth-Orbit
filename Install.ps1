@@ -8,6 +8,7 @@
     [switch]$InstallCpu,
     [switch]$ConnectVpn,
     [string]$Packs,
+    [string]$Widgets,
     [string]$TestFolder
 )
 $ErrorActionPreference='Stop'
@@ -86,22 +87,32 @@ if(!$Update -and !$TestFolder -and !$Configured){
 
 # Determine which modular packs to install or carry forward.
 $selected=@{}
-$knownPacks=@('Transfer','Search','Engine','CpuTemp','Sync')
+$knownPacks=@('Transfer','Search','Battery','Converter','CpuTemp','Sync')
 if($PSBoundParameters.ContainsKey('Packs')){
     foreach($p in ($Packs -split ',')){
         $name=$p.Trim()
         if($name -and ($knownPacks -contains $name)){$selected[$name]=$true}
     }
 } elseif($Update -and (Test-Path -LiteralPath $installDir)){
+    $hasLegacy=Test-Path (Join-Path $installDir 'Silky\Silky.exe')
     if(Test-Path (Join-Path $installDir 'Silky\send.exe')){$selected['Transfer']=$true}
     if(Test-Path (Join-Path $installDir 'Search\Everything.exe')){$selected['Search']=$true}
-    if(Test-Path (Join-Path $installDir 'Silky\Silky.exe')){$selected['Engine']=$true}
+    if($hasLegacy -or (Test-Path (Join-Path $installDir 'Silky\Battery\OrbitBattery.exe'))){$selected['Battery']=$true}
+    if($hasLegacy -or (Test-Path (Join-Path $installDir 'Silky\Convert\OrbitConvert.exe'))){$selected['Converter']=$true}
     if(Test-Path (Join-Path $installDir 'CPU-Temp.exe')){$selected['CpuTemp']=$true}
     if(Test-Path (Join-Path $installDir 'Syncthing.md')){$selected['Sync']=$true}
 } else {
     foreach($name in $knownPacks){
         if($name -eq 'Sync' -and $Basic){continue}
         if(Test-Path (Join-Path $PSScriptRoot "modules\Orbit-$name.zip")){$selected[$name]=$true}
+    }
+}
+$selectedWidgets=$null
+if($PSBoundParameters.ContainsKey('Widgets')){
+    $selectedWidgets=@{}
+    foreach($w in ($Widgets -split ',')){
+        $name=$w.Trim()
+        if($name){$selectedWidgets[$name]=$true}
     }
 }
 if($Configured){$withVpn=[bool]$ConnectVpn}
@@ -120,6 +131,31 @@ function Set-SectionSetting($text,$section,$name,$value){
     }
     return $text
 }
+function Set-AiInOrder($text,$enabled){
+    $secRx='(?ms)(^\[bar\]\r?\n)(.*?)(?=^\[|\z)'
+    if($text -notmatch $secRx){return $text}
+    $head=$Matches[1];$body=$Matches[2]
+    $pat='(?m)^order\s*=\s*\[(.*?)\][ \t]*\r?$'
+    if($body -notmatch $pat){return $text}
+    $items=@($Matches[1] -split ',' | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ })
+    if($enabled){
+        if($items -notcontains 'ai'){
+            $appsIdx=[Array]::IndexOf($items,'apps')
+            $list=New-Object System.Collections.Generic.List[string]
+            foreach($it in $items){
+                if($appsIdx -ge 0 -and $list.Count -eq $appsIdx){$list.Add('ai')}
+                $list.Add($it)
+            }
+            if($list -notcontains 'ai'){$list.Add('ai')}
+            $items=$list.ToArray()
+        }
+    } else {
+        $items=@($items | Where-Object { $_ -ne 'ai' })
+    }
+    $quoted=($items | ForEach-Object { '"'+$_+'"' }) -join ', '
+    $newBody=[regex]::Replace($body,$pat,"order = [$quoted]")
+    return [regex]::Replace($text,$secRx,($head+$newBody))
+}
 function Set-OrbitShortcut($path,$target,$minimized){
     $link=(New-Object -ComObject WScript.Shell).CreateShortcut($path)
     $link.TargetPath=$target;$link.WorkingDirectory=Split-Path $target
@@ -128,7 +164,7 @@ function Set-OrbitShortcut($path,$target,$minimized){
 }
 function Get-OrbitDirProcesses($dir){
     $prefix=(Resolve-OrbitPath $dir).TrimEnd('\')+'\'
-    @(Get-Process -Name 'smooth','send','HaloBattery','HaloBattery.Settings','Silky','ffmpeg','Everything' -ErrorAction SilentlyContinue | Where-Object {
+    @(Get-Process -Name 'smooth','send','HaloBattery','HaloBattery.Settings','Silky','OrbitBattery','OrbitConvert','ffmpeg','Everything' -ErrorAction SilentlyContinue | Where-Object {
         $p=$null
         try{$p=$_.Path}catch{}
         $p -and (Resolve-OrbitPath $p).StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)
@@ -188,7 +224,7 @@ function Expand-OrbitPack($packName,$destination) {
     $download=!(Test-Path -LiteralPath $file)
     if($download){
         $file=Join-Path $stage $zipName
-        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.4/$zipName"
+        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.5/$zipName"
         Write-Output "Downloading $zipName for Smooth Orbit"
         $client=New-Object Net.WebClient
         try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}
@@ -234,7 +270,7 @@ function Expand-OrbitPack($packName,$destination) {
 }
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    foreach($packName in @('Transfer','Search','Engine','CpuTemp','Sync')){
+    foreach($packName in @('Transfer','Search','Battery','Converter','CpuTemp','Sync')){
         if($selected[$packName]){Expand-OrbitPack $packName $stage}
     }
 } catch {
@@ -256,13 +292,36 @@ if(!$Update -or !$hadConfig){
     $settings=Set-SectionSetting $settings 'bar' 'show_sync' $withSync
     $settings=Set-SectionSetting $settings 'bar' 'localsend' ([bool]$selected['Transfer'])
     $settings=Set-SectionSetting $settings 'bar' 'show_files' ([bool]$selected['Transfer'])
-    $settings=Set-SectionSetting $settings 'bar' 'show_halo' ([bool]$selected['Engine'])
-    $settings=Set-SectionSetting $settings 'bar' 'conversion' ([bool]$selected['Engine'])
-    $settings=Set-SectionSetting $settings 'bar' 'show_converter' ([bool]$selected['Engine'])
-    $settings=Set-SectionSetting $settings 'bar' 'file_preview' ([bool]$selected['Engine'])
-    $settings=Set-SectionSetting $settings 'bar' 'paste_file' ([bool]$selected['Engine'])
-    $settings=Set-SectionSetting $settings 'bar' 'conversion_media' ([bool]$selected['Engine'])
+    $settings=Set-SectionSetting $settings 'bar' 'show_halo' ([bool]$selected['Battery'])
+    $settings=Set-SectionSetting $settings 'bar' 'conversion' ([bool]$selected['Converter'])
+    $settings=Set-SectionSetting $settings 'bar' 'show_converter' ([bool]$selected['Converter'])
+    $settings=Set-SectionSetting $settings 'bar' 'conversion_media' ([bool]$selected['Converter'])
     $settings=Set-SectionSetting $settings 'search' 'everything' ([bool]$selected['Search'])
+    if($selectedWidgets -ne $null){
+        $wMeters=[bool]$selectedWidgets['Meters']
+        $settings=Set-SectionSetting $settings 'meters' 'memory' $wMeters
+        $settings=Set-SectionSetting $settings 'meters' 'cpu' $wMeters
+        $settings=Set-SectionSetting $settings 'meters' 'gpu' $wMeters
+        $settings=Set-SectionSetting $settings 'meters' 'network' $wMeters
+        $settings=Set-SectionSetting $settings 'meters' 'disk' $wMeters
+        $wClip=[bool]$selectedWidgets['Clipboard']
+        $settings=Set-SectionSetting $settings 'home' 'stash' $wClip
+        $settings=Set-SectionSetting $settings 'feeds' 'clipboard' $wClip
+        $settings=Set-SectionSetting $settings 'alerts' 'shots' $wClip
+        $wHome=[bool]$selectedWidgets['Home']
+        $settings=Set-SectionSetting $settings 'home' 'media' $wHome
+        $settings=Set-SectionSetting $settings 'home' 'timer' $wHome
+        $settings=Set-SectionSetting $settings 'home' 'todo' $wHome
+        $settings=Set-SectionSetting $settings 'home' 'notifications' $wHome
+        $settings=Set-SectionSetting $settings 'home' 'calendar' $wHome
+        $wPreview=[bool]$selectedWidgets['Preview']
+        $settings=Set-SectionSetting $settings 'bar' 'file_preview' $wPreview
+        $settings=Set-SectionSetting $settings 'bar' 'paste_file' $wPreview
+        $settings=Set-AiInOrder $settings ([bool]$selectedWidgets['Ai'])
+    } else {
+        $settings=Set-SectionSetting $settings 'bar' 'file_preview' $true
+        $settings=Set-SectionSetting $settings 'bar' 'paste_file' $true
+    }
 }
 if(Test-Path -LiteralPath $installDir){
     if(!(Test-Path -LiteralPath $live)){throw 'Найден посторонний каталог на месте установки.'}

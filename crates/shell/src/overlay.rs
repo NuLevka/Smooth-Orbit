@@ -339,12 +339,10 @@ impl Overlay {
                     let (_, mut s) = old.remove(k);
                     let held = shown.held.is_some_and(|h| h.0 == self.m.id && h.1 == *i);
                     let opens = matches!(s.what, What::Island(_)) && !matches!(what, What::Island(_));
-                    // Growing into a panel springs smoothly; inline island resizes glide without wobble.
-                    let both_islands = matches!(s.what, What::Island(_)) && matches!(what, What::Island(_));
+                    // Growing swings a little, going back does not.
                     let spring = match panel {
                         _ if unseen => None,
                         None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
-                        _ if both_islands => motion.morph(),
                         _ => motion.panel(),
                     };
                     s.update(&cx, &what, *r, dirty, spring)?;
@@ -790,10 +788,10 @@ impl Overlay {
         let time = motion.flight();
         let k = self.scale;
         let pill = self.surface(Slot::Bar(Island::Stash)).filter(|s| !time.is_zero() && self.side.shows(Island::Stash) && matches!(s.what, What::Island(_)))?.rect;
-        let to = px(pill.inset(5.0, 5.0), k);
+        let to = px(views::bar::shot_place(st)?.offset(pill.x, pill.y), k);
         // As large as the pointer can hold, and all of it on the screen.
         let w = (f.width * k).min(self.m.w as f32 / 3.0);
-        let h = w * to.h / to.w;
+        let h = (w * to.h / to.w).clamp(72.0 * k, self.m.h as f32 / 3.0);
         let on = |at: i32, size: f32, all: i32| (at as f32 - size / 2.0).clamp(12.0 * k, (all as f32 - size - 12.0 * k).max(12.0 * k));
         let from = rect(on(at.0 - self.m.x, w, self.m.w), on(at.1 - self.m.y, h, self.m.h), w, h);
         let v = smooth_compose::play::fly(&self.gfx, b, k, from, to, views::bar::SHOT_ROUND * k, f.fresh, time).ok()?;
@@ -801,11 +799,9 @@ impl Overlay {
         self.shot_flight = Some(v);
         Some(time)
     }
-    /// Something has landed in an island: only that island hops and settles gently.
-    pub fn land(&self, i: Island, st: &State, motion: Motion) {
+    /// Something has landed in an island: it gives way for a moment.
+    pub fn land(&self, i: Island, motion: Motion) {
         if let Some(s) = self.surface(Slot::Bar(i)).filter(|_| !motion.reduced && self.side.shows(i)) {
-            let dy = if st.cfg.bar.edge == Edge::Bottom { -5.0 } else { 5.0 } * self.scale;
-            let _ = s.glass.lift(dy, None).and_then(|_| s.glass.lift(0.0, motion.bounce()));
             let _ = s.glass.press(true, None).and_then(|_| s.glass.press(false, motion.bounce()));
         }
     }

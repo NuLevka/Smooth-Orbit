@@ -12,8 +12,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Markup;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.3.4.0")]
-[assembly: AssemblyFileVersion("1.3.4.0")]
+[assembly: AssemblyVersion("1.3.5.0")]
+[assembly: AssemblyFileVersion("1.3.5.0")]
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyTitle("Smooth Orbit Setup")]
@@ -75,14 +75,22 @@ class Wizard {
     }
     [STAThread] static int Main(string[] args){
         try {
-            if(args.Length==2 && (args[0]=="--test-core" || args[0]=="--test-standard" || args[0]=="--test-enhanced")){
+            if(args.Length==2 && (args[0]=="--test-core" || args[0]=="--test-battery" || args[0]=="--test-standard" || args[0]=="--test-enhanced")){
                 string folder=Path.GetFullPath(args[1]);
                 if(Directory.Exists(folder))return 2;
                 string packs = "";
-                if(args[0]=="--test-standard") packs = " -Packs \"Transfer,Search,Engine,CpuTemp\"";
-                else if(args[0]=="--test-enhanced") packs = " -Packs \"Transfer,Search,Engine,CpuTemp,Sync\"";
-                else packs = " -Basic -Packs \"\"";
-                Install(packs+" -TestFolder "+Quote(folder));
+                string widgets = "Meters,Clipboard,Ai,Home,Preview";
+                if(args[0]=="--test-battery") {
+                    packs = " -Basic -Packs \"Battery\"";
+                    widgets = "Meters";
+                } else if(args[0]=="--test-standard") {
+                    packs = " -Basic -Packs \"Battery,Converter,Transfer,Search,CpuTemp\"";
+                } else if(args[0]=="--test-enhanced") {
+                    packs = " -Packs \"Battery,Converter,Transfer,Search,CpuTemp,Sync\"";
+                } else {
+                    packs = " -Basic -Packs \"\"";
+                }
+                Install(packs+" -Widgets "+Quote(widgets)+" -TestFolder "+Quote(folder));
                 return 0;
             }
             using(var stream=Resource("layout"))win=(Window)XamlReader.Load(stream);
@@ -92,12 +100,18 @@ class Wizard {
             var lite=Get<RadioButton>("ProfileLite");
             var full=Get<RadioButton>("ProfileFull");
             var login=Get<CheckBox>("Login");
+            var modBattery=Get<CheckBox>("ModBattery");
+            var modConverter=Get<CheckBox>("ModConverter");
             var modTransfer=Get<CheckBox>("ModTransfer");
             var modSearch=Get<CheckBox>("ModSearch");
-            var modEngine=Get<CheckBox>("ModEngine");
             var modCpu=Get<CheckBox>("ModCpu");
             var modSync=Get<CheckBox>("ModSync");
             var vpn=Get<CheckBox>("Vpn");
+            var widMeters=Get<CheckBox>("WidMeters");
+            var widClipboard=Get<CheckBox>("WidClipboard");
+            var widAi=Get<CheckBox>("WidAi");
+            var widHome=Get<CheckBox>("WidHome");
+            var widPreview=Get<CheckBox>("WidPreview");
             var go=Get<Button>("Go");
             var status=Get<TextBlock>("Status");
             var dismiss=Get<Button>("Dismiss");
@@ -121,9 +135,11 @@ class Wizard {
             vpn.IsChecked=vpnExists && File.Exists(Path.Combine(installed,"incy.enabled"));
 
             if(!preview && File.Exists(Path.Combine(installed,"smooth.exe"))){
+                bool legacy=File.Exists(Path.Combine(installed,@"Silky\Silky.exe"));
+                modBattery.IsChecked=legacy || File.Exists(Path.Combine(installed,@"Silky\Battery\OrbitBattery.exe"));
+                modConverter.IsChecked=legacy || File.Exists(Path.Combine(installed,@"Silky\Convert\OrbitConvert.exe"));
                 modTransfer.IsChecked=File.Exists(Path.Combine(installed,@"Silky\send.exe"));
                 modSearch.IsChecked=File.Exists(Path.Combine(installed,@"Search\Everything.exe"));
-                modEngine.IsChecked=File.Exists(Path.Combine(installed,@"Silky\Silky.exe"));
                 modCpu.IsChecked=File.Exists(Path.Combine(installed,"CPU-Temp.exe"));
                 modSync.IsChecked=File.Exists(Path.Combine(installed,"Syncthing.md"));
             }
@@ -133,15 +149,16 @@ class Wizard {
                 int mb=5;
                 bool needsNet=false;
                 var picked=new List<string>();
+                if(modBattery.IsChecked==true){mb+=45;picked.Add("Battery");if(!HasLocalPack("Battery"))needsNet=true;}
+                if(modConverter.IsChecked==true){mb+=95;picked.Add("Converter");if(!HasLocalPack("Converter"))needsNet=true;}
                 if(modTransfer.IsChecked==true){mb+=3;picked.Add("Transfer");if(!HasLocalPack("Transfer"))needsNet=true;}
                 if(modSearch.IsChecked==true){mb+=2;picked.Add("Search");if(!HasLocalPack("Search"))needsNet=true;}
-                if(modEngine.IsChecked==true){mb+=117;picked.Add("Engine");if(!HasLocalPack("Engine"))needsNet=true;}
                 if(modCpu.IsChecked==true){mb+=26;picked.Add("CpuTemp");if(!HasLocalPack("CpuTemp"))needsNet=true;}
                 if(modSync.IsChecked==true){mb+=15;picked.Add("Sync");if(!HasLocalPack("Sync"))needsNet=true;}
                 if(vpn.IsChecked==true && !vpnExists){mb+=150;needsNet=true;}
                 go.Content="Установить Orbit (~"+mb+" МБ)";
                 if(picked.Count==0 && vpn.IsChecked!=true)
-                    status.Text="Установится только лёгкое ядро (~5 МБ). Модули можно скачать позже в настройках.";
+                    status.Text="Установится только лёгкое ядро (~5 МБ). Любой модуль можно скачать позже в настройках.";
                 else if(needsNet)
                     status.Text="Выбранные модули загрузятся с GitHub с проверкой SHA-256.";
                 else
@@ -150,14 +167,15 @@ class Wizard {
             lite.Checked+=delegate{
                 if(syncing)return;
                 syncing=true;
-                modTransfer.IsChecked=false;modSearch.IsChecked=false;modEngine.IsChecked=false;modCpu.IsChecked=false;modSync.IsChecked=false;
+                modBattery.IsChecked=false;modConverter.IsChecked=false;modTransfer.IsChecked=false;modSearch.IsChecked=false;modCpu.IsChecked=false;modSync.IsChecked=false;
                 syncing=false;
                 refresh();
             };
             full.Checked+=delegate{
                 if(syncing)return;
                 syncing=true;
-                modTransfer.IsChecked=true;modSearch.IsChecked=true;modEngine.IsChecked=true;modCpu.IsChecked=true;
+                modBattery.IsChecked=true;modConverter.IsChecked=true;modTransfer.IsChecked=true;modSearch.IsChecked=true;modCpu.IsChecked=true;modSync.IsChecked=true;
+                widMeters.IsChecked=true;widClipboard.IsChecked=true;widAi.IsChecked=true;widHome.IsChecked=true;widPreview.IsChecked=true;
                 syncing=false;
                 refresh();
             };
@@ -165,7 +183,7 @@ class Wizard {
                 if(syncing)return;
                 refresh();
             };
-            modTransfer.Click+=onToggle;modSearch.Click+=onToggle;modEngine.Click+=onToggle;modCpu.Click+=onToggle;modSync.Click+=onToggle;vpn.Click+=onToggle;
+            modBattery.Click+=onToggle;modConverter.Click+=onToggle;modTransfer.Click+=onToggle;modSearch.Click+=onToggle;modCpu.Click+=onToggle;modSync.Click+=onToggle;vpn.Click+=onToggle;
             refresh();
 
             bool busy=false;
@@ -176,12 +194,20 @@ class Wizard {
             go.Click+=async delegate{
                 if(busy)return;
                 var packs=new List<string>();
+                if(modBattery.IsChecked==true)packs.Add("Battery");
+                if(modConverter.IsChecked==true)packs.Add("Converter");
                 if(modTransfer.IsChecked==true)packs.Add("Transfer");
                 if(modSearch.IsChecked==true)packs.Add("Search");
-                if(modEngine.IsChecked==true)packs.Add("Engine");
                 if(modCpu.IsChecked==true)packs.Add("CpuTemp");
                 if(modSync.IsChecked==true)packs.Add("Sync");
+                var widgets=new List<string>();
+                if(widMeters.IsChecked==true)widgets.Add("Meters");
+                if(widClipboard.IsChecked==true)widgets.Add("Clipboard");
+                if(widAi.IsChecked==true)widgets.Add("Ai");
+                if(widHome.IsChecked==true)widgets.Add("Home");
+                if(widPreview.IsChecked==true)widgets.Add("Preview");
                 string flags="-Packs "+Quote(string.Join(",",packs.ToArray()))
+                    +" -Widgets "+Quote(string.Join(",",widgets.ToArray()))
                     +(packs.Contains("Sync")?"":" -Basic")
                     +(login.IsChecked==true?" -AtLogin":"")
                     +(modCpu.IsChecked==true?" -InstallCpu":"")
@@ -206,7 +232,7 @@ class Wizard {
                 win.Show();Capture(args[1]+".png",1);
                 full.IsChecked=true;
                 win.Width=460;win.Height=620;Capture(args[1]+"-small.png",1.25);
-                win.Width=740;win.Height=720;Capture(args[1]+"-large.png",1.5);
+                win.Width=740;win.Height=780;Capture(args[1]+"-large.png",1.5);
                 win.Close();return 0;
             }
             win.ShowDialog();return 0;

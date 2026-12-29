@@ -854,4 +854,8 @@ Sync folders across devices with Syncthing 2.2.0 = Синхронизация п
 Open source build with optional CPU sensor = Исходная сборка; датчик CPU и PawnIO ставятся отдельно
 Installed (~{} MB) = Установлен (~{} МБ)
 of = из
+Wireless mice, headsets and controllers battery = Заряд беспроводных мышей, гарнитур и геймпадов
+Photos, PDF, Office, audio and video (FFmpeg) = Фото, PDF, Office, аудио и видео (FFmpeg)
+PDF cover preview uses the Converter module. Images, folders, text and code work right away. = Предпросмотр обложек PDF использует модуль «Конвертер». Картинки, папки, текст и код открываются сразу.
+Instant smooth screenshot flight without taskbar restart and fully separated per-widget installer. = Мгновенная плавная анимация скриншотов без перезапуска панели и полностью раздельный установщик.
 

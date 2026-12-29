@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square)](https://github.com/NuLevka/Smooth-Orbit/releases/latest)
 [![Provenance](https://img.shields.io/badge/provenance-Sigstore-34d399?style=flat-square)](CODE_SIGNING.md)
 
-[**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe) · [Что нового в 1.3.4](RELEASE_NOTES.md) · [Все выпуски](https://github.com/NuLevka/Smooth-Orbit/releases) · [Сообщить об ошибке](https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml)
+[**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe) · [Что нового в 1.3.5](RELEASE_NOTES.md) · [Все выпуски](https://github.com/NuLevka/Smooth-Orbit/releases) · [Сообщить об ошибке](https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml)
 
 </div>
 
@@ -24,21 +24,22 @@
 ## Установка
 
 1. Скачай [Smooth-Orbit-Setup.exe](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe) (~2.5 МБ).
-2. Выбери профиль **Лёгкий старт (~5 МБ)** или **Полный набор (~153 МБ)**, либо отметь нужные модули вручную.
+2. Выбери профиль **Лёгкий старт (~5 МБ)** или **Установить всё (~191 МБ)**, либо отметь каждый модуль и встроенный виджет отдельно.
 3. После запуска открой **Настройки → Модули и фичи**, чтобы включать, дозагружать или удалять компоненты.
 
-<p align="center"><img src="docs/installer.png" width="560" alt="Модульный установщик Smooth Orbit 1.3.4"></p>
+<p align="center"><img src="docs/installer.png" width="560" alt="Модульный установщик Smooth Orbit 1.3.5"></p>
 
-## 5 независимых модулей
+## 6 независимых модулей
 
 ![Каталог модулей с дозагрузкой и управлением](docs/modules.png)
 
 | Модуль | Пакет | Размер | Описание |
 | --- | --- | --- | --- |
-| **Ядро Orbit** | `Smooth-Orbit-Core.zip` | ~2.4 МБ | Панель, капсула, системные датчики и температура GPU, лимиты ИИ, буфер обмена, погода, календарь, поиск Windows. |
+| **Ядро Orbit** | `Smooth-Orbit-Core.zip` | ~2.4 МБ | Панель, капсула, системные датчики и температура GPU, лимиты ИИ, буфер обмена, погода, календарь, поиск Windows и встроенный предпросмотр `Ctrl + Space` (картинки, папки, текст и код) + вставка из буфера в файл. |
+| **Заряд устройств** | `Orbit-Battery.zip` | ~45 МБ | Отдельный модуль беспроводных мышей, гарнитур и геймпадов с прогнозом времени и защитой от скачков напряжения (без WPF и FFmpeg). |
+| **Конвертер файлов** | `Orbit-Converter.zip` | ~95 МБ | Отдельный конвертер фото, PDF, Office, видео и аудио (FFmpeg) + предпросмотр обложек PDF. |
 | **Передача файлов** | `Orbit-Transfer.zip` | ~3.2 МБ | Локальный обмен файлами (совместимо с LocalSend v2 на Windows, macOS, Android и iOS), своё имя ПК в сети. |
 | **Ускоренный поиск** | `Orbit-Search.zip` | ~1.8 МБ | Фоновый индекс Everything 1.4.1 с отключёнными сторонними обновлениями и без лишних ярлыков. |
-| **Заряд, конвертер и предпросмотр** | `Orbit-Engine.zip` | ~110 МБ | Общая среда для заряда устройств, конвертера (фото/PDF/Office/видео/аудио с FFmpeg), предпросмотра `Ctrl + Space` и вставки из буфера. |
 | **Температура CPU** | `Orbit-CpuTemp.zip` | ~54 МБ | Датчик процессора и официальный PawnIO 2.2.0 (права администратора запрашиваются отдельно). |
 | **Синхронизация папок** | `Orbit-Sync.zip` | ~14 МБ | Изолированный Syncthing 2.2.0 для синхронизации между ПК и сервером. [Инструкция](Syncthing.md). |
 | **Incy VPN** | По запросу | ~150 МБ | Внешний портативный клиент (можно указать уже установленный `incy.exe`). Нужна собственная подписка. |

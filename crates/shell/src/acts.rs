@@ -42,7 +42,10 @@ impl App {
         let link=self.link.clone();
         util::thread("servers",move||{
             use std::{os::windows::process::CommandExt,process::{Command,Stdio}};
-            let exe=std::env::current_exe().unwrap_or_default().with_file_name("Silky").join("Silky.exe");
+            let Some(exe) = crate::modules::battery_exe() else {
+                link.send(jobs::Msg::Servers(None));
+                return;
+            };
             let result=Command::new(exe).arg("--servers").arg(&k)
                 .creation_flags(0x08000000).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().and_then(|v|serde_json::from_slice(&v.stdout).ok());
             link.send(jobs::Msg::Servers(result));
@@ -594,7 +597,7 @@ impl App {
                     crate::modules::ModulePack::Transfer => {
                         crate::receive::enable(false, "");
                     }
-                    crate::modules::ModulePack::Engine => {
+                    crate::modules::ModulePack::Battery => {
                         crate::devices::enable_halo(false);
                     }
                     _ => {}

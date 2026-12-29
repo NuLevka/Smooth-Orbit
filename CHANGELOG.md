@@ -1,3 +1,13 @@
+## Smooth Orbit 1.3.5 · Windows 11 x64
+
+[**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.5/Smooth-Orbit-Setup.exe) · [Суммы SHA-256](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.5/SHA256SUMS.txt)
+
+- **Мгновенная анимация скриншотов без перезапуска панели.** Возвращена исходная плавная траектория полёта в капсулу (240 мс, без паузы в воздухе); добавлен фильтр оверлеев захвата экрана (`Win + Shift + S`, Snipping Tool, ShareX, Flameshot и др.), чтобы панель задач не перезапускалась при завершении снимка области.
+- **Быстрый WIC-масштабатор и фоновая запись PNG.** Убрана лишняя задержка перед отображением превью на полном экране и на `Win + Shift + S`.
+- **Полностью раздельные модули и установщик.** `Orbit-Engine.zip` разделён на независимые `Orbit-Battery.zip` (~45 МБ) и `Orbit-Converter.zip` (~95 МБ); в установщике добавлены профили «Лёгкий старт (~5 МБ)» / «Установить всё (~191 МБ)», 7 отдельных модулей и 5 независимых встроенных виджетов.
+- **Предпросмотр в ядре (`OrbitTools.exe`).** Картинки, папки, текст, код и вставка из буфера в файл работают без дозагрузки конвертера; PDF-обложки подключаются вместе с `Orbit-Converter.zip`.
+- **Центровка превью и обратная совместимость.** Превью скриншота центрируется при любой высоте панели (`bar_height`); при обновлении сохраняется совместимость с legacy `Silky.exe`.
+
 ## Smooth Orbit 1.3.4 · Windows 11 x64
 
 [**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.4/Smooth-Orbit-Setup.exe) · [Суммы SHA-256](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.4/SHA256SUMS.txt)

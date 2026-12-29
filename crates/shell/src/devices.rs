@@ -693,9 +693,9 @@ pub fn enable_halo(on: bool) {
         return;
     }
     if slot.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) { return; }
-    let Ok(path) = std::env::current_exe() else { return };
-    let dir = path.with_file_name("Silky");
-    *slot = Command::new(dir.join("Silky.exe")).creation_flags(0x08000000)
+    let Some(exe) = crate::modules::battery_exe() else { return };
+    let Some(dir) = exe.parent() else { return };
+    *slot = Command::new(&exe).creation_flags(0x08000000)
         .current_dir(dir).arg("--battery").arg(halo_profile())
         .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok();
 }

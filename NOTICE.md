@@ -1,12 +1,12 @@
-# Smooth Orbit 1.3.4
+# Smooth Orbit 1.3.5
 
 Smooth Orbit is an independent, modified fork of [Smooth](https://github.com/fursonek/smooth) by fursonek and the Smooth contributors. It is not an official release of the upstream project.
 
 Modifications by Nulevka, 2026-12-29. Distributed under GPL-3.0-only. See [LICENSE](LICENSE). Existing author and component notices are preserved in the source tree. The `compose`, `motion` and `shapes` crates retain their own license files where present.
 
-Smooth Orbit operates as a lightweight modular Windows hub: the base installer (~2.5 MB) ships only the core shell, and optional feature packs (`Orbit-Transfer.zip`, `Orbit-Search.zip`, `Orbit-Engine.zip`, `Orbit-CpuTemp.zip`, `Orbit-Sync.zip`) can be selected at install time, downloaded on demand with SHA-256 verification, or removed from **Settings → Modules and features**. Built-in modules run inside Orbit's own isolated profile with upstream auto-updaters disabled. Original third-party projects are not affiliated with or endorsing Smooth Orbit, and all required licenses remain preserved.
+Smooth Orbit operates as a lightweight modular Windows hub: the base installer (~2.5 MB) ships only the core shell, and optional feature packs (`Orbit-Transfer.zip`, `Orbit-Search.zip`, `Orbit-Battery.zip`, `Orbit-Converter.zip`, `Orbit-CpuTemp.zip`, `Orbit-Sync.zip`) can be selected at install time, downloaded on demand with SHA-256 verification, or removed from **Settings → Modules and features**. Built-in modules run inside Orbit's own isolated profile with upstream auto-updaters disabled. Original third-party projects are not affiliated with or endorsing Smooth Orbit, and all required licenses remain preserved.
 
-Corresponding source and build instructions are available in the [v1.3.4 source tree](https://github.com/NuLevka/Smooth-Orbit/tree/v1.3.4) and on GitHub Releases. Obsidian and Incy VPN are not bundled. No warranty is provided.
+Corresponding source and build instructions are available in the [v1.3.5 source tree](https://github.com/NuLevka/Smooth-Orbit/tree/v1.3.5) and on GitHub Releases. Obsidian and Incy VPN are not bundled. No warranty is provided.
 
 ## Third-Party Components
 
@@ -14,9 +14,9 @@ Corresponding source and build instructions are available in the [v1.3.4 source 
 - **Lucide Icons** — official 24×24 SVG icon definitions (`repeat`, `clipboard-list`, `radio`, `cloud`, `shield`, `shield-check`) rendered via Direct2D under the ISC License ([lucide-icons/lucide](https://github.com/lucide-icons/lucide)).
 - **Input language & sensor ideas** — adapted from koteykinoff/Smooth-Orbit (`b5ddc53`, `5c70879`), GPL-3.0.
 - **Orbit mark** — redrawn from geometric primitives, inspired by an Orbit vector on [SVG Repo](https://www.svgrepo.com/vectors/orbit/). Original SVG is not distributed.
-- **Halo Battery 2.1.1** (`Orbit-Engine.zip`) — [HeyOkay/HaloBattery](https://github.com/HeyOkay/HaloBattery/tree/ee15d11bf5a360d84db7ef44b9a38930b18ec0fb) (GPL-3.0 with additional permission; `THIRD_PARTY_LICENSES.md` and `hidapi` BSD license included in `Silky/licenses/`).
-- **Circularity 0.8.1** (`Orbit-Engine.zip`) — [AtharvGogia/Circularity-for-Windows](https://github.com/AtharvGogia/Circularity-for-Windows/tree/1e5b6982033f7b490d727d5e12a4201b48db171b) (MIT, © 2026 Atharv Gogia). Build adds `Silky` to `InternalsVisibleTo` (pinned in `build-engine.ps1`). Includes **FFmpeg** (LGPL 2.1; sources and build recipe at `v0.8.1/build/ffmpeg`).
-- **Microsoft.Data.Sqlite & SQLitePCLRaw** (`Orbit-Engine.zip`) — MIT / Apache-2.0, license files included.
+- **Halo Battery 2.1.1** (`Orbit-Battery.zip`) — [HeyOkay/HaloBattery](https://github.com/HeyOkay/HaloBattery/tree/ee15d11bf5a360d84db7ef44b9a38930b18ec0fb) (GPL-3.0 with additional permission; `THIRD_PARTY_LICENSES.md` and `hidapi` BSD license included in `Silky/Battery/licenses/`).
+- **Circularity 0.8.1** (`Orbit-Converter.zip`) — [AtharvGogia/Circularity-for-Windows](https://github.com/AtharvGogia/Circularity-for-Windows/tree/1e5b6982033f7b490d727d5e12a4201b48db171b) (MIT, © 2026 Atharv Gogia). Build adds `OrbitConvert` to `InternalsVisibleTo` (pinned in `build-engine.ps1`). Includes **FFmpeg** (LGPL 2.1; sources and build recipe at `v0.8.1/build/ffmpeg`).
+- **Microsoft.Data.Sqlite & SQLitePCLRaw** (`Orbit-Battery.zip`) — MIT / Apache-2.0, license files included.
 - **LibreHardwareMonitorLib 0.9.6** (`Orbit-CpuTemp.zip`) — [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6) (MPL-2.0).
 - **PawnIO Setup 2.2.0** (`Orbit-CpuTemp.zip`) — unmodified official installer by [namazso](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0), verified by SHA-256 and Authenticode signature at build time. All rights reserved.
 - **Syncthing 2.2.0** (`Orbit-Sync.zip`) — unmodified [syncthing/syncthing](https://github.com/syncthing/syncthing/tree/v2.2.0) (MPL-2.0, license and authors included).

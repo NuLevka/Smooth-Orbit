@@ -15,9 +15,11 @@ pub const BIG: &str = "big:";
 /// Slow; runs on a worker thread.
 pub fn load(key: &str) -> Option<Pixels> {
     if let Some(p) = key.strip_prefix("preview:") {
+        crate::jobs::wait_saved(std::path::Path::new(p));
         return apps::preview(p, 256);
     }
     if let Some(p) = key.strip_prefix(BIG) {
+        crate::jobs::wait_saved(std::path::Path::new(p));
         return image::load(p, crate::jobs::BIG).ok().or_else(|| apps::preview(p, 256));
     }
     if let Some(p) = key.strip_prefix("wall:") {

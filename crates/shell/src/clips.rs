@@ -90,11 +90,8 @@ impl App {
             self.offer(id, p);
         } else if !shot && !self.game && self.st.cfg.home.stash {
             self.drop_shot();
-            self.st.flash = Some((id, Instant::now() + Duration::from_secs(3)));
-            self.dirty |= topic::STASH;
-            for screen in &mut self.screens {
-                screen.land(Island::Stash, &self.st, self.motion);
-            }
+            self.st.flash=Some((id,Instant::now()+Duration::from_secs(3)));
+            self.dirty|=topic::PILL;
         }
     }
     pub fn keep(&mut self, k: StashKind) {
@@ -241,7 +238,10 @@ impl App {
         let clip = match k {
             StashKind::Text(t) | StashKind::Code { code: t, .. } => Some(clipboard::Clip::Text(t.clone())),
             StashKind::Files(f) => Some(f.iter().filter(|f| std::path::Path::new(f).exists()).cloned().collect::<Vec<_>>()).filter(|f| !f.is_empty()).map(clipboard::Clip::Files),
-            StashKind::Image(p) => std::fs::read(p).ok().map(clipboard::Clip::Png),
+            StashKind::Image(p) => {
+                crate::jobs::wait_saved(std::path::Path::new(p));
+                std::fs::read(p).ok().map(clipboard::Clip::Png)
+            }
         };
         match clip {
             Some(c) => clipboard::write(self.link_host(), &c),
@@ -315,7 +315,6 @@ impl App {
         self.st.icons.borrow_mut().insert(format!("{BIG}{path}"), Some(b.clone()));
         if self.st.toast.as_ref().is_some_and(|t| t.note.aumid.starts_with(SNIPPING)) {
             self.st.toast = None;
-            self.dirty |= topic::PILL | topic::NOTES;
         }
         // The old one makes room.
         if self.panel() == Some(&What::Shot) {
@@ -323,10 +322,10 @@ impl App {
         }
         let away = !self.motion.flight().is_zero();
         let until = now + Duration::from_secs(self.st.cfg.alerts.seconds as u64) + self.motion.flight();
-        self.st.flash = None;
+        self.st.flash=None;
         self.st.shot = Some(Shot { id, until, away });
         self.flight = away.then(|| Flight { picture: b, at: self.pointer(), width: 230.0, fresh: true });
-        self.dirty |= topic::STASH;
+        self.dirty |= topic::PILL | topic::NOTES;
     }
     /// The pill knows where the picture goes, so off it flies.
     pub fn take_off(&mut self) {
@@ -340,10 +339,10 @@ impl App {
     pub fn land(&mut self) {
         let Some(s) = self.st.shot.as_mut().filter(|s| s.away) else { return };
         s.away = false;
-        self.dirty |= topic::STASH;
+        self.dirty |= topic::PILL;
         for screen in &mut self.screens {
             if screen.end_flight() {
-                screen.land(Island::Stash, &self.st, self.motion);
+                screen.land(Island::Stash, self.motion);
             }
         }
     }
@@ -373,7 +372,7 @@ impl App {
             if self.panel() == Some(&What::Shot) {
                 self.close(false);
             }
-            self.dirty |= topic::STASH;
+            self.dirty |= topic::PILL | topic::NOTES;
             self.thin_out();
         }
     }
@@ -386,6 +385,7 @@ impl App {
         self.close(false);
         self.drop_shot();
         util::thread("edit", move || {
+            crate::jobs::wait_saved(std::path::Path::new(&path));
             apps::draw_on(&path);
         });
     }
@@ -397,7 +397,10 @@ impl App {
         let load = match &item.kind {
             StashKind::Text(t) | StashKind::Code { code: t, .. } => Load::Text(t.clone()),
             StashKind::Files(f) => Load::Files(f.clone()),
-            StashKind::Image(p) => Load::Files(vec![p.clone()]),
+            StashKind::Image(p) => {
+                crate::jobs::wait_saved(std::path::Path::new(p));
+                Load::Files(vec![p.clone()])
+            }
         };
         // What hangs on the pointer: the picture, or a scrap with the text or the name on it.
         let face = item.face().and_then(|p| [BIG, "preview:"].iter().find_map(|k| self.st.icons.borrow().get(&format!("{k}{p}")).cloned().flatten()));
@@ -495,7 +498,7 @@ impl App {
             } else {
                 self.st.shot = Some(Shot { until: Instant::now() + AGAIN, away: back.is_some(), ..s });
                 self.flight = back.map(|picture| Flight { picture, at: self.pointer(), width: t.size.0, fresh: false });
-                self.dirty |= topic::STASH;
+                self.dirty |= topic::PILL | topic::NOTES;
             }
         }
         self.aside();

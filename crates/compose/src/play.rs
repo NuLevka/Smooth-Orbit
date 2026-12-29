@@ -164,21 +164,27 @@ pub fn fly(gfx: &Rc<Gfx>, b: &Bitmap, k: f32, from: Rect, to: Rect, radius: f32,
         p.image(b, a, q / k, 1.0);
         p.stroke(a, q / k, 1.0, Color::WHITE.alpha(0.28));
     })?;
-    // Single silky ease-out trajectory without two-stage pop or mid-air kink.
-    let ease = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.22, Y: 1.0 }, Vector2 { X: 0.36, Y: 1.0 })?;
+    // Immediate curved glide to the pill — no mid-air pause before moving.
+    let ease = |a: (f32, f32), b: (f32, f32)| c.CreateCubicBezierEasingFunction(Vector2 { X: a.0, Y: a.1 }, Vector2 { X: b.0, Y: b.1 });
+    let (side, down) = (ease((0.25, 0.0), (0.2, 1.0))?, ease((0.35, -0.08), (0.3, 1.0))?);
     let small = to.w / from.w.max(1.0);
-    let animate = |name: &HSTRING, start: f32, end: f32| -> Result<()> {
+    let keys = |name: &HSTRING, start: f32, end: f32, on: &CubicBezierEasingFunction| -> Result<()> {
         let a = c.CreateScalarKeyFrameAnimation()?;
         a.InsertKeyFrame(0.0, start)?;
-        a.InsertKeyFrameWithEasingFunction(1.0, end, &ease)?;
+        a.InsertKeyFrameWithEasingFunction(1.0, end, on)?;
         a.SetDuration(span(time))?;
         v.StartAnimation(name, &a)
     };
-    let start_scale = if fresh { 0.94 } else { 1.0 };
-    animate(h!("Offset.X"), from.x, to.x)?;
-    animate(h!("Offset.Y"), from.y, to.y)?;
-    animate(h!("Scale.X"), start_scale, small)?;
-    animate(h!("Scale.Y"), start_scale, small)?;
+    let start_scale = if fresh { 0.88 } else { 1.0 };
+    let (sx, sy) = if fresh {
+        (from.cx() - from.w * 0.44, from.cy() - from.h * 0.44)
+    } else {
+        (from.x, from.y)
+    };
+    keys(h!("Offset.X"), sx, to.x, &side)?;
+    keys(h!("Offset.Y"), sy, to.y, &down)?;
+    keys(h!("Scale.X"), start_scale, small, &side)?;
+    keys(h!("Scale.Y"), start_scale, small, &side)?;
     if fresh {
         let a = c.CreateScalarKeyFrameAnimation()?;
         [(0.0, 0.0), (0.14, 1.0), (1.0, 1.0)].iter().try_for_each(|(t, o)| a.InsertKeyFrame(*t, *o))?;

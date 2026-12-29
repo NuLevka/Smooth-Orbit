@@ -73,7 +73,9 @@ fn command(path: &Path, paste: bool, prefer_builtin: bool) -> Option<std::proces
             return Some(cmd);
         }
     }
-    let exe = std::env::current_exe().ok()?.with_file_name("Silky").join("Silky.exe");
+    let exe = crate::modules::convert_exe()
+        .or_else(crate::modules::tools_exe)
+        .or_else(|| std::env::current_exe().ok().map(|e| e.with_file_name("OrbitTools.exe")))?;
     let mut cmd = std::process::Command::new(exe);
     cmd.creation_flags(0x08000000)
         .arg(if paste { "--paste" } else { "--peek" });

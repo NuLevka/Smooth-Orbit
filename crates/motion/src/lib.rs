@@ -162,19 +162,15 @@ impl Motion {
     }
     /// The pill growing into a panel, an island opening.
     pub fn panel(&self) -> Option<Spring> {
-        self.spring(16.0, 0.90)
+        self.spring(15.0, 0.78)
     }
     /// Shrinking back never overshoots: a bounce on the way out reads as a glitch.
     pub fn retreat(&self) -> Option<Spring> {
         self.spring(19.0, 1.0)
     }
-    /// Smooth island resize (e.g. clipboard flash, screenshot pill) without wobble.
-    pub fn morph(&self) -> Option<Spring> {
-        self.spring(18.0, 0.96)
-    }
     /// Selection rings, dragged things finding their place, icon magnification.
     pub fn follow(&self) -> Option<Spring> {
-        self.spring(22.0, 0.92)
+        self.spring(22.0, 0.82)
     }
     pub fn content_in(&self) -> Duration {
         self.time(150.0)
@@ -200,7 +196,7 @@ impl Motion {
     }
     /// Something small that was let go, or has just appeared.
     pub fn bounce(&self) -> Option<Spring> {
-        self.spring(24.0, 0.78)
+        self.spring(25.0, 0.42)
     }
     /// What hangs on the pointer swings back.
     pub fn swing(&self) -> Option<Spring> {
@@ -223,7 +219,7 @@ impl Motion {
         if self.style == Style::Calm {
             Duration::ZERO
         } else {
-            self.time(420.0)
+            self.time(240.0)
         }
     }
     /// Hover and press feedback drawn by the app itself.
@@ -286,17 +282,17 @@ mod tests {
     }
 
     #[test]
+    fn flight_is_snappy_and_calm_skips_it() {
+        let m = Motion::default();
+        assert!((m.flight().as_secs_f32() - 0.24).abs() < 1e-4);
+        let calm = Motion { style: Style::Calm, ..Default::default() };
+        assert!(calm.flight().is_zero());
+    }
+    #[test]
     fn calm_never_overshoots() {
         let m = Motion { style: Style::Calm, ..Default::default() };
         assert_eq!(m.panel().unwrap().overshoot(), 0.0);
         assert_eq!(m.emerge(1.0).unwrap().overshoot(), 0.0);
         assert!(m.hop().is_zero());
-    }
-
-    #[test]
-    fn morph_and_bounce_stay_composed() {
-        let m = Motion::default();
-        assert!(m.morph().unwrap().overshoot() < 0.005);
-        assert!(m.bounce().unwrap().overshoot() < 0.03);
     }
 }

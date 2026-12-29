@@ -17,11 +17,40 @@ const MAX_SUMS_BYTES: usize = 1 << 20;
 const SYNC_DIR_NAME: &str = "syncthing-windows-amd64-v2.2.0";
 const EVERYTHING_DIR_NAME: &str = "Everything-1.4.1.1032";
 
+/// Resolve the standalone Battery helper (`Silky/Battery/OrbitBattery.exe`), falling back to legacy `Silky/Silky.exe`.
+pub fn battery_exe() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dedicated = exe.with_file_name("Silky").join("Battery").join("OrbitBattery.exe");
+    if dedicated.is_file() {
+        return Some(dedicated);
+    }
+    let legacy = exe.with_file_name("Silky").join("Silky.exe");
+    legacy.is_file().then_some(legacy)
+}
+
+/// Resolve the standalone Converter/PDF preview helper (`Silky/Convert/OrbitConvert.exe`), falling back to legacy `Silky/Silky.exe`.
+pub fn convert_exe() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dedicated = exe.with_file_name("Silky").join("Convert").join("OrbitConvert.exe");
+    if dedicated.is_file() {
+        return Some(dedicated);
+    }
+    let legacy = exe.with_file_name("Silky").join("Silky.exe");
+    legacy.is_file().then_some(legacy)
+}
+
+/// Resolve the Core lightweight helper (`OrbitTools.exe`) for built-in preview/paste fallback.
+pub fn tools_exe() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?.with_file_name("OrbitTools.exe");
+    exe.is_file().then_some(exe)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ModulePack {
     Transfer,
     Search,
-    Engine,
+    Battery,
+    Converter,
     CpuTemp,
     Sync,
 }
@@ -37,10 +66,11 @@ pub enum PackState {
 }
 
 impl ModulePack {
-    pub const ALL: [ModulePack; 5] = [
+    pub const ALL: [ModulePack; 6] = [
         ModulePack::Transfer,
         ModulePack::Search,
-        ModulePack::Engine,
+        ModulePack::Battery,
+        ModulePack::Converter,
         ModulePack::CpuTemp,
         ModulePack::Sync,
     ];
@@ -49,7 +79,8 @@ impl ModulePack {
         match self {
             ModulePack::Transfer => "Orbit-Transfer.zip",
             ModulePack::Search => "Orbit-Search.zip",
-            ModulePack::Engine => "Orbit-Engine.zip",
+            ModulePack::Battery => "Orbit-Battery.zip",
+            ModulePack::Converter => "Orbit-Converter.zip",
             ModulePack::CpuTemp => "Orbit-CpuTemp.zip",
             ModulePack::Sync => "Orbit-Sync.zip",
         }
@@ -59,7 +90,8 @@ impl ModulePack {
         match self {
             ModulePack::Transfer => 3,
             ModulePack::Search => 2,
-            ModulePack::Engine => 117,
+            ModulePack::Battery => 45,
+            ModulePack::Converter => 95,
             ModulePack::CpuTemp => 26,
             ModulePack::Sync => 15,
         }
@@ -69,7 +101,8 @@ impl ModulePack {
         match self {
             ModulePack::Transfer => 8,
             ModulePack::Search => 3,
-            ModulePack::Engine => 270,
+            ModulePack::Battery => 110,
+            ModulePack::Converter => 220,
             ModulePack::CpuTemp => 55,
             ModulePack::Sync => 28,
         }
@@ -79,7 +112,8 @@ impl ModulePack {
         match self {
             ModulePack::Transfer => smooth_core::module("Silky/send.exe"),
             ModulePack::Search => smooth_core::module("Search/Everything.exe"),
-            ModulePack::Engine => smooth_core::module("Silky/Silky.exe"),
+            ModulePack::Battery => smooth_core::module("Silky/Battery/OrbitBattery.exe") || smooth_core::module("Silky/Silky.exe"),
+            ModulePack::Converter => smooth_core::module("Silky/Convert/OrbitConvert.exe") || smooth_core::module("Silky/Silky.exe"),
             ModulePack::CpuTemp => smooth_core::module("CPU-Temp.exe"),
             ModulePack::Sync => smooth_core::module("Syncthing.md") || smooth_core::edition() == "Source",
         }
@@ -89,7 +123,8 @@ impl ModulePack {
         match self {
             ModulePack::Transfer => "File transfer",
             ModulePack::Search => "Accelerated file search",
-            ModulePack::Engine => "Battery, converter and preview",
+            ModulePack::Battery => "Device battery",
+            ModulePack::Converter => "Converter",
             ModulePack::CpuTemp => "CPU temperature sensor",
             ModulePack::Sync => "Folder sync",
         }
@@ -157,28 +192,14 @@ fn stop_processes_in(dir: &Path, names: &[&str]) {
     std::thread::sleep(Duration::from_millis(250));
 }
 
-fn remove_engine_files_keeping_send(silky_dir: &Path) -> Result<(), String> {
-    if !silky_dir.is_dir() {
-        return Ok(());
+fn remove_dir_and_empty_parent(target: &Path, parent: &Path) -> Result<(), String> {
+    if target.is_dir() {
+        std::fs::remove_dir_all(target).map_err(|e| e.to_string())?;
     }
-    for entry in std::fs::read_dir(silky_dir).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let name = entry.file_name();
-        if name.to_string_lossy().eq_ignore_ascii_case("send.exe") {
-            continue;
-        }
-        let path = entry.path();
-        if path.is_dir() {
-            std::fs::remove_dir_all(&path).map_err(|e| e.to_string())?;
-        } else {
-            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
-        }
-    }
-    let is_empty = std::fs::read_dir(silky_dir)
-        .map(|mut it| it.next().is_none())
-        .unwrap_or(false);
-    if is_empty {
-        let _ = std::fs::remove_dir(silky_dir);
+    if parent.is_dir()
+        && std::fs::read_dir(parent).map(|mut it| it.next().is_none()).unwrap_or(false)
+    {
+        let _ = std::fs::remove_dir(parent);
     }
     Ok(())
 }
@@ -211,14 +232,24 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
             stop_processes_in(install_dir, &["CPU-Temp"]);
             std::fs::copy(&src, install_dir.join("CPU-Temp.exe")).map_err(|e| e.to_string())?;
         }
-        ModulePack::Engine => {
-            let src_dir = extracted.join("Silky");
-            if !src_dir.join("Silky.exe").is_file() {
-                return Err("Silky.exe not found in archive".into());
+        ModulePack::Battery => {
+            let src_dir = extracted.join("Silky").join("Battery");
+            if !src_dir.join("OrbitBattery.exe").is_file() {
+                return Err("OrbitBattery.exe not found in archive".into());
             }
-            let dst_dir = install_dir.join("Silky");
+            let dst_dir = install_dir.join("Silky").join("Battery");
             std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
-            stop_processes_in(&dst_dir, &["Silky", "ffmpeg"]);
+            stop_processes_in(&dst_dir, &["OrbitBattery"]);
+            copy_dir_recursive(&src_dir, &dst_dir)?;
+        }
+        ModulePack::Converter => {
+            let src_dir = extracted.join("Silky").join("Convert");
+            if !src_dir.join("OrbitConvert.exe").is_file() {
+                return Err("OrbitConvert.exe not found in archive".into());
+            }
+            let dst_dir = install_dir.join("Silky").join("Convert");
+            std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
+            stop_processes_in(&dst_dir, &["OrbitConvert", "ffmpeg"]);
             copy_dir_recursive(&src_dir, &dst_dir)?;
         }
         ModulePack::Sync => {
@@ -329,10 +360,17 @@ pub fn uninstall(pack: ModulePack, link: Link) {
                     let _ = std::fs::remove_dir(&silky);
                 }
             }
-            ModulePack::Engine => {
+            ModulePack::Battery => {
                 let silky = inst_dir.join("Silky");
-                stop_processes_in(&silky, &["Silky", "ffmpeg"]);
-                remove_engine_files_keeping_send(&silky)?;
+                let bat = silky.join("Battery");
+                stop_processes_in(&bat, &["OrbitBattery"]);
+                remove_dir_and_empty_parent(&bat, &silky)?;
+            }
+            ModulePack::Converter => {
+                let silky = inst_dir.join("Silky");
+                let conv = silky.join("Convert");
+                stop_processes_in(&conv, &["OrbitConvert", "ffmpeg"]);
+                remove_dir_and_empty_parent(&conv, &silky)?;
             }
             ModulePack::Search => {
                 let tools_ev = ddir.join("Tools").join(EVERYTHING_DIR_NAME);
@@ -389,39 +427,45 @@ mod tests {
             assert!(p.approx_mb() > 0);
             assert!(p.disk_mb() >= p.approx_mb());
         }
+        assert!(names.contains("Orbit-Battery.zip"));
+        assert!(names.contains("Orbit-Converter.zip"));
     }
 
     #[test]
-    fn engine_uninstall_preserves_send_exe() {
+    fn battery_and_converter_uninstall_independently() {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-        let root = std::env::temp_dir().join(format!("orbit-mod-test-{}-{stamp}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("orbit-split-test-{}-{stamp}", std::process::id()));
         let silky = root.join("Silky");
-        std::fs::create_dir_all(silky.join("licenses")).unwrap();
+        let bat = silky.join("Battery");
+        let conv = silky.join("Convert");
+        std::fs::create_dir_all(&bat).unwrap();
+        std::fs::create_dir_all(&conv).unwrap();
         std::fs::write(silky.join("send.exe"), b"send").unwrap();
-        std::fs::write(silky.join("Silky.exe"), b"silky").unwrap();
-        std::fs::write(silky.join("ffmpeg.exe"), b"ffmpeg").unwrap();
-        std::fs::write(silky.join("licenses").join("a.txt"), b"lic").unwrap();
+        std::fs::write(bat.join("OrbitBattery.exe"), b"bat").unwrap();
+        std::fs::write(conv.join("OrbitConvert.exe"), b"conv").unwrap();
 
-        remove_engine_files_keeping_send(&silky).unwrap();
-
+        remove_dir_and_empty_parent(&bat, &silky).unwrap();
+        assert!(!bat.exists());
+        assert!(conv.join("OrbitConvert.exe").is_file());
         assert!(silky.join("send.exe").is_file());
-        assert!(!silky.join("Silky.exe").exists());
-        assert!(!silky.join("ffmpeg.exe").exists());
-        assert!(!silky.join("licenses").exists());
+
+        remove_dir_and_empty_parent(&conv, &silky).unwrap();
+        assert!(!conv.exists());
+        assert!(silky.join("send.exe").is_file());
 
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn engine_uninstall_removes_empty_silky_dir() {
+    fn removing_last_pack_cleans_empty_silky_dir() {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
-        let root = std::env::temp_dir().join(format!("orbit-mod-empty-{}-{stamp}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("orbit-empty-test-{}-{stamp}", std::process::id()));
         let silky = root.join("Silky");
-        std::fs::create_dir_all(&silky).unwrap();
-        std::fs::write(silky.join("Silky.exe"), b"silky").unwrap();
+        let bat = silky.join("Battery");
+        std::fs::create_dir_all(&bat).unwrap();
+        std::fs::write(bat.join("OrbitBattery.exe"), b"bat").unwrap();
 
-        remove_engine_files_keeping_send(&silky).unwrap();
-
+        remove_dir_and_empty_parent(&bat, &silky).unwrap();
         assert!(!silky.exists());
         let _ = std::fs::remove_dir_all(&root);
     }

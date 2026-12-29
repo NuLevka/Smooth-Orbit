@@ -15,8 +15,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nulevka (GPL-3.0)")]
-[assembly: AssemblyVersion("1.3.4.0")]
-[assembly: AssemblyFileVersion("1.3.4.0")]
+[assembly: AssemblyVersion("1.3.5.0")]
+[assembly: AssemblyFileVersion("1.3.5.0")]
 
 class OrbitTools {
     const string Hash="DE0515C330459CE791E0E2B0AAE92F608192DDE6E4C570EDDA244C777F3CB23D";
@@ -45,7 +45,7 @@ class OrbitTools {
             string zip=offline??Path.Combine(tmp,"incy.zip");
             if(offline==null){
                 using(var web=new WebClient()){
-                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.3.4";
+                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.3.5";
                     web.DownloadFile(Url,zip);
                 }
             }
@@ -115,10 +115,104 @@ class OrbitTools {
         }
         return Path.Combine(dir,"Everything.exe");
     }
+    static void PasteFile(string directory){
+        if(!Path.IsPathRooted(directory)||!Directory.Exists(directory))throw new IOException("Выбери папку.");
+        System.Windows.Media.Imaging.BitmapSource image=Clipboard.GetImage();
+        string text=image==null?Clipboard.GetText():"";
+        if(image==null && String.IsNullOrEmpty(text))throw new IOException("Скопируй текст или изображение.");
+        string ext=image==null?".txt":".png";
+        var dialog=new SaveFileDialog{
+            InitialDirectory=directory,
+            FileName="Orbit "+DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss")+ext,
+            DefaultExt=ext,
+            Filter="Файл (*"+ext+")|*"+ext,
+            OverwritePrompt=false
+        };
+        if(dialog.ShowDialog()!=true)return;
+        if(!String.Equals(Path.GetExtension(dialog.FileName),ext,StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Выбери расширение "+ext);
+        byte[] bytes;
+        if(image!=null){
+            var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            using(var stream=new MemoryStream()){
+                encoder.Save(stream);
+                bytes=stream.ToArray();
+            }
+        }else{
+            bytes=System.Text.Encoding.UTF8.GetBytes(text);
+        }
+        using(var output=new FileStream(dialog.FileName,FileMode.CreateNew,FileAccess.Write)){
+            output.Write(bytes,0,bytes.Length);
+        }
+    }
+    static bool IsTextExt(string ext){
+        string[] list=new[]{".txt",".md",".csv",".json",".log",".xml",".toml",".yml",".yaml",".rs",".py",".js",".ts",".tsx",".jsx",".cs",".html",".css",".ini",".cfg",".conf",".ps1",".bat",".cmd",".sh",".sql",".c",".cpp",".h",".hpp",".go",".java",".rb",".svg"};
+        return Array.IndexOf(list,ext)>=0;
+    }
+    static void PeekFile(string path){
+        if(!Path.IsPathRooted(path))throw new IOException("Нужен полный путь.");
+        var win=new Window{
+            Title="Smooth Orbit · "+Path.GetFileName(path),
+            Width=780,Height=560,
+            WindowStartupLocation=WindowStartupLocation.CenterScreen,
+            Background=new SolidColorBrush(Color.FromRgb(25,27,34))
+        };
+        win.PreviewKeyDown+=delegate(object s,System.Windows.Input.KeyEventArgs e){if(e.Key==System.Windows.Input.Key.Escape)win.Close();};
+        bool folder=Directory.Exists(path);
+        string ext=Path.GetExtension(path).ToLowerInvariant();
+        if(!folder && (ext==".png"||ext==".jpg"||ext==".jpeg"||ext==".gif"||ext==".bmp"||ext==".tiff"||ext==".ico")){
+            using(var input=File.OpenRead(path)){
+                var bitmap=new System.Windows.Media.Imaging.BitmapImage();
+                bitmap.BeginInit();
+                bitmap.StreamSource=input;
+                bitmap.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bitmap.DecodePixelWidth=1280;
+                bitmap.EndInit();
+                win.Content=new Image{Source=bitmap,Stretch=Stretch.Uniform};
+            }
+        }else{
+            string body;
+            if(folder){
+                var names=new System.Collections.Generic.List<string>();
+                int count=0;
+                foreach(var entry in Directory.EnumerateFileSystemEntries(path)){
+                    names.Add(Path.GetFileName(entry));
+                    count++;
+                    if(count>=250)break;
+                }
+                body=String.Join(Environment.NewLine,names.ToArray());
+            }else if(IsTextExt(ext)){
+                using(var input=File.OpenText(path)){
+                    var buf=new char[65536];
+                    int n=input.ReadBlock(buf,0,buf.Length);
+                    body=new string(buf,0,n)+(input.Peek()>=0?"\n… (фрагмент)":"");
+                }
+            }else{
+                var fi=new FileInfo(path);
+                body=Path.GetFileName(path)+"\n"+fi.Length.ToString("N0")+" байт\n"+fi.LastWriteTime.ToString("g");
+            }
+            win.Content=new TextBox{
+                Text=body,IsReadOnly=true,Background=Brushes.Transparent,Foreground=Brushes.White,
+                BorderThickness=new Thickness(0),Padding=new Thickness(24),
+                FontFamily=new FontFamily("Consolas"),FontSize=15,
+                TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto
+            };
+        }
+        win.ShowDialog();
+    }
     [STAThread] static int Main(string[] args){
         if(args.Length<1)return 2;
         try{
             switch(args[0]){
+                case "--peek":
+                    if(args.Length<2)return 2;
+                    PeekFile(args[1]);
+                    break;
+                case "--paste":
+                    if(args.Length<2)return 2;
+                    PasteFile(args[1]);
+                    break;
                 case "install":
                 case "setup":
                     Install(null,false);

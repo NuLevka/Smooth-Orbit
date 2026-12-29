@@ -238,13 +238,13 @@ impl App {
             cfg.bar.show_files = false;
             cfg.bar.receive_files = false;
         }
-        if !crate::modules::ModulePack::Engine.installed() {
+        if !crate::modules::ModulePack::Battery.installed() {
             cfg.bar.show_halo = false;
+        }
+        if !crate::modules::ModulePack::Converter.installed() {
             cfg.bar.conversion = false;
             cfg.bar.show_converter = false;
             cfg.bar.conversion_media = false;
-            cfg.bar.file_preview = false;
-            cfg.bar.paste_file = false;
         }
         if !crate::modules::ModulePack::Search.installed() {
             cfg.search.everything = false;
@@ -594,26 +594,20 @@ impl App {
             }
             Tick::Pill => {
                 let now = Instant::now();
-                let mut pill_dirty = false;
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
                     self.st.toast = None;
-                    pill_dirty = true;
                 }
                 if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
                     self.st.code = None;
-                    pill_dirty = true;
                     if self.soft && self.panel() == Some(&What::Code) {
                         self.close(false);
                     }
                 }
                 if self.st.flash.is_some_and(|(_, end)| end <= Instant::now()) {
                     self.st.flash = None;
-                    self.dirty |= topic::STASH;
                 }
                 self.shot_expires();
-                if pill_dirty {
-                    self.dirty |= topic::PILL | topic::NOTES;
-                }
+                self.dirty |= topic::PILL | topic::NOTES;
             }
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
@@ -1233,7 +1227,7 @@ impl App {
                 );
                 self.dirty |= topic::VIEW;
             }
-            Msg::ModuleDone(pack, target_page, is_install, res) => {
+            Msg::ModuleDone(pack, _target_page, is_install, res) => {
                 match res {
                     Ok(()) => {
                         st.packs.insert(pack, crate::modules::PackState::Idle);
@@ -1249,28 +1243,19 @@ impl App {
                                 crate::modules::ModulePack::CpuTemp => {
                                     c.meters.cpu_temp = smooth_core::config::TempShow::Panel;
                                 }
-                                crate::modules::ModulePack::Engine => match target_page {
-                                    Some(Page::Battery) => c.bar.show_halo = true,
-                                    Some(Page::Convert) => {
-                                        c.bar.conversion = true;
-                                        c.bar.show_converter = true;
-                                        c.bar.conversion_media = true;
-                                    }
-                                    Some(Page::Index) => c.bar.file_preview = true,
-                                    Some(Page::Clipboard) => c.bar.paste_file = true,
-                                    _ => {
-                                        c.bar.show_halo = true;
-                                        c.bar.conversion = true;
-                                        c.bar.show_converter = true;
-                                        c.bar.conversion_media = true;
-                                        c.bar.file_preview = true;
-                                    }
-                                },
+                                crate::modules::ModulePack::Battery => {
+                                    c.bar.show_halo = true;
+                                }
+                                crate::modules::ModulePack::Converter => {
+                                    c.bar.conversion = true;
+                                    c.bar.show_converter = true;
+                                    c.bar.conversion_media = true;
+                                }
                                 crate::modules::ModulePack::Sync => {
                                     c.bar.show_sync = true;
                                 }
                             });
-                            if pack == crate::modules::ModulePack::Engine && self.st.cfg.bar.show_halo {
+                            if pack == crate::modules::ModulePack::Battery && self.st.cfg.bar.show_halo {
                                 crate::devices::enable_halo(true);
                             }
                             if pack == crate::modules::ModulePack::CpuTemp {
@@ -1295,13 +1280,13 @@ impl App {
                                 crate::modules::ModulePack::CpuTemp => {
                                     c.meters.cpu_temp = smooth_core::config::TempShow::Off;
                                 }
-                                crate::modules::ModulePack::Engine => {
+                                crate::modules::ModulePack::Battery => {
                                     c.bar.show_halo = false;
+                                }
+                                crate::modules::ModulePack::Converter => {
                                     c.bar.conversion = false;
                                     c.bar.show_converter = false;
                                     c.bar.conversion_media = false;
-                                    c.bar.file_preview = false;
-                                    c.bar.paste_file = false;
                                 }
                                 crate::modules::ModulePack::Sync => {
                                     c.bar.show_sync = false;

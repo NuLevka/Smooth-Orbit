@@ -68,14 +68,23 @@ def build_packs(binaries, base, out):
         z.write(base / 'CPU-Temp.exe', 'CPU-Temp.exe', compress_type=0)
     packs['Orbit-CpuTemp.zip'] = cputemp
 
-    engine = out / 'Orbit-Engine.zip'
-    with ZipFile(engine, 'w', ZIP_DEFLATED, compresslevel=6) as z:
-        for file in sorted((base / 'engine').rglob('*')):
+    battery = out / 'Orbit-Battery.zip'
+    with ZipFile(battery, 'w', ZIP_DEFLATED, compresslevel=9) as z:
+        for file in sorted((base / 'battery').rglob('*')):
             if not file.is_file():
                 continue
-            rel = file.relative_to(base / 'engine').as_posix()
-            z.write(file, 'Silky/' + rel)
-    packs['Orbit-Engine.zip'] = engine
+            rel = file.relative_to(base / 'battery').as_posix()
+            z.write(file, 'Silky/Battery/' + rel)
+    packs['Orbit-Battery.zip'] = battery
+
+    converter = out / 'Orbit-Converter.zip'
+    with ZipFile(converter, 'w', ZIP_DEFLATED, compresslevel=9) as z:
+        for file in sorted((base / 'convert').rglob('*')):
+            if not file.is_file():
+                continue
+            rel = file.relative_to(base / 'convert').as_posix()
+            z.write(file, 'Silky/Convert/' + rel)
+    packs['Orbit-Converter.zip'] = converter
 
     sync_src = base / 'syncthing.zip'
     with urlopen(SYNC_URL, timeout=120) as response, sync_src.open('wb') as target:
@@ -153,7 +162,10 @@ if __name__ == '__main__':
     text = packs_lines
     text += package_bundle(args.bin, args.out, 'Smooth-Orbit-Core.zip', 'Smooth-Orbit-Core', [], packs_sha, False)
 
-    std_packs = [packs['Orbit-Transfer.zip'], packs['Orbit-Search.zip'], packs['Orbit-CpuTemp.zip'], packs['Orbit-Engine.zip']]
+    std_packs = [
+        packs['Orbit-Transfer.zip'], packs['Orbit-Search.zip'],
+        packs['Orbit-CpuTemp.zip'], packs['Orbit-Battery.zip'], packs['Orbit-Converter.zip'],
+    ]
     enh_packs = [*std_packs, packs['Orbit-Sync.zip']]
     text += package_bundle(args.bin, args.out, 'Smooth-Orbit-Standard-Full.zip', 'Smooth-Orbit-Standard', std_packs, packs_sha, False)
     text += package_bundle(args.bin, args.out, 'Smooth-Orbit-Enhanced-Full.zip', 'Smooth-Orbit-Enhanced', enh_packs, packs_sha, True)

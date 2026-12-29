@@ -14,18 +14,6 @@ if (args is ["--pdf-test", var pdfPath]) {
 }
 Console.InputEncoding = new UTF8Encoding(false);
 Console.OutputEncoding = new UTF8Encoding(false);
-if (args is ["--battery" or "--battery-test", var profile]) {
-    await Battery.Run(profile, args[0] == "--battery-test");
-    return;
-}
-if (args is ["--servers", var action]) {
-    await Servers.Run(action);
-    return;
-}
-if (args is ["--servers-test"]) {
-    Servers.Test();
-    return;
-}
 var outputs = new List<string>();
 try {
     var files=JsonSerializer.Deserialize<string[]>(Console.In.ReadToEnd())!;

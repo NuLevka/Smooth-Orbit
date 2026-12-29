@@ -12,10 +12,11 @@ use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use smooth_platform::util::{data_dir, hwnd, thread, to_local};
 use smooth_platform::Post;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
@@ -159,8 +160,8 @@ pub fn clips(link: &Link) -> Sender<()> {
             let c = os::clipboard::read_changed(0, &mut sequence).and_then(|c| match c {
                 os::clipboard::Clip::Text(t) => plain(StashKind::Text(t)),
                 os::clipboard::Clip::Files(f) => plain(StashKind::Files(f)),
-                os::clipboard::Clip::Image(p) => keep_picture(&p, None, &from),
-                os::clipboard::Clip::Png(b) => keep_picture(&os::image::decode(&b, 0).ok()?, Some(&b), &from),
+                os::clipboard::Clip::Image(p) => keep_dib(p, &from),
+                os::clipboard::Clip::Png(b) => keep_png(b, &from),
             });
             if let Some(c) = c {
                 link.send(Msg::Copied(c));
@@ -169,36 +170,114 @@ pub fn clips(link: &Link) -> Sender<()> {
     });
     tx
 }
-/// The longer side of a picture that is looked at closely.
-pub const BIG: u32 = 720;
-/// Save a picture that was copied. It gets a name that says something wherever it is dragged to, in a
-/// folder of its own.
-fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
-    let shot = is_shot(from, os::keys::since_snip());
+/// Tracks screenshot/image files still being flushed to disk so readers wait only if needed.
+static SAVING: LazyLock<(Mutex<HashSet<PathBuf>>, Condvar)> = LazyLock::new(|| (Mutex::new(HashSet::new()), Condvar::new()));
+
+pub fn wait_saved(path: &std::path::Path) {
+    let (lock, cvar) = &*SAVING;
+    let Ok(mut set) = lock.lock() else { return };
+    if !set.contains(path) {
+        return;
+    }
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while set.contains(path) {
+        let Some(left) = deadline.checked_duration_since(Instant::now()) else { break };
+        let Ok((next, res)) = cvar.wait_timeout(set, left) else { break };
+        set = next;
+        if res.timed_out() {
+            break;
+        }
+    }
+}
+
+fn finish_saved(path: &std::path::Path) {
+    let (lock, cvar) = &*SAVING;
+    if let Ok(mut set) = lock.lock() {
+        set.remove(path);
+        cvar.notify_all();
+    }
+}
+
+fn begin_save(path: &std::path::Path) {
+    let (lock, _) = &*SAVING;
+    if let Ok(mut set) = lock.lock() {
+        set.insert(path.to_path_buf());
+    }
+}
+
+fn stash_path(sum: u64, shot: bool) -> Option<(PathBuf, bool)> {
     let dir = data_dir().join("stash");
-    // The same picture gets the same name, so copying it twice keeps it once.
-    let sum = p.bgra.as_chunks::<8>().0.iter().fold(p.w as u64 * 31 + p.h as u64, |h, c| (h.rotate_left(5) ^ u64::from_le_bytes(*c)).wrapping_mul(0x517c_c1b7_2722_0a95));
     let own = dir.join(format!("{sum:016x}"));
     // Versions before 0.4 had no folders.
     let old = own.with_extension("png");
     let there = || std::fs::read_dir(&own).ok()?.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "png"));
-    let path = match Some(old).filter(|o| o.exists()).or_else(there) {
-        Some(p) => p,
-        None => {
-            std::fs::create_dir_all(&own).ok()?;
-            let what = if shot { tr("Screenshot") } else { tr("Picture") };
-            let path = own.join(format!("{what} {}.png", date::stamp(os::util::local_now())));
-            match png {
-                Some(b) => smooth_core::store::write_atomic(&path, b).ok()?,
-                None => os::image::save_png(&path, p).ok()?,
-            }
-            path
-        }
+    if let Some(p) = Some(old).filter(|o| o.exists()).or_else(there) {
+        return Some((p, false));
+    }
+    std::fs::create_dir_all(&own).ok()?;
+    let what = if shot { tr("Screenshot") } else { tr("Picture") };
+    Some((own.join(format!("{what} {}.png", date::stamp(os::util::local_now()))), true))
+}
+
+fn hash_bytes(bytes: &[u8], seed: u64) -> u64 {
+    bytes.as_chunks::<8>().0.iter().fold(seed, |h, c| (h.rotate_left(5) ^ u64::from_le_bytes(*c)).wrapping_mul(0x517c_c1b7_2722_0a95))
+}
+
+/// The longer side of a picture that is looked at closely.
+pub const BIG: u32 = 720;
+
+/// Decode a clipboard PNG directly to preview scale via WIC and persist the full PNG asynchronously.
+fn keep_png(bytes: Vec<u8>, from: &str) -> Option<Copied> {
+    let shot = is_shot(from, os::keys::since_snip());
+    let (w, h, small) = os::image::decode_preview(&bytes, BIG).ok()?;
+    let sum = hash_bytes(&bytes, w as u64 * 31 + h as u64);
+    let (path, needs_write) = stash_path(sum, shot)?;
+    let len = if needs_write {
+        let len = bytes.len() as u64;
+        let out_path = path.clone();
+        begin_save(&out_path);
+        thread("stash-save", move || {
+            let _ = smooth_core::store::write_atomic(&out_path, &bytes);
+            finish_saved(&out_path);
+        });
+        len
+    } else {
+        path.metadata().map_or(bytes.len() as u64, |m| m.len())
     };
-    let k = (BIG as f32 / p.w.max(p.h) as f32).min(1.0);
     Some(Copied {
-        picture: Some(Picture { w: p.w, h: p.h, bytes: path.metadata().map_or(0, |m| m.len()), shot }),
-        small: shot.then(|| p.shrink((p.w as f32 * k) as u32, (p.h as f32 * k) as u32)),
+        picture: Some(Picture { w, h, bytes: len, shot }),
+        small: shot.then_some(small),
+        kind: StashKind::Image(path.to_string_lossy().into_owned()),
+    })
+}
+
+/// Scale a clipboard DIB natively via WIC and encode/persist the full PNG asynchronously.
+fn keep_dib(p: Pixels, from: &str) -> Option<Copied> {
+    let shot = is_shot(from, os::keys::since_snip());
+    let (w, h) = (p.w, p.h);
+    let sum = hash_bytes(&p.bgra, w as u64 * 31 + h as u64);
+    let (path, needs_write) = stash_path(sum, shot)?;
+    let small = shot.then(|| {
+        os::image::scale(&p, BIG).unwrap_or_else(|_| {
+            let k = (BIG as f32 / w.max(h) as f32).min(1.0);
+            p.shrink((w as f32 * k) as u32, (h as f32 * k) as u32)
+        })
+    });
+    let len = if needs_write {
+        let est = (p.bgra.len() / 3) as u64;
+        let out_path = path.clone();
+        begin_save(&out_path);
+        thread("stash-save", move || {
+            let _ = os::image::save_png_atomic(&out_path, &p);
+            finish_saved(&out_path);
+        });
+        est
+    } else {
+        path.metadata().map_or(0, |m| m.len())
+    };
+    Some(Copied {
+        picture: Some(Picture { w, h, bytes: len, shot }),
+        small,
         kind: StashKind::Image(path.to_string_lossy().into_owned()),
     })
 }
@@ -537,4 +616,28 @@ pub fn choose_icon(link: &Link, id: String) {
             link.send(Msg::ChosenIcon(id, p));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wait_saved_returns_immediately_and_unblocks_on_finish() {
+        let p = PathBuf::from("nonexistent-stash-test-fast.png");
+        let t0 = Instant::now();
+        wait_saved(&p);
+        assert!(t0.elapsed() < Duration::from_millis(200));
+
+        let p2 = PathBuf::from("nonexistent-stash-test-sync.png");
+        begin_save(&p2);
+        let p2_bg = p2.clone();
+        let h = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            finish_saved(&p2_bg);
+        });
+        wait_saved(&p2);
+        h.join().unwrap();
+        assert!(!SAVING.0.lock().unwrap().contains(&p2));
+    }
 }
