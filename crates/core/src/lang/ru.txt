@@ -858,4 +858,7 @@ Wireless mice, headsets and controllers battery = Заряд беспровод�
 Photos, PDF, Office, audio and video (FFmpeg) = Фото, PDF, Office, аудио и видео (FFmpeg)
 PDF cover preview uses the Converter module. Images, folders, text and code work right away. = Предпросмотр обложек PDF использует модуль «Конвертер». Картинки, папки, текст и код открываются сразу.
 Instant smooth screenshot flight without taskbar restart and fully separated per-widget installer. = Мгновенная плавная анимация скриншотов без перезапуска панели и полностью раздельный установщик.
+Show AI limit usage = Отображать расход лимитов ИИ
+Display AI quota rings on the bar = Показывать кольца остатка и расхода лимитов на панели
+AI limits master toggle at top and PawnIO driver auto-start fix for CPU Temp. = Главный тумблер лимитов ИИ вверху и автозапуск остановленного драйвера PawnIO в CPU Temp.
 

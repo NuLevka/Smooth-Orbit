@@ -3,7 +3,7 @@
 <p align="center">Плавающая панель задач, меню «Пуск», буфер обмена и модульный хаб для Windows 11 — одно лёгкое приложение на Rust.</p>
 <p align="center">
   <a href="https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe"><strong>Скачать установщик (~3 МБ)</strong></a> ·
-  <a href="RELEASE_NOTES.md">Что нового в 1.3.5</a> ·
+  <a href="RELEASE_NOTES.md">Что нового в 1.3.6</a> ·
   <a href="https://github.com/NuLevka/Smooth-Orbit/releases">Все релизы</a> ·
   <a href="https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml">Сообщить об ошибке</a>
 </p>
@@ -46,7 +46,7 @@
 
 | Установщик с выбором каждого виджета | Управление модулями в настройках |
 | --- | --- |
-| ![Установщик Smooth Orbit 1.3.5](docs/installer.png) | ![Раздел Модули и фичи](docs/modules.png) |
+| ![Установщик Smooth Orbit 1.3.6](docs/installer.png) | ![Раздел Модули и фичи](docs/modules.png) |
 
 ### Что можно подключить отдельно
 
@@ -66,7 +66,7 @@
 | --- | --- | --- |
 | ![Передача файлов](docs/localsend.png) | ![Конвертер файлов](docs/converter.png) | ![Лимиты ИИ](docs/ai.png) |
 
-### Сводка пакетов `v1.3.5`
+### Сводка пакетов `v1.3.6`
 
 | Пакет | Размер | Что внутри |
 | --- | --- | --- |
@@ -120,7 +120,7 @@
 <details>
 <summary>О программе и проверка обновлений</summary>
 
-![О программе Smooth Orbit 1.3.5](docs/about.png)
+![О программе Smooth Orbit 1.3.6](docs/about.png)
 </details>
 
 **Проверка файлов.** Установщик пока без коммерческой подписи Authenticode, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Сверить целостность и происхождение можно двумя командами:

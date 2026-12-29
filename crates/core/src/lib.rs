@@ -25,12 +25,12 @@ pub use smooth_shapes::{color, geom, rect, Rect};
 /// Product identity and semantic release metadata.
 pub const APP: &str = "Smooth Orbit";
 pub const BRAND: &str = APP;
-pub const VERSION: &str = "1.3.5";
-pub const BUILD: &str = "1.3.5";
+pub const VERSION: &str = "1.3.6";
+pub const BUILD: &str = "1.3.6";
 pub const EDITION_DESC: &str = "Modular Windows hub by Nulevka";
-pub const RELEASE_DATE: &str = "2026-12-29";
+pub const RELEASE_DATE: &str = "2026-12-30";
 pub const UPDATE_REPO: Option<&str> = Some("NuLevka/Smooth-Orbit");
-pub const HIGHLIGHTS: &str = "Instant smooth screenshot flight without taskbar restart and fully separated per-widget installer.";
+pub const HIGHLIGHTS: &str = "AI limits master toggle at top and PawnIO driver auto-start fix for CPU Temp.";
 pub fn module(name:&str) -> bool {
     std::env::current_exe().is_ok_and(|p|p.with_file_name(name).is_file())
 }

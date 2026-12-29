@@ -34,6 +34,36 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.3.6",
+        build: "1.3.6",
+        date: "2026-12-30",
+        kind: "Patch",
+        title_ru: "Главный тумблер лимитов ИИ и автозапуск драйвера PawnIO",
+        title_en: "AI limits master toggle and PawnIO driver auto-start",
+        added_ru: &[
+            "Автоматическое включение автозапуска и запуск службы драйвера PawnIO при установке и опросе CPU Temp.",
+        ],
+        added_en: &[
+            "Automatic startup-type configuration and service start for the PawnIO driver during CPU Temp setup and polling.",
+        ],
+        improved_ru: &[
+            "Переключатель «Отображать расход лимитов ИИ» перенесён на самый верх раздела «Лимиты ИИ» как главный тумблер включения и выключения.",
+            "Задача CPU Temp теперь завершает старый экземпляр перед перезапуском и ожидает его остановки перед повторным запуском.",
+        ],
+        improved_en: &[
+            "Moved the renamed \"Show AI limit usage\" toggle to the very top of the AI limits page as the main on/off switch.",
+            "CPU Temp scheduled task now replaces running instances cleanly and waits for stop before restarting.",
+        ],
+        fixed_ru: &[
+            "Исправлено отсутствие температуры CPU, если драйвер PawnIO уже был установлен в системе, но находился в остановленном состоянии.",
+            "Фоновый опрос датчика теперь автоматически пытается запустить остановленный PawnIO и переоткрыть LibreHardwareMonitor после серии пустых циклов.",
+        ],
+        fixed_en: &[
+            "Fixed missing CPU temperature readings when the PawnIO driver was already registered in Windows but stopped.",
+            "Background sensor polling now retries starting a stopped PawnIO driver and reopens LibreHardwareMonitor after consecutive empty reads.",
+        ],
+    },
+    Note {
         version: "1.3.5",
         build: "1.3.5",
         date: "2026-12-29",

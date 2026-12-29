@@ -1,3 +1,11 @@
+## Smooth Orbit 1.3.6 · Windows 11 x64
+
+[**Скачать установщик (~3.1 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.6/Smooth-Orbit-Setup.exe) · [Суммы SHA-256](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.6/SHA256SUMS.txt)
+
+- **Главный тумблер лимитов ИИ.** Переключатель «Отображать расход лимитов ИИ» перенесён на самый верх раздела «Лимиты ИИ» как основной выключатель над списком источников.
+- **Автозапуск остановленного драйвера PawnIO.** Модуль `CPU Temp` теперь проверяет тип запуска и состояние службы `PawnIO`, автоматически переводит её с Manual/Disabled на Auto, запускает через `sc.exe` и корректно перезапускает задачу (ожидая остановки предыдущего экземпляра и запрещая дубли).
+- **Восстановление опроса датчика.** При отсутствии данных от CPU фоновый процесс повторно пытается запустить остановленный `PawnIO` и переоткрывает LibreHardwareMonitor.
+
 ## Smooth Orbit 1.3.5 · Windows 11 x64
 
 [**Скачать установщик (~2.5 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.5/Smooth-Orbit-Setup.exe) · [Суммы SHA-256](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.5/SHA256SUMS.txt)

@@ -1236,6 +1236,8 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
         }
         Page::Ai => {
+            let on = cfg.bar.order.contains(&Island::Ai);
+            l.switch(tr("Show AI limit usage"), tr("Display AI quota rings on the bar"), on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Ai) } else { c.bar.order.push(Island::Ai) })));
             l.section(tr("Where the numbers come from"));
             let agy = cfg.ai.antigravity.unwrap_or_else(|| cfg.ai.sources.iter().any(|s|s.to_ascii_lowercase().contains("smoothantigravity")));
             l.switch("Antigravity", "Gemini · Claude · GPT  /  agy usage",agy, Act::Set(Rc::new(move |c| c.ai.antigravity=Some(!agy))));
@@ -1292,8 +1294,6 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Logos inside rings"), tr("Show monochrome app logos inside limit rings"), cfg.ai.ring_logos, |c| c.ai.ring_logos ^= true);
             l.toggle(tr("Dual rings (5h + 7d)"), tr("Show the paired limit as an inner ring inside the main ring"), cfg.ai.dual_rings, |c| c.ai.dual_rings ^= true);
             l.toggle(tr("7-day usage chart"), tr("Daily token breakdown by service and chat"), cfg.ai.history, |c| c.ai.history ^= true);
-            let on = cfg.bar.order.contains(&Island::Ai);
-            l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Ai) } else { c.bar.order.push(Island::Ai) })));
             l.section(tr("Notifications"));
             l.toggle(tr("Tell me about my limits"), tr("When one is nearly used up, and when it is back"), cfg.ai.warn, |c| c.ai.warn ^= true);
         }
