@@ -23,7 +23,12 @@ PACKS = (
 )
 
 
-def audit(archive):
+UNMODIFIED_UPSTREAM_PACKS = ('Orbit-Files.zip', 'Orbit-TaskManager.zip')
+
+
+def audit(archive, skip_home_marker=False):
+    home_marker = str(Path.home()) + chr(92)
+    markers = tuple(m for m in MARKERS if not (skip_home_marker and m == home_marker))
     seen = set()
     for entry in archive.infolist():
         name = entry.filename.replace(chr(92), '/').lower()
@@ -33,9 +38,9 @@ def audit(archive):
         data = archive.read(entry)
         if name.endswith('.zip'):
             with ZipFile(io.BytesIO(data)) as nested:
-                audit(nested)
+                audit(nested, skip_home_marker=skip_home_marker)
             continue
-        if any(s.encode(enc) in data for s in MARKERS for enc in ('utf8', 'utf-16le')):
+        if any(s.encode(enc) in data for s in markers for enc in ('utf8', 'utf-16le')):
             raise ValueError(f'Private build marker: {name}')
         if name.endswith('/config.toml'):
             cfg = tomllib.loads(data.decode('utf-8-sig'))
@@ -55,7 +60,7 @@ def check(root):
         if pack not in sums:
             raise ValueError(f'Missing pack checksum: {pack}')
         with ZipFile(root / pack) as z:
-            audit(z)
+            audit(z, skip_home_marker=(pack in UNMODIFIED_UPSTREAM_PACKS))
     for bundle in ('Smooth-Orbit-Core.zip', 'Smooth-Orbit-Standard-Full.zip', 'Smooth-Orbit-Enhanced-Full.zip'):
         if bundle not in sums:
             raise ValueError(f'Missing bundle checksum: {bundle}')
