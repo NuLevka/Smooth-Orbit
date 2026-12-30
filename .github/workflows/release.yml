@@ -276,6 +276,8 @@ jobs:
             out/release/Orbit-Converter.zip
             out/release/Orbit-CpuTemp.zip
             out/release/Orbit-Sync.zip
+            out/release/Orbit-Files.zip
+            out/release/Orbit-TaskManager.zip
             out/release/Smooth-Orbit-Standard-Full.zip
             out/release/Smooth-Orbit-Enhanced-Full.zip
             out/release/SHA256SUMS.txt
@@ -293,6 +295,8 @@ jobs:
             out/release/Orbit-Converter.zip
             out/release/Orbit-CpuTemp.zip
             out/release/Orbit-Sync.zip
+            out/release/Orbit-Files.zip
+            out/release/Orbit-TaskManager.zip
             out/release/Smooth-Orbit-Standard-Full.zip
             out/release/Smooth-Orbit-Enhanced-Full.zip
             out/bin/smooth.exe
@@ -314,6 +318,8 @@ jobs:
             'out/release/Orbit-Converter.zip',
             'out/release/Orbit-CpuTemp.zip',
             'out/release/Orbit-Sync.zip',
+            'out/release/Orbit-Files.zip',
+            'out/release/Orbit-TaskManager.zip',
             'out/release/Smooth-Orbit-Standard-Full.zip',
             'out/release/Smooth-Orbit-Enhanced-Full.zip',
             'out/release/SHA256SUMS.txt'
