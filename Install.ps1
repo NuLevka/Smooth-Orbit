@@ -226,7 +226,7 @@ function Expand-OrbitPack($packName,$destination) {
     $download=!(Test-Path -LiteralPath $file)
     if($download){
         $file=Join-Path $stage $zipName
-        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.7.0/$zipName"
+        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.7.1/$zipName"
         Write-Output "Downloading $zipName for Smooth Orbit"
         $client=New-Object Net.WebClient
         try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}
@@ -358,9 +358,19 @@ try {
         $null=New-Item -ItemType Directory -Force -Path $newFiles
         Copy-Item -LiteralPath $oldData -Destination $newFiles -Recurse -Force
     }
+    if(!$TestFolder -and $selected['Files']){
+        $helper=Start-Process -FilePath (Join-Path $installDir 'OrbitTools.exe') -ArgumentList 'files-default-on' -WindowStyle Hidden -Wait -PassThru
+        if($helper.ExitCode -ne 0){Write-OrbitInstallError 'Не удалось назначить Orbit Files для папок и дисков.'}
+    }
     if(!$TestFolder -and !$selected['Files'] -and (Test-Path -LiteralPath (Join-Path $backup 'Files'))){
         $helper=Start-Process -FilePath (Join-Path $installDir 'OrbitTools.exe') -ArgumentList 'files-default-off' -WindowStyle Hidden -Wait -PassThru
         if($helper.ExitCode -ne 0){throw 'Не удалось восстановить открытие папок Windows.'}
+    }
+    if(!$TestFolder -and $selected['TaskManager'] -and (Test-Path -LiteralPath (Join-Path $installDir 'TaskManager\OrbitTaskMgrLauncher.exe')) -and !(Test-Path -LiteralPath 'C:\Program Files\Smooth Orbit\TaskManager\OrbitTaskMgrLauncher.exe')){
+        Start-Process -FilePath (Join-Path $installDir 'OrbitTools.exe') -ArgumentList 'taskmgr-system-on' -WindowStyle Hidden
+    }
+    if(!$TestFolder -and !$selected['TaskManager'] -and (Test-Path -LiteralPath 'C:\Program Files\Smooth Orbit\TaskManager\OrbitTaskMgrLauncher.exe')){
+        Start-Process -FilePath (Join-Path $installDir 'OrbitTools.exe') -ArgumentList 'taskmgr-system-off' -WindowStyle Hidden
     }
     if($withVpn -and !$Update){[IO.File]::WriteAllText($vpnPath,$incyPath,$utf)}
     if(!$hadConfig -or $raw -cne $settings){[IO.File]::WriteAllText($config,$settings,$utf)}

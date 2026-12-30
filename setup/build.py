@@ -7,6 +7,9 @@ def compile_app(app,output,resources):
     args.extend('/r:'+str(FRAME/'WPF'/f'{name}.dll') for name in ['WindowsBase','PresentationCore','PresentationFramework'])
     args.extend(f'/resource:{path},{name}' for name,path in resources.items())
     subprocess.run([*args,ROOT/'setup'/f'{app}.cs'],check=True)
+def compile_launcher(output):
+    args=[FRAME/'csc.exe','/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+',f'/out:{output}',f'/win32icon:{ROOT}/crates/shell/res/orbit-taskmgr.ico',str(ROOT/'setup'/'OrbitTaskMgrLauncher.cs')]
+    subprocess.run(args,check=True)
 def wizard(output,archive=None):
     files={'layout':ROOT/'setup/Wizard.xaml','logo':ROOT/'docs/logo.png'}
     if archive:

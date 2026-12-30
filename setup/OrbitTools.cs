@@ -8,6 +8,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Reflection;
 using System.Windows.Media;
+using System.Security.Principal;
+using System.ComponentModel;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Smooth Orbit Tools")]
@@ -15,8 +17,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nulevka (GPL-3.0)")]
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyFileVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.7.1.0")]
+[assembly: AssemblyFileVersion("1.7.1.0")]
 
 class OrbitTools {
     const string Hash="DE0515C330459CE791E0E2B0AAE92F608192DDE6E4C570EDDA244C777F3CB23D";
@@ -152,11 +154,10 @@ class OrbitTools {
     }
     [System.Runtime.InteropServices.DllImport("shell32.dll")]
     static extern void SHChangeNotify(uint eventId,uint flags,IntPtr item1,IntPtr item2);
-    static void SetFilesDefault(bool enable){
-        const string shell=@"Software\Classes\Directory\shell";
+    static void SetShellClassDefault(string shell, bool enable){
         const string verb="SmoothOrbit.Files";
-        const string action=shell+@"\"+verb;
-        const string command=action+@"\command";
+        string action=shell+@"\"+verb;
+        string command=action+@"\command";
         // Never overwrite another app's open command or the handler of virtual folders.
         using(var sh=Registry.CurrentUser.CreateSubKey(shell,true)){
             object current=sh.GetValue("",null,RegistryValueOptions.DoNotExpandEnvironmentNames);
@@ -169,7 +170,7 @@ class OrbitTools {
                 using(var cmd=Registry.CurrentUser.CreateSubKey(command,true)){
                     object old=cmd.GetValue("");
                     if((old!=null && !IsFileCommand(old)) || cmd.GetValue("DelegateExecute")!=null)
-                        throw new IOException("Команда открытия папок занята другим приложением.");
+                        throw new IOException("Команда открытия занята другим приложением.");
                     cmd.SetValue("",FileCommand(exe));
                 }
                 using(var key=Registry.CurrentUser.OpenSubKey(action,true)){
@@ -202,12 +203,144 @@ class OrbitTools {
                 }
             }
         }
+    }
+    static void SetFilesDefault(bool enable){
+        SetShellClassDefault(@"Software\Classes\Directory\shell", enable);
+        SetShellClassDefault(@"Software\Classes\Drive\shell", enable);
         // Migrate only the exact legacy commands written by this installation.
-        foreach(var path in new[]{shell+@"\open\command",@"Software\Classes\Folder\shell\open\command"}){
+        foreach(var path in new[]{@"Software\Classes\Directory\shell\open\command",@"Software\Classes\Folder\shell\open\command"}){
             using(var key=Registry.CurrentUser.OpenSubKey(path,true))
                 if(key!=null && IsFileCommand(key.GetValue("")))key.DeleteValue("",false);
         }
         SHChangeNotify(0x08000000,0,IntPtr.Zero,IntPtr.Zero);
+    }
+    const string TmTaskName="SmoothOrbit-TaskManager-Warmup";
+    const string TmIfeoKey=@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\taskmgr.exe";
+    static string TmProtectedDir(){
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"Smooth Orbit\TaskManager");
+    }
+    static bool IsAdmin(){
+        using(var id=WindowsIdentity.GetCurrent()){
+            return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+    }
+    static bool IsReparse(string path){
+        return (File.GetAttributes(path) & FileAttributes.ReparsePoint)!=0;
+    }
+    static string XmlEscape(string s){
+        return System.Security.SecurityElement.Escape(s) ?? "";
+    }
+    static int RunElevatedSelf(string arguments){
+        try {
+            string self=Assembly.GetExecutingAssembly().Location;
+            using(var p=Process.Start(new ProcessStartInfo(self,arguments){UseShellExecute=true,Verb="runas",WorkingDirectory=Path.GetDirectoryName(self)})){
+                if(p==null)return 1;
+                p.WaitForExit();
+                return p.ExitCode;
+            }
+        } catch(Win32Exception ex){
+            if(ex.NativeErrorCode==1223)return 1; // User cancelled UAC cleanly.
+            throw;
+        }
+    }
+    static void RunSchtasks(string args, bool ignoreFailure){
+        using(var p=Process.Start(new ProcessStartInfo("schtasks.exe",args){UseShellExecute=false,CreateNoWindow=true})){
+            if(p!=null){
+                p.WaitForExit();
+                if(!ignoreFailure && p.ExitCode!=0)throw new IOException("Не удалось настроить задачу Планировщика ("+p.ExitCode+").");
+            }
+        }
+    }
+    static void StopProtectedTaskMgr(string dir){
+        string prefix=Path.GetFullPath(dir).TrimEnd('\\')+"\\";
+        foreach(var p in Process.GetProcessesByName("OrbitTaskManager")){
+            try{
+                if(p.MainModule!=null && Path.GetFullPath(p.MainModule.FileName).StartsWith(prefix,StringComparison.OrdinalIgnoreCase)){
+                    p.Kill();p.WaitForExit(3000);
+                }
+            }catch{}
+        }
+    }
+    static void InstallTaskMgrSystem(string srcDir, string userSid, string userName){
+        string srcExe=Path.Combine(srcDir,"OrbitTaskManager.exe");
+        string srcLauncher=Path.Combine(srcDir,"OrbitTaskMgrLauncher.exe");
+        if(!File.Exists(srcExe)||!File.Exists(srcLauncher))
+            throw new IOException("Файлы OrbitTaskManager.exe или OrbitTaskMgrLauncher.exe не найдены.");
+        if(IsReparse(srcDir)||IsReparse(srcExe)||IsReparse(srcLauncher))
+            throw new IOException("Обнаружена небезопасная символическая ссылка.");
+
+        string dstDir=TmProtectedDir();
+        string dstRoot=Path.GetDirectoryName(dstDir);
+        string dstExe=Path.Combine(dstDir,"OrbitTaskManager.exe");
+        string dstLauncher=Path.Combine(dstDir,"OrbitTaskMgrLauncher.exe");
+
+        // Hold read-only share locks while copying to prevent tampering between check and copy.
+        using(var lockExe=new FileStream(srcExe,FileMode.Open,FileAccess.Read,FileShare.Read))
+        using(var lockLauncher=new FileStream(srcLauncher,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            Directory.CreateDirectory(dstDir);
+            if(IsReparse(dstRoot)||IsReparse(dstDir))
+                throw new IOException("Защищённый каталог перенаправлен.");
+            StopProtectedTaskMgr(dstDir);
+            using(var outExe=new FileStream(dstExe,FileMode.Create,FileAccess.Write,FileShare.None))
+                lockExe.CopyTo(outExe);
+            using(var outLauncher=new FileStream(dstLauncher,FileMode.Create,FileAccess.Write,FileShare.None))
+                lockLauncher.CopyTo(outLauncher);
+        }
+        string srcLic=Path.Combine(srcDir,"LICENSE-AGPL-3.0.txt");
+        if(File.Exists(srcLic) && !IsReparse(srcLic))
+            File.Copy(srcLic,Path.Combine(dstDir,"LICENSE-AGPL-3.0.txt"),true);
+
+        // Register elevated logon preload task via XML (works under Restricted PowerShell policy).
+        string xmlPath=Path.Combine(Path.GetTempPath(),"orbit-tm-task-"+Guid.NewGuid().ToString("N")+".xml");
+        try {
+            string xml=
+                "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n"+
+                "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n"+
+                "  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>"+XmlEscape(userName)+"</UserId></LogonTrigger></Triggers>\r\n"+
+                "  <Principals><Principal id=\"Author\"><UserId>"+XmlEscape(userSid)+"</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n"+
+                "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><StartWhenAvailable>true</StartWhenAvailable></Settings>\r\n"+
+                "  <Actions Context=\"Author\"><Exec><Command>"+XmlEscape(dstExe)+"</Command><Arguments>--hidden</Arguments><WorkingDirectory>"+XmlEscape(dstDir)+"</WorkingDirectory></Exec></Actions>\r\n"+
+                "</Task>\r\n";
+            File.WriteAllText(xmlPath,xml,System.Text.Encoding.Unicode);
+            RunSchtasks("/Create /TN \""+TmTaskName+"\" /XML \""+xmlPath+"\" /F",false);
+        } finally {
+            try{if(File.Exists(xmlPath))File.Delete(xmlPath);}catch{}
+        }
+
+        // Only take over IFEO if empty or already owned by OrbitTaskMgrLauncher.exe.
+        using(var key=Registry.LocalMachine.CreateSubKey(TmIfeoKey,true)){
+            string cur=key.GetValue("Debugger") as string;
+            if(String.IsNullOrEmpty(cur) || cur.IndexOf("OrbitTaskMgrLauncher.exe",StringComparison.OrdinalIgnoreCase)>=0){
+                key.SetValue("Debugger","\""+dstLauncher+"\"",RegistryValueKind.String);
+            } else {
+                throw new IOException("Перехват taskmgr.exe уже занят другой программой.");
+            }
+        }
+        RunSchtasks("/Run /TN \""+TmTaskName+"\"",true);
+    }
+    static void RemoveTaskMgrSystem(){
+        using(var key=Registry.LocalMachine.OpenSubKey(TmIfeoKey,true)){
+            if(key!=null){
+                string cur=key.GetValue("Debugger") as string;
+                if(cur!=null && cur.IndexOf("OrbitTaskMgrLauncher.exe",StringComparison.OrdinalIgnoreCase)>=0){
+                    key.DeleteValue("Debugger",false);
+                }
+            }
+        }
+        bool delKey=false;
+        using(var key=Registry.LocalMachine.OpenSubKey(TmIfeoKey)){
+            delKey=(key!=null && key.ValueCount==0 && key.SubKeyCount==0);
+        }
+        if(delKey)Registry.LocalMachine.DeleteSubKey(TmIfeoKey,false);
+        RunSchtasks("/Delete /TN \""+TmTaskName+"\" /F",true);
+        string dstDir=TmProtectedDir();
+        if(Directory.Exists(dstDir)){
+            StopProtectedTaskMgr(dstDir);
+            Directory.Delete(dstDir,true);
+            string dstRoot=Path.GetDirectoryName(dstDir);
+            if(Directory.Exists(dstRoot) && Directory.GetFileSystemEntries(dstRoot).Length==0)
+                Directory.Delete(dstRoot,false);
+        }
     }
     static void PasteFile(string directory){
         if(!Path.IsPathRooted(directory)||!Directory.Exists(directory))throw new IOException("Выбери папку.");
@@ -346,6 +479,35 @@ class OrbitTools {
                     break;
                 case "files-default-off":
                     SetFilesDefault(false);
+                    break;
+                case "taskmgr-system-on":{
+                    string srcDir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"TaskManager");
+                    using(var id=WindowsIdentity.GetCurrent()){
+                        string sid=id.User.Value;
+                        string name=id.Name;
+                        if(IsAdmin()){
+                            InstallTaskMgrSystem(srcDir,sid,name);
+                        } else {
+                            return RunElevatedSelf("--taskmgr-system-on-elevated \""+srcDir+"\" \""+sid+"\" \""+name+"\"");
+                        }
+                    }
+                    break;
+                }
+                case "--taskmgr-system-on-elevated":
+                    if(args.Length<4)return 2;
+                    if(!IsAdmin())return 1;
+                    InstallTaskMgrSystem(args[1],args[2],args[3]);
+                    break;
+                case "taskmgr-system-off":
+                    if(IsAdmin()){
+                        RemoveTaskMgrSystem();
+                    } else {
+                        return RunElevatedSelf("--taskmgr-system-off-elevated");
+                    }
+                    break;
+                case "--taskmgr-system-off-elevated":
+                    if(!IsAdmin())return 1;
+                    RemoveTaskMgrSystem();
                     break;
                 case "unlink-vpn":
                     try {

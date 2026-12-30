@@ -3,7 +3,7 @@
 <p align="center">Независимый модульный форк <a href="https://github.com/fursonek/smooth"><strong>fursonek/smooth</strong></a> для Windows 11: плавающая панель задач, меню «Пуск», буфер обмена и интегрированные инструменты в едином дизайне.</p>
 <p align="center">
   <a href="https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe"><strong>Скачать установщик (~3 МБ)</strong></a> ·
-  <a href="RELEASE_NOTES.md">Что нового в 1.7.0</a> ·
+  <a href="RELEASE_NOTES.md">Что нового в 1.7.1</a> ·
   <a href="https://github.com/NuLevka/Smooth-Orbit/releases">Все релизы</a> ·
   <a href="https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml">Сообщить об ошибке</a>
 </p>
@@ -79,8 +79,8 @@
 | `Win + Shift + V` | Вставить текст без форматирования |
 | `Win + Shift + T` | Извлечение текста с экрана (OCR) |
 | `Win + Ctrl + T` | Закрепить активное окно поверх остальных |
-| `Win + E` | Открыть Orbit Files |
-| `Ctrl + Shift + Esc` | Открыть Диспетчер задач Orbit (`Ctrl + Alt + Del` остаётся за Windows) |
+| `Win + E` | Открыть Orbit Files (папки, диски и окна Проводника) |
+| `Ctrl + Shift + Esc` | Открыть Диспетчер задач Orbit (`Ctrl + Alt + Del` и `Win + X` — по кнопке «Встроить в систему» в настройках) |
 | `Win + Ctrl + V` | Микшер громкости |
 | `Space` / `Ctrl + Space` | Предпросмотр выбранного файла (`Space` в Orbit Files, `Ctrl + Space` в поиске) |
 | `Alt + Tab` | Переключатель окон (`Del` или `×` закрывает окно) |

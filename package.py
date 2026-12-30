@@ -4,7 +4,7 @@ from hashlib import sha256
 from zipfile import ZipFile, ZIP_DEFLATED
 import argparse
 import os
-from setup.build import wizard, compile_app
+from setup.build import wizard, compile_app, compile_launcher
 import subprocess
 import tempfile
 import shutil
@@ -129,8 +129,11 @@ def build_packs(binaries, base, out, files_dir=None, taskmgr_dir=None):
     lic = src_tm / 'LICENSE-AGPL-3.0.txt'
     if not exe.is_file() or not lic.is_file():
         raise RuntimeError(f'Missing stripped OrbitTaskManager.exe or LICENSE-AGPL-3.0.txt in {src_tm}')
+    launcher_exe = base / 'OrbitTaskMgrLauncher.exe'
+    compile_launcher(launcher_exe)
     with ZipFile(argus_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
         z.write(exe, 'TaskManager/OrbitTaskManager.exe')
+        z.write(launcher_exe, 'TaskManager/OrbitTaskMgrLauncher.exe')
         z.write(lic, 'TaskManager/LICENSE-AGPL-3.0.txt')
     packs['Orbit-TaskManager.zip'] = argus_pack
 

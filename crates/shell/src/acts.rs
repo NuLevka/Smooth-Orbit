@@ -60,7 +60,7 @@ impl App {
             Act::OrbitTool(action) => {
                 use std::os::windows::process::CommandExt;
                 let exe = std::env::current_exe().unwrap_or_default().with_file_name("OrbitTools.exe");
-                if matches!(action, "install" | "choose" | "unlink-vpn" | "subscription" | "files-default-on" | "files-default-off" | "search-service" | "search-unservice") {
+                if matches!(action, "install" | "choose" | "unlink-vpn" | "subscription" | "files-default-on" | "files-default-off" | "search-service" | "search-unservice" | "taskmgr-system-on" | "taskmgr-system-off") {
                     let link = self.link.clone();
                     util::thread("orbit-tool", move || {
                         if let Ok(mut child) = std::process::Command::new(exe)

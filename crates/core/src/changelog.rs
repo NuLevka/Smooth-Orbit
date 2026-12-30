@@ -34,6 +34,32 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.7.1",
+        build: "1.7.1",
+        date: "2026-12-31",
+        kind: "Patch",
+        title_ru: "Полное встраивание Orbit Files и Диспетчера задач Orbit в Windows",
+        title_en: "Full reversible Windows integration for Orbit Files and Orbit Task Manager",
+        added_ru: &[
+            "Встроенная утилита OrbitTaskMgrLauncher.exe с самовосстанавливающимся откатом: при включении заменяет системный taskmgr.exe для Ctrl+Alt+Del, Win+X и любых способов запуска.",
+            "Кнопка «Встроить в систему (Ctrl + Alt + Del, Win + X)» на странице настроек Диспетчера задач Orbit (переносит модуль в Program Files, создаёт фоновую задачу Планировщика с правами администратора и включает перехват с полным откатом).",
+        ],
+        added_en: &[
+            "Self-healing OrbitTaskMgrLauncher.exe redirects Ctrl+Alt+Del, Win+X and direct taskmgr.exe launches to Orbit Task Manager when enabled.",
+            "One-click Integrate into Windows toggle on the Orbit Task Manager settings page (protected Program Files install, elevated logon preload task and fully reversible takeover).",
+        ],
+        improved_ru: &[
+            "Ассоциация Orbit Files теперь охватывает не только папки и Win+E, но и диски (C:, D:, USB-накопители) с сохранением предыдущего обработчика.",
+            "Автоматическое подключение Orbit Files при установке и полный автоматический откат системных интеграций при удалении модулей.",
+        ],
+        improved_en: &[
+            "Orbit Files association now covers drives (C:, D:, USB) in addition to folders and Win+E while preserving the previous handler.",
+            "Automatic Orbit Files association on install and full system integration rollback on module uninstall.",
+        ],
+        fixed_ru: &[],
+        fixed_en: &[],
+    },
+    Note {
         version: "1.7.0",
         build: "1.7.0",
         date: "2026-12-31",

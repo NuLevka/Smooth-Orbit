@@ -1373,7 +1373,7 @@ impl App {
                     self.say("Smooth Orbit", "OrbitTools.exe недоступен");
                     return;
                 }
-                if matches!(action, "files-default-on" | "files-default-off" | "search-service" | "search-unservice") {
+                if matches!(action, "files-default-on" | "files-default-off" | "search-service" | "search-unservice" | "taskmgr-system-on" | "taskmgr-system-off") {
                     self.dirty |= topic::VIEW;
                     return;
                 }

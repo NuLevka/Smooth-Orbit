@@ -84,6 +84,67 @@ pub fn taskmgr_protected_exe() -> Option<PathBuf> {
     exe.is_file().then_some(exe)
 }
 
+/// Return `true` when Orbit Task Manager is integrated into Windows (`Program Files`,
+/// elevated logon preload, and `HKLM\...\IFEO\taskmgr.exe\Debugger` pointing to `OrbitTaskMgrLauncher.exe`).
+pub fn taskmgr_system_integrated() -> bool {
+    let Some(exe) = taskmgr_protected_exe() else { return false };
+    let launcher = exe.with_file_name("OrbitTaskMgrLauncher.exe");
+    if !launcher.is_file() {
+        return false;
+    }
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(
+            hkey: isize,
+            sub_key: *const u16,
+            value: *const u16,
+            flags: u32,
+            pdw_type: *mut u32,
+            pv_data: *mut u16,
+            pcb_data: *mut u32,
+        ) -> i32;
+    }
+    const HKEY_LOCAL_MACHINE: isize = 0x8000_0002u32 as i32 as isize;
+    const RRF_RT_REG_SZ: u32 = 0x0000_0002;
+    let sub: Vec<u16> = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\taskmgr.exe\0"
+        .encode_utf16()
+        .collect();
+    let val: Vec<u16> = "Debugger\0".encode_utf16().collect();
+    let mut buf = [0u16; 512];
+    let mut bytes = (buf.len() * 2) as u32;
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            sub.as_ptr(),
+            val.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr(),
+            &mut bytes,
+        )
+    };
+    if rc != 0 || bytes < 2 {
+        return false;
+    }
+    let len = (bytes as usize / 2).saturating_sub(1).min(buf.len());
+    String::from_utf16_lossy(&buf[..len])
+        .to_ascii_lowercase()
+        .contains("orbittaskmgrlauncher.exe")
+}
+
+pub fn set_taskmgr_system(enabled: bool) -> Result<(), String> {
+    let tools = tools_exe().ok_or("Missing OrbitTools.exe")?;
+    let status = Command::new(tools)
+        .arg(if enabled { "taskmgr-system-on" } else { "taskmgr-system-off" })
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err("Failed to update Task Manager system integration".into());
+    }
+    Ok(())
+}
+
 /// Resolve the optional Task Manager module executable (preferring the admin-protected installation).
 pub fn taskmgr_exe() -> Option<PathBuf> {
     if let Some(protected) = taskmgr_protected_exe() {
@@ -860,6 +921,9 @@ pub fn install(pack: ModulePack, repo: &str, tag_hint: &str, target_page: Option
             let inst_dir = exe_dir()?;
             let ddir = util::data_dir();
             place_extracted(pack, &unpacked, &inst_dir, &ddir)?;
+            if pack == ModulePack::Files {
+                let _ = set_files_default(true);
+            }
             Ok(())
         })();
         let _ = std::fs::remove_dir_all(&stage);
@@ -954,6 +1018,9 @@ pub fn uninstall(pack: ModulePack, link: Link) {
                 }
             }
             ModulePack::TaskManager => {
+                if taskmgr_system_integrated() || taskmgr_protected_exe().is_some() {
+                    let _ = set_taskmgr_system(false);
+                }
                 crate::install::set_warmup_task(crate::module_sync::TASKMGR_TASK, Path::new(""), "", false)?;
                 let tm_dir = inst_dir.join("TaskManager");
                 stop_processes_in(&tm_dir, &["OrbitTaskManager", "Argus"])?;

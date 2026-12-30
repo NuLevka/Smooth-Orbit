@@ -998,7 +998,7 @@ fn rows(l: &mut List, p: Page) {
             let is_default = cfg.bar.replace_explorer;
             l.toggle(
                 tr("Default file manager"),
-                if is_default && !cfg.bar.files_default { "Win + E" } else { tr("Win + E and Windows folders") },
+                if is_default && !cfg.bar.files_default { "Win + E" } else { tr("Win + E, folders, drives and Explorer windows") },
                 is_default,
                 toggle_files,
             );
@@ -1052,6 +1052,21 @@ fn rows(l: &mut List, p: Page) {
                 cfg.bar.taskmgr_admin,
                 |c| c.bar.taskmgr_admin ^= true,
             );
+            if crate::modules::taskmgr_system_integrated() {
+                l.button(
+                    tr("Integrated into Windows (Ctrl + Alt + Del, Win + X)"),
+                    tr("Running via Task Scheduler with administrator rights"),
+                    tr("Disable"),
+                    Act::OrbitTool("taskmgr-system-off"),
+                );
+            } else {
+                l.button(
+                    tr("Integrate into Windows (Ctrl + Alt + Del, Win + X)"),
+                    tr("Replaces system taskmgr.exe and starts elevated at login"),
+                    tr("Enable"),
+                    Act::OrbitTool("taskmgr-system-on"),
+                );
+            }
             l.button(tr("Task Manager"), tr("Processes, GPU, SMART, ports and file locks"), tr("Open"), Act::LaunchOrbit(Page::TaskManager));
             l.button(tr("All Orbit Task Manager settings"), tr("Open full module settings inside Orbit Task Manager"), tr("Open"), Act::Url(format!("orbit-settings:taskmgr")));
             if l.foldout(tr("Advanced"), st.taskmgr_advanced, Act::ToggleAdvanced(Page::TaskManager)) {

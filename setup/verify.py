@@ -13,7 +13,7 @@ PRIVATE_FILES = {
 }
 MARKERS = (
     'sync_now.py', 'Smooth-QuickStart-S-1-5',
-    '1.1.0-source', '1.2.0-source', '1.3.0-source', '1.3.1-source', '1.3.2-source', '1.3.3-source', '1.3.4-source', '1.3.5-source', '1.3.6-source', '1.4.0-source', '1.5.0-source', '1.6.0-source', '1.6.1-source', '1.7.0-source',
+    '1.1.0-source', '1.2.0-source', '1.3.0-source', '1.3.1-source', '1.3.2-source', '1.3.3-source', '1.3.4-source', '1.3.5-source', '1.3.6-source', '1.4.0-source', '1.5.0-source', '1.6.0-source', '1.6.1-source', '1.7.0-source', '1.7.1-source',
     str(Path.home()) + chr(92),
 )
 PACKS = (
@@ -75,7 +75,7 @@ def audit(archive, pack_name=None, skip_home_marker=False):
             if req not in names:
                 raise ValueError(f'Missing required entry in {pack_name}: {req}')
     if pack_name == 'Orbit-TaskManager.zip':
-        for req in ('taskmanager/orbittaskmanager.exe', 'taskmanager/license-agpl-3.0.txt'):
+        for req in ('taskmanager/orbittaskmanager.exe', 'taskmanager/orbittaskmgrlauncher.exe', 'taskmanager/license-agpl-3.0.txt'):
             if req not in names:
                 raise ValueError(f'Missing required entry in {pack_name}: {req}')
 
