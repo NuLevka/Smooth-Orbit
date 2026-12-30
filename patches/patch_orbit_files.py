@@ -527,7 +527,6 @@ def patch_settings_defaults(root: Path) -> None:
         ("filter_arrow_navigation: false,", "filter_arrow_navigation: true,"),
         ("search_as_you_type: false,", "search_as_you_type: true,"),
         ("file_type_colors: false,", "file_type_colors: true,"),
-        ("heatmap: false,", "heatmap: true,"),
         ("heatmap_style: HeatStyle::Row,", "heatmap_style: HeatStyle::Column,"),
         ("sound_waves: false,", "sound_waves: true,"),
         ("sound_hover_play: false,", "sound_hover_play: true,"),
@@ -1230,9 +1229,9 @@ def main() -> int:
     res = Path(__file__).resolve().parents[1] / "crates/shell/res"
     rc = root / "crates/rf-app/rustyfiles.rc"
     for kind in ("FILEVERSION", "PRODUCTVERSION"):
-        replace_exact(rc, f"{kind} 0,1,0,0", f"{kind} 1,7,1,0", kind)
+        replace_exact(rc, f"{kind} 0,1,0,0", f"{kind} 1,7,4,0", kind)
     for kind in ("FileVersion", "ProductVersion"):
-        replace_exact(rc, f'VALUE "{kind}", "0.1.0"', f'VALUE "{kind}", "1.7.3"', kind)
+        replace_exact(rc, f'VALUE "{kind}", "0.1.0"', f'VALUE "{kind}", "1.7.4"', kind)
     files_ico = (res / "orbit-files.ico").read_bytes()
     (root / "crates/rf-app/assets/rustyfiles.ico").write_bytes(files_ico)
     (root / "crates/rf-app/assets/directlook.ico").write_bytes(files_ico)
@@ -1246,7 +1245,7 @@ def main() -> int:
     # Bump workspace & Cargo.lock crate versions to 1.7.0 so all Orbit Files binaries/DLLs
     # report 1.7.0 cleanly under --locked builds.
     ws_toml = root / "Cargo.toml"
-    replace_exact(ws_toml, 'version = "1.3.5"', 'version = "1.7.3"', "workspace version 1.7.3")
+    replace_exact(ws_toml, 'version = "1.3.5"', 'version = "1.7.4"', "workspace version 1.7.4")
     lock_path = root / "Cargo.lock"
     if lock_path.is_file():
         lock_txt = lock_path.read_text(encoding="utf-8")
@@ -1258,7 +1257,7 @@ def main() -> int:
         ):
             lock_txt = lock_txt.replace(
                 f'name = "{pkg}"\nversion = "1.3.5"',
-                f'name = "{pkg}"\nversion = "1.7.3"',
+                f'name = "{pkg}"\nversion = "1.7.4"',
             )
         lock_path.write_text(lock_txt, encoding="utf-8")
     print("[patch_orbit_files] Applied deep Orbit Files 1.7.0 patches successfully.")

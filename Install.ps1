@@ -227,7 +227,7 @@ function Expand-OrbitPack($packName,$destination) {
     $download=!(Test-Path -LiteralPath $file)
     if($download){
         $file=Join-Path $stage $zipName
-        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.7.3/$zipName"
+        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.7.4/$zipName"
         Write-Output "Downloading $zipName for Smooth Orbit"
         $client=New-Object Net.WebClient
         try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}
@@ -335,7 +335,7 @@ function Invoke-OrbitLegacyCleanup($targetDir,$parentDir,$profDir,$excludeStage,
         'Silky\Silky.exe','Silky\HaloBattery.exe','Silky\HaloBattery.Settings.exe',
         'Files\rustyfiles.exe','Files\current\rustyfiles.exe','Files\current\rustyfiles-shellguard.exe',
         'Files\current\rustyfiles-launcher.exe','Files\current\update.exe',
-        'TaskManager\Argus.exe','servers.py','sync_now.py'
+        'TaskManager\Argus.exe','servers.py'
     )
     foreach($rel in $legacyFiles){
         $fp=Join-Path $targetDir $rel
@@ -475,7 +475,7 @@ try {
         $uninstExe=Join-Path $installDir 'Smooth-Orbit-Uninstall.exe'
         $sizeKb=[int][math]::Floor(((Get-ChildItem -LiteralPath $installDir -File -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum)/1KB)
         Set-ItemProperty -Path $uninstKey -Name 'DisplayName' -Value 'Smooth Orbit'
-        Set-ItemProperty -Path $uninstKey -Name 'DisplayVersion' -Value '1.7.3'
+        Set-ItemProperty -Path $uninstKey -Name 'DisplayVersion' -Value '1.7.4'
         Set-ItemProperty -Path $uninstKey -Name 'Publisher' -Value 'Nulevka'
         Set-ItemProperty -Path $uninstKey -Name 'DisplayIcon' -Value $live
         Set-ItemProperty -Path $uninstKey -Name 'InstallLocation' -Value $installDir
@@ -486,93 +486,7 @@ try {
     }catch{Write-OrbitInstallError $_}
 } catch {
     if($Update){Write-OrbitInstallError $_}
-    function Invoke-OrbitLegacyCleanup($targetDir,$parentDir,$profDir,$excludeStage,$excludeBackup,$isLive){
-    $removed=0
-    $legacyFiles=@(
-        'Silky\Silky.exe','Silky\HaloBattery.exe','Silky\HaloBattery.Settings.exe',
-        'Files\rustyfiles.exe','Files\current\rustyfiles.exe','Files\current\rustyfiles-shellguard.exe',
-        'Files\current\rustyfiles-launcher.exe','Files\current\update.exe',
-        'TaskManager\Argus.exe','servers.py','sync_now.py'
-    )
-    foreach($rel in $legacyFiles){
-        $fp=Join-Path $targetDir $rel
-        if(Test-Path -LiteralPath $fp -PathType Leaf){
-            try{
-                $item=Get-Item -LiteralPath $fp -Force
-                if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0){
-                    Remove-Item -LiteralPath $fp -Force -ErrorAction Stop
-                    $removed++
-                }
-            }catch{}
-        }
-    }
-    if(Test-Path -LiteralPath $parentDir -PathType Container){
-        foreach($d in Get-ChildItem -LiteralPath $parentDir -Directory -Force -ErrorAction SilentlyContinue){
-            if($d.Name -notlike 'Orbit-stage-*' -and $d.Name -notlike 'Orbit-backup-*'){continue}
-            if($excludeStage -and ($d.FullName -ieq $excludeStage)){continue}
-            if($excludeBackup -and ($d.FullName -ieq $excludeBackup)){continue}
-            if(($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0){
-                try{Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction Stop;$removed++}catch{}
-            }
-        }
-    }
-    foreach($sub in @('Silky','Search','TaskManager','Files\current','Files')){
-        $dp=Join-Path $targetDir $sub
-        if(Test-Path -LiteralPath $dp -PathType Container){
-            $item=Get-Item -LiteralPath $dp -Force -ErrorAction SilentlyContinue
-            if($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0){
-                $entries=@(Get-ChildItem -LiteralPath $dp -Force -ErrorAction SilentlyContinue)
-                if($entries.Count -eq 0){
-                    try{Remove-Item -LiteralPath $dp -Force -ErrorAction Stop;$removed++}catch{}
-                }
-            }
-        }
-    }
-    if($isLive){
-        $tempRoot=[IO.Path]::GetTempPath()
-        foreach($d in Get-ChildItem -LiteralPath $tempRoot -Directory -Force -ErrorAction SilentlyContinue){
-            if(($d.Name -like 'OrbitSetup-*' -or $d.Name -like 'SmoothOrbit-*') -and (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)){
-                try{Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction Stop;$removed++}catch{}
-            }
-        }
-        foreach($f in Get-ChildItem -LiteralPath $tempRoot -File -Filter 'orbit-tm-task-*.xml' -Force -ErrorAction SilentlyContinue){
-            try{Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop;$removed++}catch{}
-        }
-        try{
-            $tasks=@(Get-ScheduledTask -ErrorAction SilentlyContinue)
-            $hasSidQuick=@($tasks | Where-Object {$_.TaskName -like 'SmoothOrbit-QuickStart-*'}).Count -gt 0
-            foreach($t in $tasks){
-                $tn=$t.TaskName
-                if($tn -eq 'SmoothOrbit-QuickStart' -and $hasSidQuick){
-                    Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction SilentlyContinue;$removed++
-                } elseif($tn -like 'SmoothOrbitCpu-*'){
-                    Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction SilentlyContinue;$removed++
-                } elseif($tn -eq 'SmoothOrbit-Files-Warmup' -and !(Test-Path (Join-Path $targetDir 'Files\current\OrbitFiles.exe')) -and !(Test-Path (Join-Path $targetDir 'Files\OrbitFiles.exe'))){
-                    Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction SilentlyContinue;$removed++
-                } elseif($tn -eq 'SmoothOrbit-TaskManager-Warmup' -and !(Test-Path (Join-Path $targetDir 'TaskManager\OrbitTaskManager.exe')) -and !(Test-Path 'C:\Program Files\Smooth Orbit\TaskManager\OrbitTaskManager.exe')){
-                    Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction SilentlyContinue;$removed++
-                }
-            }
-        }catch{}
-        foreach($regPath in @('HKCU:\Software\Classes\Directory\shell\open\command','HKCU:\Software\Classes\Folder\shell\open\command')){
-            try{
-                if(Test-Path $regPath){
-                    $val=(Get-ItemProperty -Path $regPath -Name '(default)' -ErrorAction SilentlyContinue).'(default)'
-                    if($val -and ($val -like "*$targetDir\Files\*") -and ($val -match 'OrbitFiles\.exe|rustyfiles\.exe')){
-                        Remove-ItemProperty -Path $regPath -Name '(default)' -ErrorAction SilentlyContinue;$removed++
-                    }
-                }
-            }catch{}
-        }
-    }
-    try{
-        if(Test-Path -LiteralPath $profDir -PathType Container){
-            $line='['+[DateTime]::Now.ToString('yyyy-MM-dd HH:mm:ss')+'] Install cleanup: removed='+$removed
-            [IO.File]::AppendAllText((Join-Path $profDir 'cleanup.log'),($line+[Environment]::NewLine),$utf)
-        }
-    }catch{}
-}
-if(Test-Path -LiteralPath $installDir){Move-Item -LiteralPath $installDir -Destination ($stage+'.failed')}
+    if(Test-Path -LiteralPath $installDir){Move-Item -LiteralPath $installDir -Destination ($stage+'.failed')}
     if(Test-Path -LiteralPath $backup){Move-Item -LiteralPath $backup -Destination $installDir}
     if($hadConfig){[IO.File]::WriteAllText($config,$raw,$utf)}
     if(!$TestFolder -and (Test-Path -LiteralPath $live)){Start-Process -FilePath $live -WorkingDirectory $installDir}

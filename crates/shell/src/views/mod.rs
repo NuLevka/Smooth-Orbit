@@ -169,7 +169,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Player => (436.0f32.min(ctx.w-24.0),132.0),
         What::Parcel => (416.0f32.min(ctx.w - 24.0), if st.parcel.files.is_empty() { 262.0 } else { 300.0 }),
-        What::Convert => (416.0f32.min(ctx.w - 24.0), if st.parcel.files.is_empty() { 226.0 } else { 286.0 }),
+        What::Convert => (416.0f32.min(ctx.w - 24.0), crate::parcel::convert_height(&st.parcel, &st.cfg.bar)),
         What::Home => home::size(st, ctx),
         What::Start => start::size(st, ctx),
         What::Code => bar::CODE_SIZE,

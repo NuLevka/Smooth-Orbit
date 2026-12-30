@@ -1,4 +1,4 @@
-## Smooth Orbit 1.7.3 · Windows 11 x64
+## Smooth Orbit 1.7.4 · Windows 11 x64
 
 ### Новые возможности
 - **Мост горячих клавиш через UIPI внутри Диспетчера задач Orbit (`orbit_uipi_keys.rs`):** при запуске от имени администратора `OrbitTaskManager.exe` поднимает лёгкий фоновый перехватчик, который работает **только** пока активное окно запущено с правами администратора и строго следует живой маске включённых клавиш на `SmoothShellHost` (`Win + E`, `Win`, `Win + V`, `Win + A`, `Win + N`, `Win + B`, `Win + S/Q`, `Win + Shift + T`, `Win + Ctrl + T`, `Win + Ctrl + V`, `Win + 1…9`, `Alt + Tab`, `Ctrl + Shift + Esc`, громкость). Все стандартные сочетания Windows (`Win + L`, `Win + D`, `Win + R`, `Win + Shift + S` и др.) остаются нетронутыми.

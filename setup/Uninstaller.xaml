@@ -47,7 +47,7 @@
    <DockPanel Name="Heading" Background="Transparent" Margin="0,0,0,10">
     <Button Name="Dismiss" DockPanel.Dock="Right" Width="32" Height="32" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12" AutomationProperties.Name="Закрыть"/>
     <Image Name="Mark" Width="34" Height="34" Margin="0,0,11,0"/>
-    <TextBlock FontSize="16.5" VerticalAlignment="Center" FontWeight="SemiBold">Smooth Orbit · Удаление и очистка <Run Foreground="#ABAAB9" FontSize="13" FontWeight="Normal">  1.7.3</Run></TextBlock>
+    <TextBlock FontSize="16.5" VerticalAlignment="Center" FontWeight="SemiBold">Smooth Orbit · Удаление и очистка <Run Foreground="#ABAAB9" FontSize="13" FontWeight="Normal">  1.7.4</Run></TextBlock>
    </DockPanel>
    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Name="Body" Margin="1,2,4,4">

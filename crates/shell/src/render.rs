@@ -124,6 +124,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.parcel.convert_mode = true;
             What::Convert
         }
+        "converter-compress" => {
+            st.parcel.files = vec!["Clip.mp4".into()];
+            st.parcel.convert_mode = true;
+            st.parcel.tab = crate::parcel::ConvertTab::Compress;
+            st.parcel.compress_by_size = true;
+            st.parcel.compress_mb_tenths = 80;
+            st.parcel.compress_max_h = 1080;
+            What::Convert
+        }
+        "converter-resize" => {
+            st.parcel.files = vec!["Photo.png".into()];
+            st.parcel.convert_mode = true;
+            st.parcel.tab = crate::parcel::ConvertTab::Resize;
+            What::Convert
+        }
         "parcel"|"nearby"=>{
             st.parcel.files=vec!["Example.png".into()];
             st.parcel.convert_mode = false;

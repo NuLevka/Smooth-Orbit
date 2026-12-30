@@ -400,7 +400,7 @@ struct MSG {
 type HookProc = unsafe extern "system" fn(i32, usize, isize) -> isize;
 
 #[link(name = "user32")]
-extern "system" {
+unsafe extern "system" {
     fn SetWindowsHookExW(idHook: i32, lpfn: HookProc, hmod: *mut c_void, dwThreadId: u32) -> *mut c_void;
     fn CallNextHookEx(hhk: *mut c_void, nCode: i32, wParam: usize, lParam: isize) -> isize;
     fn UnhookWindowsHookEx(hhk: *mut c_void) -> i32;
@@ -417,14 +417,14 @@ extern "system" {
 }
 
 #[link(name = "kernel32")]
-extern "system" {
+unsafe extern "system" {
     fn GetCurrentProcess() -> *mut c_void;
     fn OpenProcess(dwDesiredAccess: u32, bInheritHandle: i32, dwProcessId: u32) -> *mut c_void;
     fn CloseHandle(hObject: *mut c_void) -> i32;
 }
 
 #[link(name = "advapi32")]
-extern "system" {
+unsafe extern "system" {
     fn OpenProcessToken(ProcessHandle: *mut c_void, DesiredAccess: u32, TokenHandle: *mut *mut c_void) -> i32;
     fn GetTokenInformation(
         TokenHandle: *mut c_void,

@@ -641,7 +641,12 @@ fn hex_val(b: u8) -> Option<u8> {
 /// Returns `None` for Control Panel, Recycle Bin, Network, Printers, Fonts, and unknown CLSIDs.
 pub fn classify_explorer_location(url: &str, title: &str) -> Option<ExplorerRedirect> {
     let u = url.trim();
-    let t = title.trim().to_lowercase();
+    let mut t = title.trim().to_lowercase();
+    for suffix in [" — проводник", " - проводник", " — file explorer", " - file explorer"] {
+        if let Some(stripped) = t.strip_suffix(suffix) {
+            t = stripped.trim().to_string();
+        }
+    }
     let u_low = u.to_ascii_lowercase();
 
     if u_low.starts_with("file:///") {

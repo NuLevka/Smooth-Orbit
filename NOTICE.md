@@ -1,4 +1,4 @@
-# Smooth Orbit 1.7.3
+# Smooth Orbit 1.7.4
 
 Smooth Orbit is an independent, modified fork of [Smooth](https://github.com/fursonek/smooth) by fursonek and the Smooth contributors. It is not an official release of the upstream project.
 
@@ -6,7 +6,7 @@ Modifications by Nulevka, 2026-12-31. Distributed under GPL-3.0-only. See [LICEN
 
 Smooth Orbit operates as a lightweight modular Windows hub: the base installer (~3.2 MB) ships only the core shell, and optional feature packs (`Orbit-Transfer.zip`, `Orbit-Search.zip`, `Orbit-Battery.zip`, `Orbit-Converter.zip`, `Orbit-CpuTemp.zip`, `Orbit-Sync.zip`, `Orbit-Files.zip`, `Orbit-TaskManager.zip`) can be selected at install time, downloaded on demand with SHA-256 verification, or removed from **Settings → Modules and features**. Built-in modules run inside Orbit's own isolated profile with upstream auto-updaters disabled. Original third-party projects are not affiliated with or endorsing Smooth Orbit, and all required licenses remain preserved.
 
-Corresponding source and build instructions are available in the [v1.7.3 source tree](https://github.com/NuLevka/Smooth-Orbit/tree/v1.7.3) and on GitHub Releases. Obsidian and Incy VPN are not bundled. No warranty is provided.
+Corresponding source and build instructions are available in the [v1.7.4 source tree](https://github.com/NuLevka/Smooth-Orbit/tree/v1.7.4) and on GitHub Releases. Obsidian and Incy VPN are not bundled. No warranty is provided.
 
 ## Third-Party Components
 

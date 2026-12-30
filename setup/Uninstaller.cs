@@ -19,8 +19,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nulevka (GPL-3.0)")]
-[assembly: AssemblyVersion("1.7.3.0")]
-[assembly: AssemblyFileVersion("1.7.3.0")]
+[assembly: AssemblyVersion("1.7.4.0")]
+[assembly: AssemblyFileVersion("1.7.4.0")]
 
 class Uninstaller {
     static readonly Assembly Asm = typeof(Uninstaller).Assembly;
@@ -43,7 +43,6 @@ class Uninstaller {
         @"Files\current\update.exe",
         @"TaskManager\Argus.exe",
         "servers.py",
-        "sync_now.py"
     };
 
     static Window win;

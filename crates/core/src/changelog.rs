@@ -34,8 +34,8 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
-        version: "1.7.3",
-        build: "1.7.3",
+        version: "1.7.4",
+        build: "1.7.4",
         date: "2026-12-31",
         kind: "Patch",
         title_ru: "Перехват Проводника и горячих клавиш поверх окон администратора",
