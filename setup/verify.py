@@ -13,7 +13,7 @@ PRIVATE_FILES = {
 }
 MARKERS = (
     'sync_now.py', 'Smooth-QuickStart-S-1-5',
-    '1.1.0-source', '1.2.0-source', '1.3.0-source', '1.3.1-source', '1.3.2-source', '1.3.3-source', '1.3.4-source', '1.3.5-source', '1.3.6-source', '1.4.0-source',
+    '1.1.0-source', '1.2.0-source', '1.3.0-source', '1.3.1-source', '1.3.2-source', '1.3.3-source', '1.3.4-source', '1.3.5-source', '1.3.6-source', '1.4.0-source', '1.5.0-source',
     str(Path.home()) + chr(92),
 )
 PACKS = (
@@ -22,19 +22,27 @@ PACKS = (
     'Orbit-Files.zip', 'Orbit-TaskManager.zip',
 )
 
+UPSTREAM_COMPILED_PACKS = ('Orbit-Files.zip', 'Orbit-TaskManager.zip')
+FORBIDDEN_FILES_IN_PACKS = {
+    'Orbit-Files.zip': ('rustyfiles-shellguard.exe', 'update.exe', 'rustyfiles-launcher.exe'),
+    'Orbit-TaskManager.zip': (),
+}
 
-UNMODIFIED_UPSTREAM_PACKS = ('Orbit-Files.zip', 'Orbit-TaskManager.zip')
 
-
-def audit(archive, skip_home_marker=False):
+def audit(archive, pack_name=None, skip_home_marker=False):
     home_marker = str(Path.home()) + chr(92)
     markers = tuple(m for m in MARKERS if not (skip_home_marker and m == home_marker))
     seen = set()
+    names = set()
     for entry in archive.infolist():
         name = entry.filename.replace(chr(92), '/').lower()
-        if name in seen or name.split('/')[-1] in PRIVATE_FILES:
+        leaf = name.split('/')[-1]
+        if name in seen or leaf in PRIVATE_FILES:
             raise ValueError(f'Unexpected file: {name}')
+        if pack_name in FORBIDDEN_FILES_IN_PACKS and leaf in FORBIDDEN_FILES_IN_PACKS[pack_name]:
+            raise ValueError(f'Forbidden stripped binary in {pack_name}: {name}')
         seen.add(name)
+        names.add(name)
         data = archive.read(entry)
         if name.endswith('.zip'):
             with ZipFile(io.BytesIO(data)) as nested:
@@ -47,6 +55,14 @@ def audit(archive, skip_home_marker=False):
             if (cfg['ai'].get('sources') or cfg['ai'].get('accounts') or cfg['bar']['receive_files']
                     or cfg['bar']['show_incy'] or cfg['feeds']['clipboard'] or b'://' in data):
                 raise ValueError('Public configuration contains personal data or unsafe defaults')
+    if pack_name == 'Orbit-Files.zip':
+        for req in ('files/current/orbitfiles.exe', 'files/.portable'):
+            if req not in names:
+                raise ValueError(f'Missing required entry in {pack_name}: {req}')
+    if pack_name == 'Orbit-TaskManager.zip':
+        for req in ('taskmanager/orbittaskmanager.exe', 'taskmanager/license-agpl-3.0.txt'):
+            if req not in names:
+                raise ValueError(f'Missing required entry in {pack_name}: {req}')
 
 
 def check(root):
@@ -60,7 +76,7 @@ def check(root):
         if pack not in sums:
             raise ValueError(f'Missing pack checksum: {pack}')
         with ZipFile(root / pack) as z:
-            audit(z, skip_home_marker=(pack in UNMODIFIED_UPSTREAM_PACKS))
+            audit(z, pack_name=pack, skip_home_marker=(pack in UPSTREAM_COMPILED_PACKS))
     for bundle in ('Smooth-Orbit-Core.zip', 'Smooth-Orbit-Standard-Full.zip', 'Smooth-Orbit-Enhanced-Full.zip'):
         if bundle not in sums:
             raise ValueError(f'Missing bundle checksum: {bundle}')

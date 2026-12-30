@@ -584,7 +584,7 @@ fn rows(l: &mut List, p: Page) {
             let tr_sub = if !ModulePack::Transfer.installed() {
                 tr("Send and receive files on the local network").to_string()
             } else if cfg.bar.receive_files {
-                format!("{} · LocalSend v2", tr("Receiving on"))
+                format!("{} · LAN", tr("Receiving on"))
             } else if cfg.bar.localsend {
                 tr("On").to_string()
             } else {
@@ -604,9 +604,9 @@ fn rows(l: &mut List, p: Page) {
             );
 
             let idx_sub = if !ModulePack::Search.installed() {
-                tr("Everything 1.4.1 · silent background indexing").to_string()
+                tr("Silent background NTFS file indexing").to_string()
             } else if cfg.search.everything {
-                "Everything · Ctrl + Space".to_string()
+                "Ctrl + Space".to_string()
             } else {
                 tr("Off").to_string()
             };
@@ -680,9 +680,9 @@ fn rows(l: &mut List, p: Page) {
             );
 
             let sync_sub = if !ModulePack::Sync.installed() {
-                tr("Sync folders across devices with Syncthing 2.2.0").to_string()
+                tr("Direct folder sync across devices").to_string()
             } else if cfg.bar.show_sync {
-                format!("Syncthing · {}", tr("On"))
+                tr("On").to_string()
             } else {
                 tr("Off").to_string()
             };
@@ -696,15 +696,15 @@ fn rows(l: &mut List, p: Page) {
             );
 
             let fm_sub = if !ModulePack::Files.installed() {
-                tr("RustyFiles · tabs, dual panes, archives and preview").to_string()
+                tr("Tabs, dual panes, archives as folders and preview").to_string()
             } else if cfg.bar.replace_explorer {
-                "RustyFiles · Win + E".to_string()
+                "Win + E".to_string()
             } else {
                 tr("Off").to_string()
             };
             l.pack_card(
                 ModulePack::Files,
-                tr("File manager (RustyFiles)"),
+                tr("File manager"),
                 &fm_sub,
                 cfg.bar.replace_explorer,
                 Some(Act::Set(Rc::new(|c| c.bar.replace_explorer ^= true))),
@@ -712,15 +712,15 @@ fn rows(l: &mut List, p: Page) {
             );
 
             let tm_sub = if !ModulePack::TaskManager.installed() {
-                tr("Argus · processes, GPU, SMART, ports and file locks").to_string()
+                tr("Processes, GPU, SMART, ports and file locks").to_string()
             } else if cfg.bar.replace_taskmgr {
-                "Argus · Ctrl + Shift + Esc".to_string()
+                "Ctrl + Shift + Esc".to_string()
             } else {
                 tr("Off").to_string()
             };
             l.pack_card(
                 ModulePack::TaskManager,
-                tr("Task Manager (Argus)"),
+                tr("Task Manager"),
                 &tm_sub,
                 cfg.bar.replace_taskmgr,
                 Some(Act::Set(Rc::new(|c| c.bar.replace_taskmgr ^= true))),
@@ -766,7 +766,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Device battery"), "", cfg.bar.show_halo, |c| c.bar.show_halo ^= true);
             if cfg.bar.show_halo {
-                l.toggle(tr("Halo Battery inside status"), tr("Show device rings inside the right status pill"), cfg.bar.halo_in_status, |c| c.bar.halo_in_status ^= true);
+                l.toggle(tr("Battery inside status"), tr("Show device rings inside the right status pill"), cfg.bar.halo_in_status, |c| c.bar.halo_in_status ^= true);
                 l.pick(
                     tr("Low battery threshold"),
                     "",
@@ -810,7 +810,7 @@ fn rows(l: &mut List, p: Page) {
             use crate::modules::ModulePack;
             if !ModulePack::Transfer.installed() {
                 l.note(tr("Module is not installed yet"));
-                l.pack_card(ModulePack::Transfer, tr("File transfer"), tr("Local transfer compatible with LocalSend v2"), false, None, Some(Page::Transfer));
+                l.pack_card(ModulePack::Transfer, tr("File transfer"), tr("Send and receive files on the local network"), false, None, Some(Page::Transfer));
                 return;
             }
             l.toggle(tr("File transfer"),tr("Send and receive files on the local network"),cfg.bar.localsend,|c|{
@@ -819,13 +819,13 @@ fn rows(l: &mut List, p: Page) {
             });
             if cfg.bar.localsend {
                 l.toggle(tr("Show the file button on the bar"),"",cfg.bar.show_files,|c|c.bar.show_files^=true);
-                l.toggle(tr("Visible in LocalSend"), tr("Ask before saving to Downloads"), cfg.bar.receive_files, |c| c.bar.receive_files ^= true);
+                l.toggle(tr("Receive files"), tr("Ask before saving to Downloads"), cfg.bar.receive_files, |c| c.bar.receive_files ^= true);
                 let host_hint = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Orbit PC".into());
                 l.field(tr("PC name on network"), tr("Leave empty to use Windows PC name"), Field::TransferAlias, &host_hint);
-                l.button(tr("Open transfer"), tr("Local transfer compatible with LocalSend v2"), tr("Open"), Act::Parcel("dashboard".into()));
+                l.button(tr("Open transfer"), tr("Send and receive files on the local network"), tr("Open"), Act::Parcel("dashboard".into()));
                 l.button(tr("Downloads folder"), "", tr("Open"), Act::Parcel("downloads".into()));
             }
-            l.note(tr("Disabling LocalSend also turns off receiving. Turning it back on does not make this PC visible."));
+            l.note(tr("Disabling file transfer also turns off receiving. Turning it back on does not make this PC visible."));
             l.pack_manage(ModulePack::Transfer);
         }
         Page::Convert => {
@@ -859,16 +859,16 @@ fn rows(l: &mut List, p: Page) {
                 let ev_sub = if ev_up { tr("Index is running") } else { tr("Index is not running yet") };
                 l.toggle(tr("Search and preview"),ev_sub,cfg.search.everything,|c|c.search.everything^=true);
                 if cfg.search.everything {
-                    l.button("Everything 1.4",tr("Open the index and its settings"),tr("Open"),Act::OrbitTool("search"));
+                    l.button(tr("Accelerated file search"),tr("Open the index and its settings"),tr("Open"),Act::OrbitTool("search"));
                     l.button(tr("Start index in background"),tr("Silent startup without opening a window"),tr("Open"),Act::OrbitTool("search-bg"));
                     l.button(tr("NTFS index service"),tr("Install built-in service to avoid UAC prompts"),tr("Configure"),Act::OrbitTool("search-service"));
                 }
             } else {
-                l.pack_card(ModulePack::Search, tr("Accelerated file search"), tr("Everything 1.4.1 · silent background indexing"), false, None, Some(Page::Index));
+                l.pack_card(ModulePack::Search, tr("Accelerated file search"), tr("Silent background NTFS file indexing"), false, None, Some(Page::Index));
             }
             l.toggle(tr("File preview"),"Ctrl + Space",cfg.bar.file_preview,|c|c.bar.file_preview^=true);
             if cfg.bar.file_preview {
-                l.toggle(tr("Built-in preview priority"),tr("Use Orbit preview instead of PowerToys for supported files"),cfg.bar.preview_prefer_builtin,|c|c.bar.preview_prefer_builtin^=true);
+                l.toggle(tr("Built-in preview priority"),tr("Use built-in Orbit preview for supported files"),cfg.bar.preview_prefer_builtin,|c|c.bar.preview_prefer_builtin^=true);
             }
             if !ModulePack::Converter.installed() {
                 l.note(tr("PDF cover preview uses the Converter module. Images, folders, text and code work right away."));
@@ -953,9 +953,9 @@ fn rows(l: &mut List, p: Page) {
         Page::Sync => {
             use crate::modules::ModulePack;
             if ModulePack::Sync.installed() {
-                l.toggle("Syncthing",tr("Show the sync button on the bar"),cfg.bar.show_sync,|c|c.bar.show_sync^=true);
+                l.toggle(tr("Folder sync"),tr("Show the sync button on the bar"),cfg.bar.show_sync,|c|c.bar.show_sync^=true);
                 if cfg.bar.show_sync {
-                    l.button("Syncthing",if smooth_core::edition()=="Source" {tr("Check sync")} else {tr("Folders and devices")},tr("Open"),Act::SyncNow);
+                    l.button(tr("Folder sync"),if smooth_core::edition()=="Source" {tr("Check sync")} else {tr("Folders and devices")},tr("Open"),Act::SyncNow);
                 }
                 if smooth_core::module("Syncthing.md") {
                     for (title,name) in [("LAN","LAN.txt"),("VPS / VDS","Server.txt")] {
@@ -966,19 +966,41 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("Hiding the button does not stop folder sync."));
             } else {
                 l.note(tr("Module is not installed yet"));
-                l.pack_card(ModulePack::Sync, tr("Folder sync"), tr("Sync folders across devices with Syncthing 2.2.0"), false, None, Some(Page::Sync));
+                l.pack_card(ModulePack::Sync, tr("Folder sync"), tr("Direct folder sync across devices"), false, None, Some(Page::Sync));
             }
         }
         Page::Files => {
             use crate::modules::ModulePack;
             if !ModulePack::Files.installed() {
                 l.note(tr("Module is not installed yet"));
-                l.pack_card(ModulePack::Files, tr("File manager (RustyFiles)"), tr("RustyFiles · tabs, dual panes, archives and preview"), false, None, Some(Page::Files));
+                l.pack_card(ModulePack::Files, tr("File manager"), tr("Tabs, dual panes, archives as folders and preview"), false, None, Some(Page::Files));
                 return;
             }
-            l.toggle(tr("Use for Win + E and folders"), tr("Opens RustyFiles instead of Explorer inside Orbit"), cfg.bar.replace_explorer, |c| c.bar.replace_explorer ^= true);
+            l.section(tr("Integration"));
+            l.toggle(tr("Use for Win + E and folders"), tr("Opens Orbit File manager instead of Explorer"), cfg.bar.replace_explorer, |c| c.bar.replace_explorer ^= true);
             l.toggle(tr("Default folder handler"), tr("Reversible per-user Windows association (HKCU)"), cfg.bar.files_default, |c| c.bar.files_default ^= true);
-            l.button(tr("Open RustyFiles"), tr("Tabs, dual panes, archives as folders and Space preview"), tr("Open"), Act::OpenFolder(String::new()));
+            l.toggle(tr("Fast preload via Task Scheduler"), tr("Keeps a lightweight background instance ready for instant launch"), cfg.bar.files_preload, |c| c.bar.files_preload ^= true);
+            l.toggle(tr("Catch Explorer windows"), tr("Redirect folder windows opened by other apps"), cfg.bar.files_catch_explorer, |c| c.bar.files_catch_explorer ^= true);
+            l.section(tr("View and features"));
+            l.pick(
+                tr("Default view"),
+                "",
+                &[
+                    (tr("Adaptive"), cfg.bar.files_view == "adaptive", Rc::new(|c: &mut Config| c.bar.files_view = "adaptive".into()) as Change),
+                    (tr("Details"), cfg.bar.files_view == "details", Rc::new(|c: &mut Config| c.bar.files_view = "details".into()) as Change),
+                    (tr("Grid"), cfg.bar.files_view == "grid", Rc::new(|c: &mut Config| c.bar.files_view = "grid".into()) as Change),
+                    (tr("List"), cfg.bar.files_view == "list", Rc::new(|c: &mut Config| c.bar.files_view = "list".into()) as Change),
+                ],
+            );
+            l.toggle(tr("Preview pane and built-in PDF"), tr("Always uses native PDF rendering without external handlers"), cfg.bar.files_preview, |c| c.bar.files_preview ^= true);
+            l.toggle(tr("Show hidden files"), "", cfg.bar.files_show_hidden, |c| c.bar.files_show_hidden ^= true);
+            l.toggle(tr("Show file extensions"), "", cfg.bar.files_show_extensions, |c| c.bar.files_show_extensions ^= true);
+            l.toggle(tr("Calculate folder sizes"), "", cfg.bar.files_folder_sizes, |c| c.bar.files_folder_sizes ^= true);
+            l.toggle(tr("Browse archives as folders"), "", cfg.bar.files_browse_archives, |c| c.bar.files_browse_archives ^= true);
+            l.toggle(tr("Show Git status"), "", cfg.bar.files_git, |c| c.bar.files_git ^= true);
+            l.section(tr("Appearance"));
+            l.toggle(tr("Sync theme, accent and language with Orbit"), tr("Keeps one cohesive visual style across Orbit and File manager"), cfg.bar.files_sync_look, |c| c.bar.files_sync_look ^= true);
+            l.button(tr("Open file manager"), tr("Tabs, dual panes, archives as folders and Space preview"), tr("Open"), Act::OpenFolder(String::new()));
             l.note(tr("Removing this module restores Windows Explorer automatically."));
             l.pack_manage(ModulePack::Files);
         }
@@ -986,11 +1008,22 @@ fn rows(l: &mut List, p: Page) {
             use crate::modules::ModulePack;
             if !ModulePack::TaskManager.installed() {
                 l.note(tr("Module is not installed yet"));
-                l.pack_card(ModulePack::TaskManager, tr("Task Manager (Argus)"), tr("Argus · processes, GPU, SMART, ports and file locks"), false, None, Some(Page::TaskManager));
+                l.pack_card(ModulePack::TaskManager, tr("Task Manager"), tr("Processes, GPU, SMART, ports and file locks"), false, None, Some(Page::TaskManager));
                 return;
             }
-            l.toggle(tr("Use for Ctrl + Shift + Esc"), tr("Opens Argus from shortcuts and system widget"), cfg.bar.replace_taskmgr, |c| c.bar.replace_taskmgr ^= true);
-            l.button(tr("Open Argus"), tr("Processes, performance, SMART, ports and file locks"), tr("Open"), Act::OpenTaskManager);
+            l.section(tr("Integration"));
+            l.toggle(tr("Use for Ctrl + Shift + Esc"), tr("Opens Orbit Task Manager from shortcuts and system widget"), cfg.bar.replace_taskmgr, |c| c.bar.replace_taskmgr ^= true);
+            l.toggle(tr("Fast preload via Task Scheduler"), tr("Keeps a lightweight background instance ready for instant launch"), cfg.bar.taskmgr_preload, |c| c.bar.taskmgr_preload ^= true);
+            l.section(tr("Monitoring and rendering"));
+            l.toggle(tr("Record load history"), "", cfg.bar.taskmgr_history, |c| c.bar.taskmgr_history ^= true);
+            l.toggle(tr("GPU hardware acceleration"), "", cfg.bar.taskmgr_hw_accel, |c| c.bar.taskmgr_hw_accel ^= true);
+            l.pick(
+                tr("Background polling"),
+                "",
+                picks!(cfg.bar.taskmgr_interval, bar.taskmgr_interval; "2 s" => 2000u32, "5 s" => 5000u32, "10 s" => 10_000u32, "30 s" => 30_000u32),
+            );
+            l.toggle(tr("Sync theme and language with Orbit"), "", cfg.bar.taskmgr_sync_look, |c| c.bar.taskmgr_sync_look ^= true);
+            l.button(tr("Open task manager"), tr("Processes, performance, SMART, ports and file locks"), tr("Open"), Act::OpenTaskManager);
             l.note(tr("Removing this module restores Windows Task Manager automatically."));
             l.pack_manage(ModulePack::TaskManager);
         }
@@ -1245,7 +1278,7 @@ fn rows(l: &mut List, p: Page) {
                         picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
                     );
                     l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
-                    l.button(tr("Search and preview"), "Everything · Ctrl + Space", tr("Configure"), Act::Open(What::Settings(Page::Index)));
+                    l.button(tr("Search and preview"), "Ctrl + Space", tr("Configure"), Act::Open(What::Settings(Page::Index)));
                     l.section(tr("Start"));
                     l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
                     l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
@@ -1294,10 +1327,10 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Win+Shift+T", tr("Text Extractor (Windows OCR to clipboard)"), cfg.general.ocr_key, |c| c.general.ocr_key ^= true);
             l.toggle("Win+Ctrl+T", tr("Pin active window always on top"), cfg.general.topmost_key, |c| c.general.topmost_key ^= true);
             if crate::modules::ModulePack::Files.installed() {
-                l.toggle("Win+E", tr("Open RustyFiles instead of Explorer"), cfg.bar.replace_explorer, |c| c.bar.replace_explorer ^= true);
+                l.toggle("Win+E", tr("Open Orbit File manager"), cfg.bar.replace_explorer, |c| c.bar.replace_explorer ^= true);
             }
             if crate::modules::ModulePack::TaskManager.installed() {
-                l.toggle("Ctrl+Shift+Esc", tr("Open Argus Task Manager"), cfg.bar.replace_taskmgr, |c| c.bar.replace_taskmgr ^= true);
+                l.toggle("Ctrl+Shift+Esc", tr("Open Orbit Task Manager"), cfg.bar.replace_taskmgr, |c| c.bar.replace_taskmgr ^= true);
             }
             l.section(tr("All shortcuts"));
             for (k, t) in [

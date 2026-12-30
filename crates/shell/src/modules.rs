@@ -45,27 +45,33 @@ pub fn tools_exe() -> Option<PathBuf> {
     exe.is_file().then_some(exe)
 }
 
-/// Resolve the optional Files module executable (`Files/current/rustyfiles.exe` or `Files/rustyfiles.exe`).
+/// Resolve the optional File manager module executable (`Files/current/OrbitFiles.exe` or legacy names).
 pub fn files_exe() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let nested = exe.with_file_name("Files").join("current").join("rustyfiles.exe");
-    if nested.is_file() {
-        return Some(nested);
-    }
-    let flat = exe.with_file_name("Files").join("rustyfiles.exe");
-    flat.is_file().then_some(flat)
+    let candidates = [
+        exe.with_file_name("Files").join("current").join("OrbitFiles.exe"),
+        exe.with_file_name("Files").join("current").join("rustyfiles.exe"),
+        exe.with_file_name("Files").join("OrbitFiles.exe"),
+        exe.with_file_name("Files").join("rustyfiles.exe"),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
 }
 
-/// Resolve the optional Task Manager module executable (`TaskManager/Argus.exe`).
+/// Resolve the optional Task Manager module executable (`TaskManager/OrbitTaskManager.exe` or legacy `Argus.exe`).
 pub fn taskmgr_exe() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?.with_file_name("TaskManager").join("Argus.exe");
-    exe.is_file().then_some(exe)
+    let exe = std::env::current_exe().ok()?;
+    let candidates = [
+        exe.with_file_name("TaskManager").join("OrbitTaskManager.exe"),
+        exe.with_file_name("TaskManager").join("Argus.exe"),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
 }
 
-/// Open a folder using the Files module (RustyFiles) when enabled, or Windows Explorer otherwise.
+/// Open a folder using the Orbit File manager module when enabled, or Windows Explorer otherwise.
 pub fn open_folder(path: Option<&Path>, cfg: &smooth_core::config::Config) {
     if cfg.bar.replace_explorer {
         if let Some(exe) = files_exe() {
+            let _ = crate::module_sync::sync_files(cfg, "");
             let mut cmd = Command::new(exe);
             if let Some(p) = path {
                 cmd.arg(p);
@@ -82,10 +88,11 @@ pub fn open_folder(path: Option<&Path>, cfg: &smooth_core::config::Config) {
     }
 }
 
-/// Reveal a file inside RustyFiles when enabled (opening its parent folder), or Explorer `/select`.
+/// Reveal a file inside Orbit File manager when enabled (opening its parent folder), or Explorer `/select`.
 pub fn reveal_in_files(path: &str, cfg: &smooth_core::config::Config) {
     if cfg.bar.replace_explorer {
         if let Some(exe) = files_exe() {
+            let _ = crate::module_sync::sync_files(cfg, "");
             let p = Path::new(path);
             let target = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
             if Command::new(exe).arg(target).spawn().is_ok() {
@@ -96,10 +103,11 @@ pub fn reveal_in_files(path: &str, cfg: &smooth_core::config::Config) {
     util::reveal(path);
 }
 
-/// Open Task Manager using Argus when enabled, or Windows `taskmgr.exe` otherwise.
+/// Open Task Manager using the Orbit Task Manager module when enabled, or Windows `taskmgr.exe` otherwise.
 pub fn open_task_manager(cfg: &smooth_core::config::Config) {
     if cfg.bar.replace_taskmgr {
         if let Some(exe) = taskmgr_exe() {
+            let _ = crate::module_sync::sync_taskmgr(cfg);
             if Command::new(exe).spawn().is_ok() {
                 return;
             }
@@ -202,8 +210,8 @@ impl ModulePack {
             ModulePack::Converter => "Converter",
             ModulePack::CpuTemp => "CPU temperature sensor",
             ModulePack::Sync => "Folder sync",
-            ModulePack::Files => "File manager (RustyFiles)",
-            ModulePack::TaskManager => "Task Manager (Argus)",
+            ModulePack::Files => "File manager",
+            ModulePack::TaskManager => "Task Manager",
         }
     }
 }
@@ -347,23 +355,34 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
         }
         ModulePack::Files => {
             let src_dir = extracted.join("Files");
-            let has_exe = src_dir.join("current").join("rustyfiles.exe").is_file()
+            let has_exe = src_dir.join("current").join("OrbitFiles.exe").is_file()
+                || src_dir.join("current").join("rustyfiles.exe").is_file()
+                || src_dir.join("OrbitFiles.exe").is_file()
                 || src_dir.join("rustyfiles.exe").is_file();
             if !has_exe {
-                return Err("rustyfiles.exe not found in archive".into());
+                return Err("File manager binary not found in archive".into());
             }
             let dst_dir = install_dir.join("Files");
-            stop_processes_in(&dst_dir, &["rustyfiles", "directlook", "rustyfiles-shellguard"]);
+            stop_processes_in(&dst_dir, &["OrbitFiles", "rustyfiles", "directlook", "rustyfiles-shellguard"]);
             copy_dir_recursive(&src_dir, &dst_dir)?;
+            let old_sg = dst_dir.join("current").join("rustyfiles-shellguard.exe");
+            if old_sg.is_file() {
+                let _ = std::fs::remove_file(old_sg);
+            }
         }
         ModulePack::TaskManager => {
             let src_dir = extracted.join("TaskManager");
-            if !src_dir.join("Argus.exe").is_file() {
-                return Err("Argus.exe not found in archive".into());
+            let has_exe = src_dir.join("OrbitTaskManager.exe").is_file()
+                || src_dir.join("Argus.exe").is_file();
+            if !has_exe {
+                return Err("Task Manager binary not found in archive".into());
             }
             let dst_dir = install_dir.join("TaskManager");
-            stop_processes_in(&dst_dir, &["Argus"]);
+            stop_processes_in(&dst_dir, &["OrbitTaskManager", "Argus"]);
             copy_dir_recursive(&src_dir, &dst_dir)?;
+            if dst_dir.join("OrbitTaskManager.exe").is_file() && dst_dir.join("Argus.exe").is_file() {
+                let _ = std::fs::remove_file(dst_dir.join("Argus.exe"));
+            }
         }
     }
     Ok(())
@@ -506,6 +525,7 @@ pub fn uninstall(pack: ModulePack, link: Link) {
                 }
             }
             ModulePack::Files => {
+                let _ = crate::install::set_warmup_task(crate::module_sync::FILES_TASK, Path::new(""), "", false);
                 if let Some(tools) = tools_exe() {
                     let _ = Command::new(tools)
                         .arg("files-default-off")
@@ -513,14 +533,15 @@ pub fn uninstall(pack: ModulePack, link: Link) {
                         .status();
                 }
                 let files_dir = inst_dir.join("Files");
-                stop_processes_in(&files_dir, &["rustyfiles", "directlook", "rustyfiles-shellguard"]);
+                stop_processes_in(&files_dir, &["OrbitFiles", "rustyfiles", "directlook", "rustyfiles-shellguard"]);
                 if files_dir.is_dir() {
                     std::fs::remove_dir_all(&files_dir).map_err(|e| e.to_string())?;
                 }
             }
             ModulePack::TaskManager => {
+                let _ = crate::install::set_warmup_task(crate::module_sync::TASKMGR_TASK, Path::new(""), "", false);
                 let tm_dir = inst_dir.join("TaskManager");
-                stop_processes_in(&tm_dir, &["Argus"]);
+                stop_processes_in(&tm_dir, &["OrbitTaskManager", "Argus"]);
                 if tm_dir.is_dir() {
                     std::fs::remove_dir_all(&tm_dir).map_err(|e| e.to_string())?;
                 }

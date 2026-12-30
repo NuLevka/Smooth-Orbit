@@ -25,12 +25,12 @@ pub use smooth_shapes::{color, geom, rect, Rect};
 /// Product identity and semantic release metadata.
 pub const APP: &str = "Smooth Orbit";
 pub const BRAND: &str = APP;
-pub const VERSION: &str = "1.4.0";
-pub const BUILD: &str = "1.4.0";
+pub const VERSION: &str = "1.5.0";
+pub const BUILD: &str = "1.5.0";
 pub const EDITION_DESC: &str = "Modular Windows hub by Nulevka";
 pub const RELEASE_DATE: &str = "2026-12-30";
 pub const UPDATE_REPO: Option<&str> = Some("NuLevka/Smooth-Orbit");
-pub const HIGHLIGHTS: &str = "Built-in OCR, Always on Top, borderless DWM option, standalone Everything, and optional RustyFiles and Argus modules.";
+pub const HIGHLIGHTS: &str = "Unified File Manager and Task Manager modules with live theme sync, Task Scheduler preload, Start button, and streamlined settings.";
 pub fn module(name:&str) -> bool {
     std::env::current_exe().is_ok_and(|p|p.with_file_name(name).is_file())
 }
@@ -43,6 +43,8 @@ pub fn edition() -> &'static str {
         || module("Silky/send.exe")
         || module("Search/Everything.exe")
         || module("CPU-Temp.exe")
+        || module("Files/current/OrbitFiles.exe")
+        || module("TaskManager/OrbitTaskManager.exe")
     {
         "Standard"
     } else {

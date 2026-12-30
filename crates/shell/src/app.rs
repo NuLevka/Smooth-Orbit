@@ -252,9 +252,16 @@ impl App {
         if !crate::modules::ModulePack::Files.installed() {
             cfg.bar.replace_explorer = false;
             cfg.bar.files_default = false;
+            cfg.bar.files_preload = false;
         }
         if !crate::modules::ModulePack::TaskManager.installed() {
             cfg.bar.replace_taskmgr = false;
+            cfg.bar.taskmgr_preload = false;
+        }
+        if !run.trial && cfg.look.borderless_windows {
+            util::thread("dwm-borders-init", || {
+                wins::apply_borderless_all(true, &std::collections::HashSet::new());
+            });
         }
         if cfg.search.everything && crate::modules::ModulePack::Search.installed() && !os::everything::running() {
             if let Some(tools) = crate::modules::tools_exe() {
@@ -379,6 +386,14 @@ impl App {
             a.after(Tick::UpdateCheck, 20_000);
         }
         a.arrived();
+        if !run.trial {
+            let sync_cfg = a.st.cfg.clone();
+            let accent_hex = a.st.pal.accent.hex();
+            util::thread("module-sync-init", move || {
+                crate::module_sync::sync_all(&sync_cfg, &accent_hex);
+                crate::module_sync::apply_warmups(&sync_cfg, true);
+            });
+        }
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
@@ -942,7 +957,7 @@ impl App {
                 self.st.devices.saved=cells;
                 self.st.devices.merge_halo(&self.st.tray);
                 self.dirty|=topic::VIEW;
-                if !sent{self.say("Halo Battery","Опрос недоступен. Перечитал сохранённые данные.");}
+                if !sent{self.say(tr("Device battery"),"Опрос недоступен. Перечитал сохранённые данные.");}
             }
             Msg::Servers(result)=>{let d=&mut self.st.devices;d.busy=false;d.page=0;
              if let Some(data)=result{d.servers=data;}else{d.servers.1="Ошибка Incy · проверь профиль и повтори".into();}
@@ -956,8 +971,8 @@ impl App {
                 self.st.sync_state=if code==0{2}else if code==2{3}else{4};
                 let msg=match code{
                     0=>"Открываю управление папками и устройствами",
-                    -1=>"Проверь установку модуля Syncthing в Enhanced",
-                    _=>"Запусти Syncthing и повтори попытку"
+                    -1=>"Установи модуль синхронизации в настройках Orbit",
+                    _=>"Повтори попытку запуска синхронизации"
                 };
                 self.say("Syncthing",msg);
                 self.dirty|=topic::VIEW;
@@ -1277,9 +1292,11 @@ impl App {
                                 }
                                 crate::modules::ModulePack::Files => {
                                     c.bar.replace_explorer = true;
+                                    c.bar.files_preload = true;
                                 }
                                 crate::modules::ModulePack::TaskManager => {
                                     c.bar.replace_taskmgr = true;
+                                    c.bar.taskmgr_preload = true;
                                 }
                             });
                             if pack == crate::modules::ModulePack::Battery && self.st.cfg.bar.show_halo {
@@ -1292,6 +1309,14 @@ impl App {
                                         let _ = std::process::Command::new(cpu).arg("--install").spawn();
                                     }
                                 }
+                            }
+                            if matches!(pack, crate::modules::ModulePack::Files | crate::modules::ModulePack::TaskManager) {
+                                let sync_cfg = self.st.cfg.clone();
+                                let accent_hex = self.st.pal.accent.hex();
+                                util::thread("module-sync-install", move || {
+                                    crate::module_sync::sync_all(&sync_cfg, &accent_hex);
+                                    crate::module_sync::apply_warmups(&sync_cfg, true);
+                                });
                             }
                             self.say(tr("Module installed"), tr(pack.label_key()));
                         } else {
@@ -1321,9 +1346,11 @@ impl App {
                                 crate::modules::ModulePack::Files => {
                                     c.bar.replace_explorer = false;
                                     c.bar.files_default = false;
+                                    c.bar.files_preload = false;
                                 }
                                 crate::modules::ModulePack::TaskManager => {
                                     c.bar.replace_taskmgr = false;
+                                    c.bar.taskmgr_preload = false;
                                 }
                             });
                             self.say(tr("Module removed"), tr(pack.label_key()));
@@ -1371,6 +1398,9 @@ impl App {
                     self.say(tr("Text Extractor"), &err);
                 }
             },
+            Msg::Toast(title, body) => {
+                self.say(&title, &body);
+            }
             Msg::Agents(now) => {
                 if now != st.agents {
                     self.agents(now);
@@ -2303,6 +2333,34 @@ impl App {
                     let _ = std::process::Command::new(tools).arg(arg).creation_flags(0x08000000).spawn();
                 });
             }
+        }
+        let files_sync_changed = was.bar.files_preload != now.bar.files_preload
+            || was.bar.files_sync_look != now.bar.files_sync_look
+            || was.bar.files_catch_explorer != now.bar.files_catch_explorer
+            || was.bar.files_view != now.bar.files_view
+            || was.bar.files_preview != now.bar.files_preview
+            || was.bar.files_show_hidden != now.bar.files_show_hidden
+            || was.bar.files_show_extensions != now.bar.files_show_extensions
+            || was.bar.files_folder_sizes != now.bar.files_folder_sizes
+            || was.bar.files_browse_archives != now.bar.files_browse_archives
+            || was.bar.files_git != now.bar.files_git;
+        let tm_sync_changed = was.bar.taskmgr_preload != now.bar.taskmgr_preload
+            || was.bar.taskmgr_sync_look != now.bar.taskmgr_sync_look
+            || was.bar.taskmgr_history != now.bar.taskmgr_history
+            || was.bar.taskmgr_hw_accel != now.bar.taskmgr_hw_accel
+            || was.bar.taskmgr_interval != now.bar.taskmgr_interval;
+        let look_changed = was.look != now.look || was.general.language != now.general.language;
+        if files_sync_changed || tm_sync_changed || look_changed {
+            let sync_cfg = now.clone();
+            let accent_hex = self.st.pal.accent.hex();
+            let warmup_changed = was.bar.files_preload != now.bar.files_preload
+                || was.bar.taskmgr_preload != now.bar.taskmgr_preload;
+            util::thread("module-sync", move || {
+                crate::module_sync::sync_all(&sync_cfg, &accent_hex);
+                if warmup_changed {
+                    crate::module_sync::apply_warmups(&sync_cfg, true);
+                }
+            });
         }
         let g = |c: &Config| {
             let g = &c.general;

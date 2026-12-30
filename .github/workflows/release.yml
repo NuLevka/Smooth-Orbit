@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to upload assets to (optional, e.g. v1.3.0)'
+        description: 'Release tag to upload assets to (optional, e.g. v1.5.0)'
         required: false
         type: string
 
@@ -17,7 +17,7 @@ permissions:
   attestations: write
 
 jobs:
-  build-msvc:
+  build-core:
     runs-on: windows-latest
     env:
       CARGO_TERM_COLOR: always
@@ -140,11 +140,193 @@ jobs:
           if (Test-Path out\signed-bin\battery\OrbitBattery.dll) { Copy-Item -Force out\signed-bin\battery\OrbitBattery.dll out\battery\OrbitBattery.dll }
           if (Test-Path out\signed-bin\convert\OrbitConvert.dll) { Copy-Item -Force out\signed-bin\convert\OrbitConvert.dll out\convert\OrbitConvert.dll }
 
+      - name: Upload core binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-core-bin
+          path: |
+            out/bin
+            out/battery
+            out/convert
+            out/CPU-Temp.exe
+
+  build-files:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - name: Checkout Smooth Orbit patches
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: patches
+
+      - name: Setup Rust (stable MSVC)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Clone and patch Orbit File manager source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git clone --depth 1 --branch v1.3.5 https://github.com/gelenmedya/rustyfiles.git rf-src
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 patches/patch_orbit_files.py rf-src
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rf-src
+          shared-key: orbit-files-v135
+
+      - name: Build Orbit File manager (stripped)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sep = [char]31
+          $flags = @(
+            "-Clink-arg=/DEBUG:NONE",
+            "--remap-path-prefix=$($env:GITHUB_WORKSPACE)=/src",
+            "--remap-path-prefix=$($env:USERPROFILE)=/user"
+          )
+          if ($env:CARGO_HOME) {
+            $flags += "--remap-path-prefix=$($env:CARGO_HOME)=/cargo"
+          }
+          $env:CARGO_ENCODED_RUSTFLAGS = $flags -join $sep
+          Push-Location rf-src
+          try {
+            cargo build --release --locked -p rf-app -p rf-dialog -p rf-elevate
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+          New-Item -ItemType Directory -Force -Path out\files\Files\current | Out-Null
+          New-Item -ItemType File -Force -Path out\files\Files\.portable | Out-Null
+          Copy-Item -Force rf-src\target\release\rustyfiles.exe out\files\Files\current\OrbitFiles.exe
+          Copy-Item -Force rf-src\target\release\directlook.exe out\files\Files\current\directlook.exe
+          Copy-Item -Force rf-src\target\release\rustyfiles-elevated.exe out\files\Files\current\rustyfiles-elevated.exe
+          Copy-Item -Force rf-src\target\release\rustyfiles_dialog.dll out\files\Files\current\rustyfiles_dialog.dll
+          Copy-Item -Force rf-src\LICENSE out\files\Files\current\LICENSE
+
+      - name: Upload stripped File manager binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-files-bin
+          path: out/files
+
+  build-taskmgr:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - name: Checkout Smooth Orbit patches
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: patches
+
+      - name: Setup Rust (1.101.0 MSVC)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.101.0'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Clone and patch Orbit Task Manager source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git clone --depth 1 --branch v0.10.1 https://github.com/Ray-lea/Argus.git tm-src
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 patches/patch_orbit_taskmgr.py tm-src
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tm-src
+          shared-key: orbit-taskmgr-v0101
+
+      - name: Build Orbit Task Manager (stripped)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sep = [char]31
+          $flags = @(
+            "-Clink-arg=/DEBUG:NONE",
+            "--remap-path-prefix=$($env:GITHUB_WORKSPACE)=/src",
+            "--remap-path-prefix=$($env:USERPROFILE)=/user"
+          )
+          if ($env:CARGO_HOME) {
+            $flags += "--remap-path-prefix=$($env:CARGO_HOME)=/cargo"
+          }
+          $env:CARGO_ENCODED_RUSTFLAGS = $flags -join $sep
+          $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = "link.exe"
+          Push-Location tm-src
+          try {
+            cargo build --release --locked -p argus --bin argus
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+          New-Item -ItemType Directory -Force -Path out\taskmgr\TaskManager | Out-Null
+          Copy-Item -Force tm-src\target\release\argus.exe out\taskmgr\TaskManager\OrbitTaskManager.exe
+          Copy-Item -Force tm-src\LICENSE out\taskmgr\TaskManager\LICENSE-AGPL-3.0.txt
+
+      - name: Upload stripped Task Manager binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-taskmgr-bin
+          path: out/taskmgr
+
+  package-release:
+    needs: [build-core, build-files, build-taskmgr]
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download core artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: orbit-core-bin
+          path: out
+
+      - name: Download File manager artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: orbit-files-bin
+          path: out/files
+
+      - name: Download Task Manager artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: orbit-taskmgr-bin
+          path: out/taskmgr
+
       - name: Package and verify modular releases
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -X utf8 package.py out/bin out/release
+          python -X utf8 package.py out/bin out/release --files-dir out/files --taskmgr-dir out/taskmgr
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Content out\release\SHA256SUMS.txt
 
@@ -176,7 +358,7 @@ jobs:
             $env:ORBIT_TEST_PACKS = $oldTestPacks
           }
 
-          # Check no debug symbols or runner paths leaked into binaries.
+          # Check no debug symbols or runner paths leaked into core binaries.
           $pdbs = Get-ChildItem -Path out\bin -Recurse -Filter *.pdb
           if ($pdbs) {
             throw "Unexpected PDB files found: $($pdbs.FullName -join ', ')"
@@ -257,7 +439,7 @@ jobs:
           $status = if (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue) { Get-MpComputerStatus -ErrorAction SilentlyContinue }
           if ($status.AntivirusEnabled) {
             $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
-            foreach ($path in 'out/bin','out/cpu','out/battery','out/convert','out/release') {
+            foreach ($path in 'out/bin','out/CPU-Temp.exe','out/battery','out/convert','out/files','out/taskmgr','out/release') {
               & $scanner -Scan -ScanType 3 -File (Resolve-Path $path).Path
               if ($LASTEXITCODE -ne 0) { throw "Defender scan failed for $path" }
             }

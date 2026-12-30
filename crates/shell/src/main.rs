@@ -16,6 +16,7 @@ mod install;
 mod jobs;
 mod layout;
 mod modules;
+mod module_sync;
 mod overlay;
 mod pick;
 mod render;

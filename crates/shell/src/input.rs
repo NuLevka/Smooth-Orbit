@@ -1111,10 +1111,18 @@ impl App {
                 let link = self.link.clone();
                 util::thread("paste-plain", move || {
                     if smooth_platform::clipboard::strip_to_plain_text(host) {
-                        std::thread::sleep(std::time::Duration::from_millis(40));
+                        for _ in 0..40 {
+                            if !smooth_platform::keys::busy() {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(15));
+                        }
                         smooth_platform::keys::paste();
                     } else {
-                        link.send(crate::jobs::Msg::OcrDone(Err("No plain text in clipboard".into())));
+                        link.send(crate::jobs::Msg::Toast(
+                            tr("Paste as plain text").into(),
+                            tr("No plain text in clipboard").into(),
+                        ));
                     }
                 });
             }

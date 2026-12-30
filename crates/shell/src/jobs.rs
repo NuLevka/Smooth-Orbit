@@ -80,6 +80,7 @@ pub enum Msg {
     ModuleDone(crate::modules::ModulePack, Option<crate::state::Page>, bool, Result<(), String>),
     OrbitToolDone(&'static str),
     OcrDone(Result<String, String>),
+    Toast(String, String),
 }
 
 /// A way back to the interface's thread, which it wakes up.

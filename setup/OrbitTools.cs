@@ -15,8 +15,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nulevka (GPL-3.0)")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 class OrbitTools {
     const string Hash="DE0515C330459CE791E0E2B0AAE92F608192DDE6E4C570EDDA244C777F3CB23D";
@@ -50,7 +50,7 @@ class OrbitTools {
             string zip=offline??Path.Combine(tmp,"incy.zip");
             if(offline==null){
                 using(var web=new WebClient()){
-                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.4.0";
+                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.5.0";
                     web.DownloadFile(Url,zip);
                 }
             }
@@ -123,10 +123,13 @@ class OrbitTools {
     }
     static string FindFilesExe(){
         string baseDir=AppDomain.CurrentDomain.BaseDirectory;
-        string p1=Path.Combine(baseDir,@"Files\current\rustyfiles.exe");
-        if(File.Exists(p1))return p1;
-        string p2=Path.Combine(baseDir,@"Files\rustyfiles.exe");
-        if(File.Exists(p2))return p2;
+        string[] paths=new[]{
+            Path.Combine(baseDir,@"Files\current\OrbitFiles.exe"),
+            Path.Combine(baseDir,@"Files\current\rustyfiles.exe"),
+            Path.Combine(baseDir,@"Files\OrbitFiles.exe"),
+            Path.Combine(baseDir,@"Files\rustyfiles.exe")
+        };
+        foreach(var p in paths){if(File.Exists(p))return p;}
         return null;
     }
     static void SetFilesDefault(bool enable){
@@ -136,7 +139,7 @@ class OrbitTools {
         };
         if(enable){
             string exe=FindFilesExe();
-            if(exe==null)throw new IOException("Модуль RustyFiles не установлен.");
+            if(exe==null)throw new IOException("Модуль файлового менеджера не установлен.");
             string cmd="\""+exe+"\" \"%1\"";
             foreach(var k in keys){
                 using(var key=Registry.CurrentUser.CreateSubKey(k,true))

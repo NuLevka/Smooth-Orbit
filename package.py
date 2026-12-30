@@ -3,6 +3,7 @@ from pathlib import Path
 from hashlib import sha256
 from zipfile import ZipFile, ZIP_DEFLATED
 import argparse
+import os
 from setup.build import wizard, compile_app
 import subprocess
 import tempfile
@@ -54,7 +55,7 @@ def prepare_tools(binaries):
     shutil.copyfile(ROOT / 'setup/Everything-License.txt', search / 'License.txt')
 
 
-def build_packs(binaries, base, out):
+def build_packs(binaries, base, out, files_dir=None, taskmgr_dir=None):
     packs = {}
 
     transfer = out / 'Orbit-Transfer.zip'
@@ -110,42 +111,69 @@ def build_packs(binaries, base, out):
                 z.write(ROOT / doc, doc)
     packs['Orbit-Sync.zip'] = sync_pack
 
-    rf_src = base / 'rustyfiles-win-Portable.zip'
-    with urlopen(RF_URL, timeout=180) as response, rf_src.open('wb') as target:
-        shutil.copyfileobj(response, target)
-    if digest(rf_src) != RF_SHA:
-        raise RuntimeError('RustyFiles checksum mismatch')
     rf_pack = out / 'Orbit-Files.zip'
-    with tempfile.TemporaryDirectory() as work:
-        tmp = Path(work)
-        with ZipFile(rf_src) as z:
-            z.extractall(tmp)
+    if files_dir is not None:
+        src_files = files_dir / 'Files' if (files_dir / 'Files').is_dir() else files_dir
+        if not (src_files / 'current' / 'OrbitFiles.exe').is_file() or not (src_files / '.portable').is_file():
+            raise RuntimeError(f'Missing stripped OrbitFiles.exe or .portable in {src_files}')
         with ZipFile(rf_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
-            for file in sorted(tmp.rglob('*')):
+            for file in sorted(src_files.rglob('*')):
                 if not file.is_file():
                     continue
-                rel = file.relative_to(tmp).as_posix()
-                if rel.lower() == 'update.exe':
+                rel = file.relative_to(src_files).as_posix()
+                if rel.lower().split('/')[-1] in ('update.exe', 'rustyfiles-shellguard.exe', 'rustyfiles-launcher.exe'):
                     continue
                 z.write(file, 'Files/' + rel)
+    else:
+        rf_src = base / 'rustyfiles-win-Portable.zip'
+        with urlopen(RF_URL, timeout=180) as response, rf_src.open('wb') as target:
+            shutil.copyfileobj(response, target)
+        if digest(rf_src) != RF_SHA:
+            raise RuntimeError('RustyFiles checksum mismatch')
+        with tempfile.TemporaryDirectory() as work:
+            tmp = Path(work)
+            with ZipFile(rf_src) as z:
+                z.extractall(tmp)
+            with ZipFile(rf_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
+                for file in sorted(tmp.rglob('*')):
+                    if not file.is_file():
+                        continue
+                    rel = file.relative_to(tmp).as_posix()
+                    leaf = rel.lower().split('/')[-1]
+                    if leaf in ('update.exe', 'rustyfiles-shellguard.exe', 'rustyfiles-launcher.exe'):
+                        continue
+                    if rel.lower() == 'current/rustyfiles.exe':
+                        z.write(file, 'Files/current/OrbitFiles.exe')
+                    else:
+                        z.write(file, 'Files/' + rel)
     packs['Orbit-Files.zip'] = rf_pack
 
-    argus_src = base / 'Argus_0.10.1_x64.exe'
-    with urlopen(ARGUS_URL, timeout=180) as response, argus_src.open('wb') as target:
-        shutil.copyfileobj(response, target)
-    if digest(argus_src) != ARGUS_SHA:
-        raise RuntimeError('Argus checksum mismatch')
     argus_pack = out / 'Orbit-TaskManager.zip'
-    argus_notice = (
-        'Argus v0.10.1\n'
-        'License: AGPL-3.0-or-later\n'
-        'Upstream source: https://github.com/Ray-lea/Argus/tree/v0.10.1\n'
-        'Official binary: https://github.com/Ray-lea/Argus/releases/tag/v0.10.1\n'
-        'Packaged unmodified for Smooth Orbit.\n'
-    ).encode('utf-8')
-    with ZipFile(argus_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
-        z.write(argus_src, 'TaskManager/Argus.exe')
-        z.writestr('TaskManager/LICENSE-AGPL-3.0.txt', argus_notice)
+    if taskmgr_dir is not None:
+        src_tm = taskmgr_dir / 'TaskManager' if (taskmgr_dir / 'TaskManager').is_dir() else taskmgr_dir
+        exe = src_tm / 'OrbitTaskManager.exe'
+        lic = src_tm / 'LICENSE-AGPL-3.0.txt'
+        if not exe.is_file() or not lic.is_file():
+            raise RuntimeError(f'Missing stripped OrbitTaskManager.exe or LICENSE-AGPL-3.0.txt in {src_tm}')
+        with ZipFile(argus_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
+            z.write(exe, 'TaskManager/OrbitTaskManager.exe')
+            z.write(lic, 'TaskManager/LICENSE-AGPL-3.0.txt')
+    else:
+        argus_src = base / 'Argus_0.10.1_x64.exe'
+        with urlopen(ARGUS_URL, timeout=180) as response, argus_src.open('wb') as target:
+            shutil.copyfileobj(response, target)
+        if digest(argus_src) != ARGUS_SHA:
+            raise RuntimeError('Argus checksum mismatch')
+        argus_notice = (
+            'Argus v0.10.1\n'
+            'License: AGPL-3.0-or-later\n'
+            'Upstream source: https://github.com/Ray-lea/Argus/tree/v0.10.1\n'
+            'Official binary: https://github.com/Ray-lea/Argus/releases/tag/v0.10.1\n'
+            'Packaged for Smooth Orbit.\n'
+        ).encode('utf-8')
+        with ZipFile(argus_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
+            z.write(argus_src, 'TaskManager/OrbitTaskManager.exe')
+            z.writestr('TaskManager/LICENSE-AGPL-3.0.txt', argus_notice)
     packs['Orbit-TaskManager.zip'] = argus_pack
 
     for name, path in packs.items():
@@ -192,11 +220,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('bin', type=Path)
     parser.add_argument('out', type=Path)
+    parser.add_argument('--files-dir', type=Path, default=Path(os.environ['ORBIT_FILES_DIR']) if os.environ.get('ORBIT_FILES_DIR') else None)
+    parser.add_argument('--taskmgr-dir', type=Path, default=Path(os.environ['ORBIT_TASKMGR_DIR']) if os.environ.get('ORBIT_TASKMGR_DIR') else None)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     prepare_tools(args.bin)
     base = args.out.parent
-    packs = build_packs(args.bin, base, args.out)
+    packs = build_packs(args.bin, base, args.out, files_dir=args.files_dir, taskmgr_dir=args.taskmgr_dir)
 
     packs_lines = ''.join(digest(packs[k]) + '  ' + k + '\n' for k in sorted(packs))
     packs_sha = base / 'packs.sha256'

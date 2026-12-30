@@ -34,34 +34,68 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.5.0",
+        build: "1.5.0",
+        date: "2026-12-30",
+        kind: "Minor",
+        title_ru: "Единая экосистема Orbit: встроенные настройки, синхронизация темы и быстрый старт",
+        title_en: "Unified Orbit ecosystem: native settings, live theme sync and fast preload",
+        added_ru: &[
+            "Собственные сборки модулей «Файловый менеджер» (OrbitFiles.exe) и «Диспетчер задач» (OrbitTaskManager.exe) без дублирующего Дока, второго «Пуска», встроенного поиска, магазина дополнений и автоапдейтеров.",
+            "Единые страницы настроек «Файловый менеджер» и «Диспетчер задач» внутри Orbit с мгновенной синхронизацией темы, акцента, материала стекла и языка.",
+            "Кнопка открытия файлового менеджера в нижней панели меню «Пуск» и быстрый фоновый прогрев модулей через Планировщик заданий (RunLevel Limited).",
+        ],
+        added_en: &[
+            "Custom stripped builds of File manager (OrbitFiles.exe) and Task Manager (OrbitTaskManager.exe) without duplicate dock, Start menu, search, add-on store or auto-updaters.",
+            "Unified File manager and Task Manager settings pages inside Orbit with live theme, accent, backdrop and language sync.",
+            "Folder button in Start footer to open Orbit File manager directly and Task Scheduler background preload (RunLevel Limited).",
+        ],
+        improved_ru: &[
+            "Встроенный рендер PDF всегда включён по умолчанию в файловом менеджере, чтобы предпросмотр работал без сторонних обработчиков Windows.",
+            "Из интерфейса и описаний убраны сторонние названия — используются единые имена модулей Orbit (полная атрибуция сохранена в NOTICE.md).",
+        ],
+        improved_en: &[
+            "Built-in PDF preview is now enabled by default in the File manager so previews work reliably without broken Windows preview handlers.",
+            "Unified Orbit naming across the UI and docs (full third-party attributions remain in NOTICE.md).",
+        ],
+        fixed_ru: &[
+            "Исправлена вставка без форматирования (Win + Shift + V): ожидание отпускания клавиш перед Ctrl + V и собственное уведомление при пустом буфере.",
+            "Невидимые рамки окон (DWM) теперь применяются сразу к уже открытым окнам при старте Orbit.",
+        ],
+        fixed_en: &[
+            "Fixed plain-text paste (Win + Shift + V) by waiting for modifier keys to release before sending Ctrl + V and showing its own toast when empty.",
+            "Invisible DWM window borders now apply immediately to already open windows at Orbit startup.",
+        ],
+    },
+    Note {
         version: "1.4.0",
         build: "1.4.0",
         date: "2026-12-30",
         kind: "Minor",
-        title_ru: "Встроенный OCR, Поверх окон, невидимые рамки, автономный Everything, RustyFiles и Argus",
-        title_en: "Built-in OCR, Always on Top, borderless DWM, standalone Everything, RustyFiles and Argus",
+        title_ru: "Встроенный OCR, Поверх окон, невидимые рамки, автономный поиск и новые модули",
+        title_en: "Built-in OCR, Always on Top, borderless DWM, standalone search and new modules",
         added_ru: &[
             "Извлечение текста с экрана (Windows.Media.Ocr) по Win + Shift + T — локальное распознавание (RU/EN) прямо в буфер обмена.",
             "Закрепление активного окна поверх остальных (Win + Ctrl + T) с подсветкой рамки акцентным цветом Orbit и вставка без форматирования (Win + Shift + V).",
             "Безопасная опция «Невидимые рамки окон» через DWMWA_BORDER_COLOR без DLL-инъекций.",
-            "Опциональный модуль «Файловый менеджер (RustyFiles)» (MIT, Orbit-Files.zip): вкладки, две панели, архивы как папки, Space-просмотр и перехват Win + E.",
-            "Опциональный модуль «Диспетчер задач (Argus)» (AGPL-3.0, Orbit-TaskManager.zip): процессы, GPU, SMART, порты, блокировки файлов и перехват Ctrl + Shift + Esc.",
+            "Опциональный модуль «Файловый менеджер» (MIT, Orbit-Files.zip): вкладки, две панели, архивы как папки, Space-просмотр и перехват Win + E.",
+            "Опциональный модуль «Диспетчер задач» (AGPL-3.0, Orbit-TaskManager.zip): процессы, GPU, SMART, порты, блокировки файлов и перехват Ctrl + Shift + Esc.",
         ],
         added_en: &[
             "Built-in screen Text Extractor (Windows.Media.Ocr) on Win + Shift + T — local RU/EN recognition directly to clipboard.",
             "Always on Top window pin (Win + Ctrl + T) with accent border highlight and plain-text paste (Win + Shift + V).",
             "Safe DWM invisible window borders toggle (DWMWA_BORDER_COLOR) with zero DLL injection.",
-            "Optional File manager module (RustyFiles v1.3.5, MIT, Orbit-Files.zip): tabs, dual panes, archives as folders, Space preview and Win + E hook.",
-            "Optional Task Manager module (Argus v0.10.1, AGPL-3.0, Orbit-TaskManager.zip): processes, GPU, SMART, ports, file locks and Ctrl + Shift + Esc hook.",
+            "Optional File manager module (MIT, Orbit-Files.zip): tabs, dual panes, archives as folders, Space preview and Win + E hook.",
+            "Optional Task Manager module (AGPL-3.0, Orbit-TaskManager.zip): processes, GPU, SMART, ports, file locks and Ctrl + Shift + Esc hook.",
         ],
         improved_ru: &[
-            "Ускоренный поиск Everything теперь полностью автономен внутри профиля Orbit (без зависимости от C:\\Program Files\\Everything), запускается автоматически в фоне и умеет ставить встроенную службу NTFS-индекса.",
-            "Установщик расширен до 8 независимых загружаемых модулей; при удалении RustyFiles и Argus стандартные Проводник и Диспетчер задач Windows возвращаются автоматически.",
+            "Ускоренный поиск теперь полностью автономен внутри профиля Orbit, запускается автоматически в фоне и умеет ставить встроенную службу NTFS-индекса.",
+            "Установщик расширен до 8 независимых загружаемых модулей; при удалении файлового менеджера или диспетчера задач стандартные средства Windows возвращаются автоматически.",
             "Добавлена диагностика статуса PawnIO (требуется перезагрузка / служба остановлена / нет датчиков) прямо на странице «Датчики и температура».",
         ],
         improved_en: &[
-            "Everything search is now fully self-contained inside Orbit's profile (no longer relies on C:\\Program Files\\Everything), auto-starts silently, and can install its built-in NTFS index service.",
-            "Installer expanded to 8 independent modules; removing RustyFiles or Argus restores Windows Explorer and Task Manager automatically.",
+            "Accelerated file search is now fully self-contained inside Orbit's profile, auto-starts silently, and can install its built-in NTFS index service.",
+            "Installer expanded to 8 independent modules; removing File manager or Task Manager restores Windows Explorer and Task Manager automatically.",
             "Added clear PawnIO diagnostics (reboot required / driver stopped / no sensors) directly on the Sensors and temperature page.",
         ],
         fixed_ru: &[

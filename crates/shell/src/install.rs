@@ -61,6 +61,59 @@ pub fn autostart() -> bool {
     let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, APP).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
     !off && util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some()
 }
+pub fn set_warmup_task(name: &str, exe: &Path, args: &str, on: bool) -> Result<(), String> {
+    if !on {
+        let script = format!(
+            "Unregister-ScheduledTask -TaskName '{}' -Confirm:$false -ErrorAction SilentlyContinue",
+            name.replace('\'', "''")
+        );
+        let _ = Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", &script])
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        return Ok(());
+    }
+    if !exe.is_file() {
+        return Err("Executable not found".into());
+    }
+    let exe_esc = exe.to_string_lossy().replace('\'', "''");
+    let wd_esc = exe
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .to_string_lossy()
+        .replace('\'', "''");
+    let arg_part = if args.is_empty() {
+        String::new()
+    } else {
+        format!(" -Argument '{}'", args.replace('\'', "''"))
+    };
+    let task_esc = name.replace('\'', "''");
+    let script = format!(
+        "$ErrorActionPreference='Stop';\
+         $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name;\
+         $action=New-ScheduledTaskAction -Execute '{exe_esc}'{arg_part} -WorkingDirectory '{wd_esc}';\
+         $trigger=New-ScheduledTaskTrigger -AtLogOn -User $user;\
+         $principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited;\
+         $settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew;\
+         Register-ScheduledTask -TaskName '{task_esc}' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null"
+    );
+    let status = Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err("Failed to register scheduled task".into());
+    }
+    Ok(())
+}
+
 pub fn set_autostart(on: bool) -> Done {
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if let Some((tn, _)) = quick_start_task() {
@@ -80,8 +133,15 @@ pub fn set_autostart(on: bool) -> Done {
         return Ok(());
     }
     if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
+        let task_name = "SmoothOrbit-QuickStart";
+        if set_warmup_task(task_name, &exe(), "", true).is_ok() {
+            util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
+            Ok(())
+        } else {
+            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
+        }
     } else {
+        let _ = set_warmup_task("SmoothOrbit-QuickStart", Path::new(""), "", false);
         util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
         Ok(())
     }

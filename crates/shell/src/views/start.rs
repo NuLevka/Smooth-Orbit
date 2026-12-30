@@ -77,6 +77,7 @@ pub fn draw(ui: &mut Ui) {
         (g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))),
         (g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
         (g::SETTINGS, tr("Search settings"), Act::Open(What::Settings(Page::Search))),
+        (g::FOLDER, tr("File manager"), Act::OpenFolder(String::new())),
         (g::SCREEN, tr("Windows settings"), Act::Url("ms-settings:".into())),
     ] {
         let b = foot.cut_right(40.0);

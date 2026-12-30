@@ -101,8 +101,8 @@ if($PSBoundParameters.ContainsKey('Packs')){
     if($hasLegacy -or (Test-Path (Join-Path $installDir 'Silky\Convert\OrbitConvert.exe'))){$selected['Converter']=$true}
     if(Test-Path (Join-Path $installDir 'CPU-Temp.exe')){$selected['CpuTemp']=$true}
     if(Test-Path (Join-Path $installDir 'Syncthing.md')){$selected['Sync']=$true}
-    if((Test-Path (Join-Path $installDir 'Files\current\rustyfiles.exe')) -or (Test-Path (Join-Path $installDir 'Files\rustyfiles.exe'))){$selected['Files']=$true}
-    if(Test-Path (Join-Path $installDir 'TaskManager\Argus.exe')){$selected['TaskManager']=$true}
+    if((Test-Path (Join-Path $installDir 'Files\current\OrbitFiles.exe')) -or (Test-Path (Join-Path $installDir 'Files\current\rustyfiles.exe')) -or (Test-Path (Join-Path $installDir 'Files\OrbitFiles.exe')) -or (Test-Path (Join-Path $installDir 'Files\rustyfiles.exe'))){$selected['Files']=$true}
+    if((Test-Path (Join-Path $installDir 'TaskManager\OrbitTaskManager.exe')) -or (Test-Path (Join-Path $installDir 'TaskManager\Argus.exe'))){$selected['TaskManager']=$true}
 } else {
     foreach($name in $knownPacks){
         if($name -eq 'Sync' -and $Basic){continue}
@@ -166,7 +166,7 @@ function Set-OrbitShortcut($path,$target,$minimized){
 }
 function Get-OrbitDirProcesses($dir){
     $prefix=(Resolve-OrbitPath $dir).TrimEnd('\')+'\'
-    @(Get-Process -Name 'smooth','send','HaloBattery','HaloBattery.Settings','Silky','OrbitBattery','OrbitConvert','ffmpeg','Everything','rustyfiles','rustyfiles-shellguard','directlook','Argus' -ErrorAction SilentlyContinue | Where-Object {
+    @(Get-Process -Name 'smooth','send','HaloBattery','HaloBattery.Settings','Silky','OrbitBattery','OrbitConvert','ffmpeg','Everything','OrbitFiles','OrbitTaskManager','rustyfiles','rustyfiles-shellguard','directlook','Argus' -ErrorAction SilentlyContinue | Where-Object {
         $p=$null
         try{$p=$_.Path}catch{}
         $p -and (Resolve-OrbitPath $p).StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)
@@ -226,7 +226,7 @@ function Expand-OrbitPack($packName,$destination) {
     $download=!(Test-Path -LiteralPath $file)
     if($download){
         $file=Join-Path $stage $zipName
-        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.4.0/$zipName"
+        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.5.0/$zipName"
         Write-Output "Downloading $zipName for Smooth Orbit"
         $client=New-Object Net.WebClient
         try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}
@@ -375,6 +375,21 @@ try {
 Set-OrbitShortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Smooth Orbit.lnk') $live $false
 if(!$Update){
     $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-    if($AtLogin){Set-ItemProperty $run -Name 'Smooth Orbit' -Value ('"'+$live+'"')}
-    else{Remove-ItemProperty $run -Name 'Smooth Orbit' -ErrorAction SilentlyContinue}
+    $taskName='SmoothOrbit-QuickStart'
+    if($AtLogin){
+        try {
+            $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+            $action=New-ScheduledTaskAction -Execute $live -WorkingDirectory $installDir
+            $trigger=New-ScheduledTaskTrigger -AtLogOn -User $user
+            $principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+            $settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+            Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+            Remove-ItemProperty $run -Name 'Smooth Orbit' -ErrorAction SilentlyContinue
+        } catch {
+            Set-ItemProperty $run -Name 'Smooth Orbit' -Value ('"'+$live+'"')
+        }
+    } else {
+        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+        Remove-ItemProperty $run -Name 'Smooth Orbit' -ErrorAction SilentlyContinue
+    }
 }

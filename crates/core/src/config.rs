@@ -281,12 +281,49 @@ pub struct Bar {
     pub conversion_pdf: bool,
     pub conversion_media: bool,
     pub conversion_open_folder: bool,
-    /// Use the optional Files module (RustyFiles) for Win+E and folder links.
+    /// Use the optional File manager module for Win+E and folder links.
     pub replace_explorer: bool,
-    /// Register Files module as default folder handler in HKCU.
+    /// Register File manager module as default folder handler in HKCU.
     pub files_default: bool,
-    /// Use the optional Task Manager module (Argus) for Ctrl+Shift+Esc and menus.
+    /// Preload File manager in the background via Task Scheduler at sign-in.
+    #[serde(default = "default_true")]
+    pub files_preload: bool,
+    /// Sync Orbit theme, accent, backdrop and language into the File manager.
+    #[serde(default = "default_true")]
+    pub files_sync_look: bool,
+    /// Redirect Explorer windows opened by other apps into the File manager.
+    #[serde(default = "default_true")]
+    pub files_catch_explorer: bool,
+    /// Default folder view mode (`adaptive`, `details`, `grid`, `list`).
+    #[serde(default = "default_files_view")]
+    pub files_view: String,
+    /// Show the preview pane (built-in PDF preview is always enforced).
+    #[serde(default = "default_true")]
+    pub files_preview: bool,
+    #[serde(default)]
+    pub files_show_hidden: bool,
+    #[serde(default = "default_true")]
+    pub files_show_extensions: bool,
+    #[serde(default)]
+    pub files_folder_sizes: bool,
+    #[serde(default = "default_true")]
+    pub files_browse_archives: bool,
+    #[serde(default = "default_true")]
+    pub files_git: bool,
+    /// Use the optional Task Manager module for Ctrl+Shift+Esc and menus.
     pub replace_taskmgr: bool,
+    /// Preload Task Manager in the background via Task Scheduler at sign-in.
+    #[serde(default = "default_true")]
+    pub taskmgr_preload: bool,
+    /// Sync Orbit theme and language into the Task Manager.
+    #[serde(default = "default_true")]
+    pub taskmgr_sync_look: bool,
+    #[serde(default = "default_true")]
+    pub taskmgr_history: bool,
+    #[serde(default = "default_true")]
+    pub taskmgr_hw_accel: bool,
+    #[serde(default = "default_taskmgr_interval")]
+    pub taskmgr_interval: u32,
     pub hide_idle_pill: bool,
     pub compact_meters: bool,
     pub start_hides_meters: bool,
@@ -607,7 +644,22 @@ impl Default for Bar {
             conversion_open_folder: false,
             replace_explorer: true,
             files_default: false,
+            files_preload: true,
+            files_sync_look: true,
+            files_catch_explorer: true,
+            files_view: default_files_view(),
+            files_preview: true,
+            files_show_hidden: false,
+            files_show_extensions: true,
+            files_folder_sizes: false,
+            files_browse_archives: true,
+            files_git: true,
             replace_taskmgr: true,
+            taskmgr_preload: true,
+            taskmgr_sync_look: true,
+            taskmgr_history: true,
+            taskmgr_hw_accel: true,
+            taskmgr_interval: default_taskmgr_interval(),
             hide_idle_pill: true,
             compact_meters: true,
             start_hides_meters: true,
@@ -624,6 +676,10 @@ impl Default for Bar {
         }
     }
 }
+fn default_true() -> bool { true }
+fn default_files_view() -> String { "adaptive".into() }
+fn default_taskmgr_interval() -> u32 { 5000 }
+
 impl Default for Home {
     fn default() -> Self {
         Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }

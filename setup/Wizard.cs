@@ -12,8 +12,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Markup;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyTitle("Smooth Orbit Setup")]
@@ -144,8 +144,8 @@ class Wizard {
                 modSearch.IsChecked=File.Exists(Path.Combine(installed,@"Search\Everything.exe"));
                 modCpu.IsChecked=File.Exists(Path.Combine(installed,"CPU-Temp.exe"));
                 modSync.IsChecked=File.Exists(Path.Combine(installed,"Syncthing.md"));
-                modFiles.IsChecked=File.Exists(Path.Combine(installed,@"Files\current\rustyfiles.exe")) || File.Exists(Path.Combine(installed,@"Files\rustyfiles.exe"));
-                modTaskMgr.IsChecked=File.Exists(Path.Combine(installed,@"TaskManager\Argus.exe"));
+                modFiles.IsChecked=File.Exists(Path.Combine(installed,@"Files\current\OrbitFiles.exe")) || File.Exists(Path.Combine(installed,@"Files\current\rustyfiles.exe")) || File.Exists(Path.Combine(installed,@"Files\OrbitFiles.exe")) || File.Exists(Path.Combine(installed,@"Files\rustyfiles.exe"));
+                modTaskMgr.IsChecked=File.Exists(Path.Combine(installed,@"TaskManager\OrbitTaskManager.exe")) || File.Exists(Path.Combine(installed,@"TaskManager\Argus.exe"));
             }
 
             bool syncing=false;
