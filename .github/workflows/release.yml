@@ -218,6 +218,7 @@ jobs:
         with:
           name: orbit-files-bin
           path: out/files
+          include-hidden-files: true
 
   build-taskmgr:
     runs-on: windows-latest
@@ -327,6 +328,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          if (!(Test-Path out/files/Files/.portable)) { New-Item -ItemType File -Force -Path out/files/Files/.portable | Out-Null }
           python -X utf8 package.py out/bin out/release --files-dir out/files --taskmgr-dir out/taskmgr
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Content out\release\SHA256SUMS.txt
