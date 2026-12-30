@@ -60,6 +60,9 @@ pub enum Ev {
 pub enum Call {
     Show = 1,
     Quit = 2,
+    SettingsFiles = 3,
+    SettingsTaskManager = 4,
+    SettingsModules = 5,
 }
 
 thread_local! {
@@ -209,7 +212,16 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
-            _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
+            _ if m == call && call != 0 => {
+                let c = match w.0 {
+                    x if x == Call::Quit as usize => Call::Quit,
+                    x if x == Call::SettingsFiles as usize => Call::SettingsFiles,
+                    x if x == Call::SettingsTaskManager as usize => Call::SettingsTaskManager,
+                    x if x == Call::SettingsModules as usize => Call::SettingsModules,
+                    _ => Call::Show,
+                };
+                push(Ev::Call(c));
+            }
             _ => return DefWindowProcW(h, m, w, l),
         }
         LRESULT(0)

@@ -979,11 +979,24 @@ fn draw_bar_meter(f: &mut Flow, st: &State, m: Meter) {
     }
 }
 
+/// Resting button dimensions for the Start/app slots inside `Island::Apps`.
+fn app_button_size(h: f32) -> (f32, f32) {
+    let btn_h = (h - 6.0).clamp(24.0, 34.0);
+    let btn_w = (btn_h + 4.0).clamp(28.0, 38.0);
+    (btn_w, btn_h)
+}
+
+/// Exact rect of the Windows (Start) button inside `Island::Apps` for an `apps_rect` in interface units.
+pub fn start_button_rect(st: &State, apps_rect: Rect) -> Rect {
+    let (btn_w, btn_h) = app_button_size(island_height(st));
+    let slot = rect(apps_rect.x + 5.0, apps_rect.y, SLOT, apps_rect.h);
+    slot.center((btn_w - 2.0).max(26.0), (btn_h - 2.0).max(24.0))
+}
+
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size.min(f.h - 10.0).max(14.0);
-    let btn_h = (f.h - 6.0).clamp(24.0, 34.0);
-    let btn_w = (btn_h + 4.0).clamp(28.0, 38.0);
+    let (btn_w, btn_h) = app_button_size(f.h);
     f.gap(5.0);
     f.add(SLOT, |ui, r| {
         let a = r.center((btn_w - 2.0).max(26.0), (btn_h - 2.0).max(24.0));

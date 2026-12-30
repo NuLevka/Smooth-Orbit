@@ -155,7 +155,8 @@ impl App {
                 let folder = Path::new(&home).join("Downloads");
                 let _ = std::fs::create_dir_all(&folder);
                 let cfg = self.st.cfg.clone();
-                util::thread("downloads-open", move || crate::modules::open_folder(Some(&folder), &cfg));
+                let accent = self.st.pal.accent.hex();
+                util::thread("downloads-open", move || crate::modules::open_folder(Some(&folder), &cfg, &accent));
             }
             return;
         }

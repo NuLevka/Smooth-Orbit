@@ -34,6 +34,48 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.6.0",
+        build: "1.6.0",
+        date: "2026-12-30",
+        kind: "Minor",
+        title_ru: "Единое окно настроек, живой хот-релоуд и полная интеграция модулей",
+        title_en: "Unified single settings, live hot-reload and deep module integration",
+        added_ru: &[
+            "Перенаправление всех точек входа в настройки из «Файлового менеджера» и «Диспетчера задач» (шестерёнка, боковая панель, Ctrl+,) прямо в единые настройки Orbit (--settings files / --settings taskmgr).",
+            "Живой хот-релоуд темы, акцентного цвета, фона и языка в уже открытых окнах модулей при изменении настроек Orbit, обоев или темы Windows.",
+            "Диспетчер задач Orbit открывается по Ctrl+Shift+Esc и из виджета. Системный диспетчер доступен через Ctrl+Alt+Del.",
+        ],
+        added_en: &[
+            "Every Settings entry point in File manager and Task Manager (gear icon, sidebar, Ctrl+,) now opens Smooth Orbit's unified Settings directly (--settings files / --settings taskmgr).",
+            "Live hot-reload of theme, accent color, backdrop and language in already-open module windows when Orbit settings, wallpaper or Windows theme changes.",
+            "Open Orbit Task Manager with Ctrl+Shift+Esc or the system widget. Ctrl+Alt+Del still offers Windows Task Manager.",
+        ],
+        improved_ru: &[
+            "Упрощены страницы настроек «Файловый менеджер» и «Диспетчер задач»: на виду только основные переключатели, остальное убрано под спойлер «Расширенные настройки».",
+            "Вырезаны оставшиеся дублирующие инструменты, промо-полосы, баннеры обновлений, окна «Что нового», «Портативная версия» и сторонние названия в локализациях и метаданных.",
+            "Отключён лишний фоновый процесс предпросмотра в «Файловом менеджере Orbit» (~50 МБ ОЗУ), предзагрузка «Диспетчера задач» выключена по умолчанию, вызовы PowerShell при управлении модулями заменены на нативный Win32 API.",
+            "Пакет «Температура CPU» избавлен от зависимости WinForms и лишних языковых файлов (54,0 → 39,0 МБ), «Конвертер» — от лишних языковых ресурсов (105,2 → 99,6 МБ).",
+        ],
+        improved_en: &[
+            "Streamlined File manager and Task Manager settings pages: only essential controls visible up front, power-user options tucked under an Advanced foldout.",
+            "Removed remaining duplicate tools, promo strips, update badges, What's New/portable/star nag dialogs and third-party names from localizations and Win32 metadata.",
+            "Disabled the redundant background preview daemon in Orbit Files (~50 MB RAM), turned Task Manager preload off by default, and replaced PowerShell process helpers with native Win32 APIs.",
+            "Dropped WinForms and extra satellite resources from CPU Temp (54.0 -> 39.0 MB) and extra satellite resources from Converter (105.2 -> 99.6 MB).",
+        ],
+        fixed_ru: &[
+            "Меню «Пуск» всегда открывается над кнопкой Windows в виджете приложений без перестроения панели и скрытия островков.",
+            "Добавлены пропуск ключей и токенов в истории буфера обмена, блокировка небезопасных схем search/search-ms/ms-msdt из уведомлений, фильтр фантомных диалоговых окон, скрытие панели под Lossless Scaling, проброс Ctrl/Shift/Alt+громкость и устойчивые ключи закреплённых иконок трея.",
+            "Исправлена синхронизация акцентного цвета при запуске модулей и при автоматическом выборе цвета из обоев или Windows.",
+            "Ассоциация папок больше не затрагивает виртуальные разделы оболочки Windows.",
+        ],
+        fixed_en: &[
+            "Start menu now always opens anchored to the Windows button inside the Apps island without rebuilding the bar or hiding other islands.",
+            "Added clipboard secret/token skipping, blocked search/search-ms/ms-msdt notification links, filtered ghost file dialog proxies, hid the bar under fullscreen Lossless Scaling, passed through Ctrl/Shift/Alt+volume, and stabilized restarted tray pin keys.",
+            "Fixed accent color sync when launching modules and when using automatic wallpaper or Windows accent colors.",
+            "Folder association now targets Directory only and no longer hijacks virtual Windows shell folders.",
+        ],
+    },
+    Note {
         version: "1.5.0",
         build: "1.5.0",
         date: "2026-12-30",

@@ -42,7 +42,7 @@ fn backdrop_name(g: Glass) -> &'static str {
 
 fn files_lang_name(l: Lang) -> &'static str {
     match l {
-        Lang::Ru => "ru",
+        Lang::Ru => "ru-RU",
         Lang::En => "en",
         Lang::Auto => "system",
     }
@@ -90,6 +90,7 @@ fn build_files_updates(cfg: &Config, accent_hex: &str) -> Vec<(&'static str, tom
         ("quick_setup_closed", toml::Value::Boolean(true)),
         ("dock_enabled", toml::Value::Boolean(false)),
         ("quick_search", toml::Value::Boolean(false)),
+        ("directlook_enabled", toml::Value::Boolean(false)),
         ("hypersnip_snip", toml::Value::Boolean(false)),
         ("ferry_enabled", toml::Value::Boolean(false)),
         ("hide_app_name_in_title", toml::Value::Boolean(true)),
@@ -97,7 +98,7 @@ fn build_files_updates(cfg: &Config, accent_hex: &str) -> Vec<(&'static str, tom
         ("hide_tray_icon", toml::Value::Boolean(true)),
         // Unified Orbit File Manager settings.
         ("run_in_background", toml::Value::Boolean(cfg.bar.files_preload)),
-        ("catch_explorer_windows", toml::Value::Boolean(cfg.bar.files_catch_explorer)),
+        ("catch_explorer_windows", toml::Value::Boolean(cfg.bar.replace_explorer && cfg.bar.files_catch_explorer)),
         ("default_view", toml::Value::String(view.into())),
         ("preview_open", toml::Value::Boolean(cfg.bar.files_preview)),
         ("show_hidden", toml::Value::Boolean(cfg.bar.files_show_hidden)),
@@ -106,7 +107,7 @@ fn build_files_updates(cfg: &Config, accent_hex: &str) -> Vec<(&'static str, tom
         ("browse_archives", toml::Value::Boolean(cfg.bar.files_browse_archives)),
         ("git_integration", toml::Value::Boolean(cfg.bar.files_git)),
     ];
-    if cfg.bar.files_sync_look {
+    {
         let chosen = if accent_hex.trim().is_empty() {
             cfg.look.accent.as_str()
         } else {
@@ -133,13 +134,21 @@ fn build_files_updates(cfg: &Config, accent_hex: &str) -> Vec<(&'static str, tom
     updates
 }
 
+fn read_settings(path: &Path) -> Result<String, String> {
+    match std::fs::read_to_string(path) {
+        Ok(contents) => Ok(contents),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 pub fn sync_files(cfg: &Config, accent_hex: &str) -> Result<(), String> {
     let Some(exe) = files_exe() else { return Ok(()) };
     let Some(root) = files_root(&exe) else { return Ok(()) };
     let data = root.join("data");
     std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
     let settings_path = data.join("settings.toml");
-    let existing = std::fs::read_to_string(&settings_path).unwrap_or_default();
+    let existing = read_settings(&settings_path)?;
     let updates = build_files_updates(cfg, accent_hex);
     let patched = patch_toml_top_level(&existing, &updates)?;
     if patched != existing {
@@ -148,11 +157,12 @@ pub fn sync_files(cfg: &Config, accent_hex: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn patch_taskmgr_json(existing: &str, cfg: &Config) -> String {
-    let mut obj = serde_json::from_str::<Value>(existing)
-        .ok()
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
+pub fn patch_taskmgr_json(existing: &str, cfg: &Config, accent_hex: &str) -> Result<String, String> {
+    let mut obj: serde_json::Map<String, Value> = if existing.trim().is_empty() {
+        serde_json::Map::new()
+    } else {
+        serde_json::from_str(existing).map_err(|e| format!("parse settings.json: {e}"))?
+    };
 
     // Dedup & safety locks.
     obj.insert("onboarding".into(), json!(99));
@@ -182,17 +192,28 @@ pub fn patch_taskmgr_json(existing: &str, cfg: &Config) -> String {
         500 | 1000 | 2000 | 5000 | 10_000 | 30_000 => cfg.bar.taskmgr_interval,
         _ => 5000,
     };
+    let bg_interval = if cfg.bar.taskmgr_history { interval } else { 30_000 };
     obj.insert("closeToTray".into(), json!(cfg.bar.taskmgr_preload));
     obj.insert("history".into(), json!(cfg.bar.taskmgr_history));
     obj.insert("hardwareAcceleration".into(), json!(cfg.bar.taskmgr_hw_accel));
-    obj.insert("trayInterval".into(), json!(interval));
+    obj.insert("trayInterval".into(), json!(bg_interval));
+    obj.insert("minimizedInterval".into(), json!(bg_interval));
 
-    if cfg.bar.taskmgr_sync_look {
+    {
         obj.insert("theme".into(), json!(theme_name(cfg.look.theme)));
         obj.insert("language".into(), json!(taskmgr_lang_name(cfg.general.language)));
+        let chosen = if accent_hex.trim().is_empty() {
+            cfg.look.accent.as_str()
+        } else {
+            accent_hex
+        };
+        let hex = chosen.trim().trim_start_matches('#');
+        if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            obj.insert("accentColor".into(), json!(format!("#{}", hex.to_ascii_lowercase())));
+        }
     }
 
-    serde_json::to_string_pretty(&Value::Object(obj)).unwrap_or_else(|_| "{}".into()) + "\n"
+    serde_json::to_string_pretty(&obj).map(|s| s + "\n").map_err(|e| e.to_string())
 }
 
 fn taskmgr_config_paths() -> Vec<PathBuf> {
@@ -211,7 +232,7 @@ fn taskmgr_config_paths() -> Vec<PathBuf> {
     paths
 }
 
-pub fn sync_taskmgr(cfg: &Config) -> Result<(), String> {
+pub fn sync_taskmgr(cfg: &Config, accent_hex: &str) -> Result<(), String> {
     if taskmgr_exe().is_none() {
         return Ok(());
     }
@@ -219,8 +240,8 @@ pub fn sync_taskmgr(cfg: &Config) -> Result<(), String> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let existing = std::fs::read_to_string(&path).unwrap_or_default();
-        let patched = patch_taskmgr_json(&existing, cfg);
+        let existing = read_settings(&path)?;
+        let patched = patch_taskmgr_json(&existing, cfg, accent_hex)?;
         if patched != existing {
             write_atomic(&path, patched.as_bytes()).map_err(|e| e.to_string())?;
         }
@@ -230,25 +251,11 @@ pub fn sync_taskmgr(cfg: &Config) -> Result<(), String> {
 
 pub fn sync_all(cfg: &Config, accent_hex: &str) {
     let _ = sync_files(cfg, accent_hex);
-    let _ = sync_taskmgr(cfg);
+    let _ = sync_taskmgr(cfg, accent_hex);
 }
 
 fn is_running_in(exe: &Path) -> bool {
-    let Some(stem) = exe.file_stem().and_then(|s| s.to_str()) else {
-        return false;
-    };
-    let target = exe.to_string_lossy().replace('\'', "''");
-    let script = format!(
-        "if (Get-Process -Name '{stem}' -ErrorAction SilentlyContinue | Where-Object {{ try {{ $_.Path -and ([IO.Path]::GetFullPath($_.Path) -ieq [IO.Path]::GetFullPath('{target}')) }} catch {{ $false }} }}) {{ exit 0 }} else {{ exit 1 }}"
-    );
-    Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", &script])
-        .creation_flags(CREATE_NO_WINDOW.0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+    crate::modules::is_exe_running(exe)
 }
 
 fn spawn_bg(exe: &Path, arg: &str) {
@@ -293,6 +300,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn orbit_defaults_and_existing_profiles() {
+        let mut cfg = Config::default();
+        for bad in ["{", "[]", "null"] {
+            assert!(patch_taskmgr_json(bad, &cfg, "").is_err());
+        }
+        let profile = r#"{"whatsNew":true,"updateCheck":true,"seenVersion":"0.8.0","historyDir":"keep"}"#;
+        for src in ["", profile] {
+            let out = patch_taskmgr_json(src, &cfg, "#ABCDEF").unwrap();
+            let v: Value = serde_json::from_str(&out).unwrap();
+            assert_eq!(v["whatsNew"], false);
+            assert_eq!(v["updateCheck"], false);
+            assert_eq!(v["accentColor"], "#abcdef");
+            if !src.is_empty() { assert_eq!(v["historyDir"], "keep"); }
+            assert_eq!(patch_taskmgr_json(&out, &cfg, "#abcdef").unwrap(), out);
+        }
+        cfg.bar.replace_explorer = false;
+        cfg.bar.files_catch_explorer = true;
+        let updates = build_files_updates(&cfg, "");
+        assert!(updates.contains(&("catch_explorer_windows", toml::Value::Boolean(false))));
+    }
+
+    #[test]
     fn toml_patch_preserves_tables_and_unrelated_keys() {
         let src = "auto_update = true\ndock_enabled = true\nsession_tabs = [\"C:\\\\Work\"]\ntheme = \"light\"\n\n[columns]\nsize = true\n\n[menu]\ngit_menu = true\n";
         let mut cfg = Config::default();
@@ -306,6 +335,7 @@ mod tests {
         let parsed: toml::Table = toml::from_str(&out).unwrap();
         assert_eq!(parsed["auto_update"].as_bool(), Some(false));
         assert_eq!(parsed["dock_enabled"].as_bool(), Some(false));
+        assert_eq!(parsed["directlook_enabled"].as_bool(), Some(false));
         assert_eq!(parsed["preview_pdf_own"].as_bool(), Some(true));
         assert_eq!(parsed["hide_app_name_in_title"].as_bool(), Some(true));
         assert_eq!(parsed["hide_tray_icon"].as_bool(), Some(true));
@@ -313,7 +343,7 @@ mod tests {
         assert_eq!(parsed["theme"].as_str(), Some("dark"));
         assert_eq!(parsed["accent_color"].as_str(), Some("#ff872d"));
         assert_eq!(parsed["backdrop"].as_str(), Some("mica"));
-        assert_eq!(parsed["language"].as_str(), Some("ru"));
+        assert_eq!(parsed["language"].as_str(), Some("ru-RU"));
         assert_eq!(parsed["show_hidden"].as_bool(), Some(true));
         assert_eq!(parsed["default_view"].as_str(), Some("details"));
         assert_eq!(parsed["columns"]["size"].as_bool(), Some(true));
@@ -384,12 +414,13 @@ git_menu = true
         let parsed: toml::Table = toml::from_str(&out).unwrap();
         assert_eq!(parsed["auto_update"].as_bool(), Some(false));
         assert_eq!(parsed["dock_enabled"].as_bool(), Some(false));
+        assert_eq!(parsed["directlook_enabled"].as_bool(), Some(false));
         assert_eq!(parsed["preview_pdf_own"].as_bool(), Some(true));
         assert_eq!(parsed["hide_app_name_in_title"].as_bool(), Some(true));
         assert_eq!(parsed["hide_tray_icon"].as_bool(), Some(true));
         assert_eq!(parsed["theme"].as_str(), Some("dark"));
         assert_eq!(parsed["backdrop"].as_str(), Some("solid"));
-        assert_eq!(parsed["language"].as_str(), Some("ru"));
+        assert_eq!(parsed["language"].as_str(), Some("ru-RU"));
         assert_eq!(parsed["accent_color"].as_str(), Some("#f08e46"));
         assert_eq!(parsed["session_tabs"][0].as_str(), Some(""));
         assert_eq!(parsed["session_tabs"][1].as_str(), Some("shell:RecycleBinFolder"));
@@ -427,7 +458,7 @@ git_menu = true
         cfg.bar.taskmgr_interval = 10_000;
         cfg.bar.taskmgr_hw_accel = false;
 
-        let out = patch_taskmgr_json(src, &cfg);
+        let out = patch_taskmgr_json(src, &cfg, "#f08e46").unwrap();
         let v: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(v["customKeep"], "ok");
         assert_eq!(v["updateCheck"], false);
@@ -439,7 +470,12 @@ git_menu = true
         assert_eq!(v["taskbarMonitor"]["enabled"], false);
         assert_eq!(v["theme"], "light");
         assert_eq!(v["language"], "en-US");
+        assert_eq!(v["accentColor"], "#f08e46");
         assert_eq!(v["trayInterval"], 10_000);
         assert_eq!(v["hardwareAcceleration"], false);
+
+        let out_no_accent = patch_taskmgr_json(&out, &cfg, "").unwrap();
+        let v2: Value = serde_json::from_str(&out_no_accent).unwrap();
+        assert_eq!(v2["accentColor"], "#f08e46");
     }
 }

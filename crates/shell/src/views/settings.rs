@@ -9,6 +9,12 @@ use smooth_core::usage::seats;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
+fn toggle_files(c: &mut Config) {
+    let on = !c.bar.replace_explorer;
+    c.bar.replace_explorer = on;
+    c.bar.files_default = on;
+}
+
 pub const W: f32 = 900.0;
 pub const H: f32 = 640.0;
 const NAV: f32 = 224.0;
@@ -94,7 +100,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
     if Page::TOOLS.contains(&p) {
         let bl = tr("Modules");
-        let bw = ui.p.measure(bl, 12.0, 600) + 34.0;
+        let bw = ui.p.measure(bl, 13.0, 600) + 52.0;
         let br = head.cut_left(bw).center(bw, 30.0);
         ui.button(br, Some(g::BACK), bl, Kind::Quiet, Act::Open(What::Settings(Page::Modules)));
         head.cut_left(10.0);
@@ -194,6 +200,19 @@ impl List<'_, '_, '_> {
                 s.detail = title.into();
             }
         }
+    }
+    fn foldout(&mut self, title: &str, open: bool, act: Act) -> bool {
+        self.a.cut_top(4.0);
+        let r = self.a.cut_top(40.0).inset(0.0, 2.0);
+        if !self.dry {
+            let c = self.ui.c;
+            self.ui.p.fill(r, ROW_RADIUS, c.card);
+            let q = r.inset(ROW_PAD, 0.0);
+            self.ui.p.icon(if open { g::DOWN } else { g::RIGHT }, rect(q.x, q.y, 18.0, q.h), 12.0, c.dim);
+            self.ui.text(title, rect(q.x + 24.0, q.y, q.w - 24.0, q.h), 13.0, 600, c.dim);
+            self.ui.spot(r, title, ROW_RADIUS, act);
+        }
+        open
     }
     fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
@@ -707,7 +726,7 @@ fn rows(l: &mut List, p: Page) {
                 tr("File manager"),
                 &fm_sub,
                 cfg.bar.replace_explorer,
-                Some(Act::Set(Rc::new(|c| c.bar.replace_explorer ^= true))),
+                Some(Act::Set(Rc::new(toggle_files))),
                 Some(Page::Files),
             );
 
@@ -976,12 +995,13 @@ fn rows(l: &mut List, p: Page) {
                 l.pack_card(ModulePack::Files, tr("File manager"), tr("Tabs, dual panes, archives as folders and preview"), false, None, Some(Page::Files));
                 return;
             }
-            l.section(tr("Integration"));
-            l.toggle(tr("Use for Win + E and folders"), tr("Opens Orbit File manager instead of Explorer"), cfg.bar.replace_explorer, |c| c.bar.replace_explorer ^= true);
-            l.toggle(tr("Default folder handler"), tr("Reversible per-user Windows association (HKCU)"), cfg.bar.files_default, |c| c.bar.files_default ^= true);
-            l.toggle(tr("Fast preload via Task Scheduler"), tr("Keeps a lightweight background instance ready for instant launch"), cfg.bar.files_preload, |c| c.bar.files_preload ^= true);
-            l.toggle(tr("Catch Explorer windows"), tr("Redirect folder windows opened by other apps"), cfg.bar.files_catch_explorer, |c| c.bar.files_catch_explorer ^= true);
-            l.section(tr("View and features"));
+            let is_default = cfg.bar.replace_explorer;
+            l.toggle(
+                tr("Default file manager"),
+                if is_default && !cfg.bar.files_default { "Win + E" } else { tr("Win + E and Windows folders") },
+                is_default,
+                toggle_files,
+            );
             l.pick(
                 tr("Default view"),
                 "",
@@ -992,17 +1012,23 @@ fn rows(l: &mut List, p: Page) {
                     (tr("List"), cfg.bar.files_view == "list", Rc::new(|c: &mut Config| c.bar.files_view = "list".into()) as Change),
                 ],
             );
-            l.toggle(tr("Preview pane and built-in PDF"), tr("Always uses native PDF rendering without external handlers"), cfg.bar.files_preview, |c| c.bar.files_preview ^= true);
-            l.toggle(tr("Show hidden files"), "", cfg.bar.files_show_hidden, |c| c.bar.files_show_hidden ^= true);
-            l.toggle(tr("Show file extensions"), "", cfg.bar.files_show_extensions, |c| c.bar.files_show_extensions ^= true);
-            l.toggle(tr("Calculate folder sizes"), "", cfg.bar.files_folder_sizes, |c| c.bar.files_folder_sizes ^= true);
-            l.toggle(tr("Browse archives as folders"), "", cfg.bar.files_browse_archives, |c| c.bar.files_browse_archives ^= true);
-            l.toggle(tr("Show Git status"), "", cfg.bar.files_git, |c| c.bar.files_git ^= true);
-            l.section(tr("Appearance"));
-            l.toggle(tr("Sync theme, accent and language with Orbit"), tr("Keeps one cohesive visual style across Orbit and File manager"), cfg.bar.files_sync_look, |c| c.bar.files_sync_look ^= true);
-            l.button(tr("Open file manager"), tr("Tabs, dual panes, archives as folders and Space preview"), tr("Open"), Act::OpenFolder(String::new()));
-            l.note(tr("Removing this module restores Windows Explorer automatically."));
-            l.pack_manage(ModulePack::Files);
+            l.toggle(
+                tr("Preview pane"),
+                tr("Quick preview with built-in PDF"),
+                cfg.bar.files_preview,
+                |c| c.bar.files_preview ^= true,
+            );
+            l.button(tr("File manager"), tr("Tabs, dual panes, archives as folders and preview"), tr("Open"), Act::LaunchOrbit(Page::Files));
+            if l.foldout(tr("Advanced"), st.files_advanced, Act::ToggleAdvanced(Page::Files)) {
+                l.toggle(tr("Instant launch"), tr("Keeps a lightweight background instance ready"), cfg.bar.files_preload, |c| c.bar.files_preload ^= true);
+                l.toggle(tr("Catch Explorer windows"), tr("Redirect folder windows opened by other apps"), cfg.bar.files_catch_explorer, |c| c.bar.files_catch_explorer ^= true);
+                l.toggle(tr("Show hidden files"), "", cfg.bar.files_show_hidden, |c| c.bar.files_show_hidden ^= true);
+                l.toggle(tr("Show file extensions"), "", cfg.bar.files_show_extensions, |c| c.bar.files_show_extensions ^= true);
+                l.toggle(tr("Calculate folder sizes"), "", cfg.bar.files_folder_sizes, |c| c.bar.files_folder_sizes ^= true);
+                l.toggle(tr("Browse archives as folders"), "", cfg.bar.files_browse_archives, |c| c.bar.files_browse_archives ^= true);
+                l.toggle(tr("Show Git status"), "", cfg.bar.files_git, |c| c.bar.files_git ^= true);
+                l.pack_manage(ModulePack::Files);
+            }
         }
         Page::TaskManager => {
             use crate::modules::ModulePack;
@@ -1011,21 +1037,24 @@ fn rows(l: &mut List, p: Page) {
                 l.pack_card(ModulePack::TaskManager, tr("Task Manager"), tr("Processes, GPU, SMART, ports and file locks"), false, None, Some(Page::TaskManager));
                 return;
             }
-            l.section(tr("Integration"));
-            l.toggle(tr("Use for Ctrl + Shift + Esc"), tr("Opens Orbit Task Manager from shortcuts and system widget"), cfg.bar.replace_taskmgr, |c| c.bar.replace_taskmgr ^= true);
-            l.toggle(tr("Fast preload via Task Scheduler"), tr("Keeps a lightweight background instance ready for instant launch"), cfg.bar.taskmgr_preload, |c| c.bar.taskmgr_preload ^= true);
-            l.section(tr("Monitoring and rendering"));
-            l.toggle(tr("Record load history"), "", cfg.bar.taskmgr_history, |c| c.bar.taskmgr_history ^= true);
-            l.toggle(tr("GPU hardware acceleration"), "", cfg.bar.taskmgr_hw_accel, |c| c.bar.taskmgr_hw_accel ^= true);
-            l.pick(
-                tr("Background polling"),
-                "",
-                picks!(cfg.bar.taskmgr_interval, bar.taskmgr_interval; "2 s" => 2000u32, "5 s" => 5000u32, "10 s" => 10_000u32, "30 s" => 30_000u32),
+            l.toggle(
+                tr("Use for Ctrl + Shift + Esc"),
+                tr("Opens Orbit Task Manager from shortcuts and system widget"),
+                cfg.bar.replace_taskmgr,
+                |c| c.bar.replace_taskmgr ^= true,
             );
-            l.toggle(tr("Sync theme and language with Orbit"), "", cfg.bar.taskmgr_sync_look, |c| c.bar.taskmgr_sync_look ^= true);
-            l.button(tr("Open task manager"), tr("Processes, performance, SMART, ports and file locks"), tr("Open"), Act::OpenTaskManager);
-            l.note(tr("Removing this module restores Windows Task Manager automatically."));
-            l.pack_manage(ModulePack::TaskManager);
+            l.button(tr("Task Manager"), tr("Processes, GPU, SMART, ports and file locks"), tr("Open"), Act::LaunchOrbit(Page::TaskManager));
+            if l.foldout(tr("Advanced"), st.taskmgr_advanced, Act::ToggleAdvanced(Page::TaskManager)) {
+                l.toggle(tr("Instant launch"), tr("Keeps a lightweight background instance ready"), cfg.bar.taskmgr_preload, |c| c.bar.taskmgr_preload ^= true);
+                l.pick(
+                    tr("Background refresh"),
+                    "",
+                    picks!(cfg.bar.taskmgr_interval, bar.taskmgr_interval; "2 s" => 2000u32, "5 s" => 5000u32, "10 s" => 10_000u32, "30 s" => 30_000u32),
+                );
+                l.toggle(tr("Record load history"), "", cfg.bar.taskmgr_history, |c| c.bar.taskmgr_history ^= true);
+                l.toggle(tr("GPU hardware acceleration"), "", cfg.bar.taskmgr_hw_accel, |c| c.bar.taskmgr_hw_accel ^= true);
+                l.pack_manage(ModulePack::TaskManager);
+            }
         }
         Page::General => {
             l.section(tr("Basics"));
@@ -1327,7 +1356,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Win+Shift+T", tr("Text Extractor (Windows OCR to clipboard)"), cfg.general.ocr_key, |c| c.general.ocr_key ^= true);
             l.toggle("Win+Ctrl+T", tr("Pin active window always on top"), cfg.general.topmost_key, |c| c.general.topmost_key ^= true);
             if crate::modules::ModulePack::Files.installed() {
-                l.toggle("Win+E", tr("Open Orbit File manager"), cfg.bar.replace_explorer, |c| c.bar.replace_explorer ^= true);
+                l.toggle("Win+E", tr("Open Orbit File manager"), cfg.bar.replace_explorer, toggle_files);
             }
             if crate::modules::ModulePack::TaskManager.installed() {
                 l.toggle("Ctrl+Shift+Esc", tr("Open Orbit Task Manager"), cfg.bar.replace_taskmgr, |c| c.bar.replace_taskmgr ^= true);
@@ -1456,6 +1485,9 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("What stays here"));
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. Login codes are forgotten when Smooth closes, unless you pin one."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
+            if cfg.feeds.clipboard {
+                l.toggle(tr("Leave out keys and tokens"), tr("Text that looks like an access key or a private key is not remembered"), cfg.feeds.skip_secrets, |c| c.feeds.skip_secrets ^= true);
+            }
             l.section(tr("What goes online"));
             l.note(tr("Only the features you turn on go online: public GitHub Releases checks, weather (Open-Meteo), calendars at the addresses you add, and public GitHub contributions. Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));

@@ -46,7 +46,7 @@
    <DockPanel Name="Heading" Background="Transparent" Margin="0,0,0,10">
     <Button Name="Dismiss" DockPanel.Dock="Right" Width="32" Height="32" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12" AutomationProperties.Name="Закрыть"/>
     <Image Name="Mark" Width="34" Height="34" Margin="0,0,11,0"/>
-    <TextBlock FontSize="16.5" VerticalAlignment="Center" FontWeight="SemiBold">Smooth Orbit <Run Foreground="#ABAAB9" FontSize="13" FontWeight="Normal">  1.5.0</Run></TextBlock>
+    <TextBlock FontSize="16.5" VerticalAlignment="Center" FontWeight="SemiBold">Smooth Orbit <Run Foreground="#ABAAB9" FontSize="13" FontWeight="Normal">  1.6.0</Run></TextBlock>
    </DockPanel>
    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Name="Body" Margin="1,2,4,4">
@@ -57,19 +57,19 @@
        <StackPanel><TextBlock FontWeight="SemiBold" FontSize="16" Margin="0,0,24,3">Лёгкий старт (~5 МБ)</TextBlock><TextBlock Style="{StaticResource Hint}">Только ядро панели без тяжёлых модулей. Всё включается и докачивается по желанию.</TextBlock></StackPanel>
       </RadioButton>
       <RadioButton Name="ProfileFull" GroupName="Profile" Margin="5,0,0,0" AutomationProperties.Name="Установить всё">
-       <StackPanel><TextBlock FontWeight="SemiBold" FontSize="16" Margin="0,0,24,3">Установить всё (~278 МБ)</TextBlock><TextBlock Style="{StaticResource Hint}">Все 8 модулей Orbit и все встроенные виджеты панели (кроме внешнего VPN).</TextBlock></StackPanel>
+       <StackPanel><TextBlock FontWeight="SemiBold" FontSize="16" Margin="0,0,24,3">Установить всё (~274 МБ)</TextBlock><TextBlock Style="{StaticResource Hint}">Все 8 модулей Orbit и все встроенные виджеты панели (кроме внешнего VPN).</TextBlock></StackPanel>
       </RadioButton>
      </UniformGrid>
      <CheckBox Name="Login" Margin="0,8,0,0" AutomationProperties.Name="Автозапуск"><TextBlock>Запускать Orbit при входе в Windows</TextBlock></CheckBox>
      <TextBlock FontSize="14" FontWeight="SemiBold" Margin="1,12,0,3">Загружаемые модули</TextBlock>
-     <CheckBox Name="ModBattery" AutomationProperties.Name="Заряд устройств"><StackPanel><TextBlock>Заряд устройств · ~45 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Беспроводные мыши, гарнитуры и геймпады с прогнозом времени и защитой от скачков.</TextBlock></StackPanel></CheckBox>
-     <CheckBox Name="ModConverter" AutomationProperties.Name="Конвертер файлов"><StackPanel><TextBlock>Конвертер файлов · ~95 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Фото, PDF, Office, аудио и видео (FFmpeg) + предпросмотр обложек PDF.</TextBlock></StackPanel></CheckBox>
+     <CheckBox Name="ModBattery" AutomationProperties.Name="Заряд устройств"><StackPanel><TextBlock>Заряд устройств · ~52 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Беспроводные мыши, гарнитуры и геймпады с прогнозом времени и защитой от скачков.</TextBlock></StackPanel></CheckBox>
+     <CheckBox Name="ModConverter" AutomationProperties.Name="Конвертер файлов"><StackPanel><TextBlock>Конвертер файлов · ~100 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Фото, PDF, Office, аудио и видео (FFmpeg) + предпросмотр обложек PDF.</TextBlock></StackPanel></CheckBox>
      <CheckBox Name="ModTransfer" AutomationProperties.Name="Передача файлов"><StackPanel><TextBlock>Передача файлов по сети · ~3 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Локальный обмен между ПК, ноутбуком и телефоном без облаков.</TextBlock></StackPanel></CheckBox>
      <CheckBox Name="ModSearch" AutomationProperties.Name="Ускоренный поиск"><StackPanel><TextBlock>Ускоренный поиск файлов · ~2 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Тихая фоновая NTFS-индексация без сторонних обновлений.</TextBlock></StackPanel></CheckBox>
-     <CheckBox Name="ModCpu" AutomationProperties.Name="Температура CPU"><StackPanel><TextBlock>Температура CPU · ~26 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Датчик процессора. Для установки драйвера потребуются права администратора.</TextBlock></StackPanel></CheckBox>
-     <CheckBox Name="ModSync" AutomationProperties.Name="Синхронизация папок"><StackPanel><TextBlock>Синхронизация папок · ~15 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Прямая синхронизация папок между ПК, ноутбуком и телефоном.</TextBlock></StackPanel></CheckBox>
-     <CheckBox Name="ModFiles" AutomationProperties.Name="Файловый менеджер Orbit"><StackPanel><TextBlock>Файловый менеджер · ~45 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Вкладки, две панели, архивы как папки и просмотр PDF вместо Win+E.</TextBlock></StackPanel></CheckBox>
-     <CheckBox Name="ModTaskMgr" AutomationProperties.Name="Диспетчер задач Orbit"><StackPanel><TextBlock>Диспетчер задач · ~42 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Процессы, графики, SMART, порты и блокировки файлов по Ctrl+Shift+Esc.</TextBlock></StackPanel></CheckBox>
+     <CheckBox Name="ModCpu" AutomationProperties.Name="Температура CPU"><StackPanel><TextBlock>Температура CPU · ~39 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Датчик процессора. Для установки драйвера потребуются права администратора.</TextBlock></StackPanel></CheckBox>
+     <CheckBox Name="ModSync" AutomationProperties.Name="Синхронизация папок"><StackPanel><TextBlock>Синхронизация папок · ~14 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Прямая синхронизация папок между ПК, ноутбуком и телефоном.</TextBlock></StackPanel></CheckBox>
+     <CheckBox Name="ModFiles" AutomationProperties.Name="Файловый менеджер Orbit"><StackPanel><TextBlock>Файловый менеджер · ~42 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Открывает папки и Win+E в Orbit. Вкладки, две панели и просмотр PDF.</TextBlock></StackPanel></CheckBox>
+     <CheckBox Name="ModTaskMgr" AutomationProperties.Name="Диспетчер задач Orbit"><StackPanel><TextBlock>Диспетчер задач · ~19 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Процессы, графики, SMART, порты и блокировки файлов по Ctrl+Shift+Esc.</TextBlock></StackPanel></CheckBox>
      <CheckBox Name="Vpn" AutomationProperties.Name="Incy VPN"><StackPanel><TextBlock>Подключить Incy VPN · ~150 МБ</TextBlock><TextBlock Name="VpnText" Style="{StaticResource Hint}">Внешний портативный клиент с GitHub. Нужна своя подписка.</TextBlock></StackPanel></CheckBox>
      <TextBlock FontSize="14" FontWeight="SemiBold" Margin="1,12,0,3">Встроенные виджеты панели (0 МБ)</TextBlock>
      <CheckBox Name="WidMeters" IsChecked="True" AutomationProperties.Name="Мониторинг системы"><StackPanel><TextBlock>Мониторинг системы (CPU, RAM, GPU, сеть, диски)</TextBlock><TextBlock Style="{StaticResource Hint}">Кольца и графики нагрузки прямо на панели задач.</TextBlock></StackPanel></CheckBox>

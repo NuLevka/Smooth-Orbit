@@ -135,6 +135,8 @@ pub struct Run {
     pub hands_off: bool,
     /// Only on these screens: the first is bit 0. None of them means whatever the settings say.
     pub screens: u32,
+    /// Open Settings directly on this page after startup (e.g. `smooth --settings files`).
+    pub open_settings: Option<Page>,
 }
 
 pub struct App {
@@ -387,14 +389,14 @@ impl App {
         }
         a.arrived();
         if !run.trial {
-            let sync_cfg = a.st.cfg.clone();
-            let accent_hex = a.st.pal.accent.hex();
-            util::thread("module-sync-init", move || {
-                crate::module_sync::sync_all(&sync_cfg, &accent_hex);
-                crate::module_sync::apply_warmups(&sync_cfg, true);
-            });
+            a.sync_modules(true);
+            if a.st.cfg.bar.files_default {
+                a.apply_folder_handler(true);
+            }
         }
-        if !a.st.cfg.general.welcomed && !run.hands_off {
+        if let Some(page) = run.open_settings {
+            a.open(What::Settings(page), None, None);
+        } else if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
         Ok(a)
@@ -807,6 +809,9 @@ impl App {
                     self.look();
                     self.restyle();
                     self.wallpaper();
+                    if !self.run.trial {
+                        self.sync_modules(false);
+                    }
                 }
                 self.after(Tick::Display, 400);
             }
@@ -842,6 +847,9 @@ impl App {
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
+            Ev::Call(Call::SettingsFiles) => self.open(What::Settings(Page::Files), None, None),
+            Ev::Call(Call::SettingsTaskManager) => self.open(What::Settings(Page::TaskManager), None, None),
+            Ev::Call(Call::SettingsModules) => self.open(What::Settings(Page::Modules), None, None),
             Ev::Incoming(f)=>self.st.incoming=f,
             Ev::Drop(h, files, text, xy) => self.dropped(h, files, text, xy),
             Ev::Drag(h, at) => self.dragged(h, at),
@@ -1292,6 +1300,7 @@ impl App {
                                 }
                                 crate::modules::ModulePack::Files => {
                                     c.bar.replace_explorer = true;
+                                    c.bar.files_default = true;
                                     c.bar.files_preload = true;
                                 }
                                 crate::modules::ModulePack::TaskManager => {
@@ -1311,12 +1320,7 @@ impl App {
                                 }
                             }
                             if matches!(pack, crate::modules::ModulePack::Files | crate::modules::ModulePack::TaskManager) {
-                                let sync_cfg = self.st.cfg.clone();
-                                let accent_hex = self.st.pal.accent.hex();
-                                util::thread("module-sync-install", move || {
-                                    crate::module_sync::sync_all(&sync_cfg, &accent_hex);
-                                    crate::module_sync::apply_warmups(&sync_cfg, true);
-                                });
+                                self.sync_modules(true);
                             }
                             self.say(tr("Module installed"), tr(pack.label_key()));
                         } else {
@@ -1398,6 +1402,15 @@ impl App {
                     self.say(tr("Text Extractor"), &err);
                 }
             },
+            Msg::FilesDefaultFailed(enabled) => {
+                if st.cfg.bar.files_default == enabled {
+                    // Reflect the failed change without issuing an inverse registry operation.
+                    st.cfg.bar.files_default = !enabled;
+                    self.unsaved.config = true;
+                    self.dirty |= topic::VIEW;
+                    self.say(tr("File manager"), tr("Could not change the default folder app. Check Windows settings."));
+                }
+            }
             Msg::Toast(title, body) => {
                 self.say(&title, &body);
             }
@@ -1412,9 +1425,13 @@ impl App {
                 let accent = accent.unwrap_or(smooth_core::color::rgb(0x7aa2f7));
                 let glass = !self.walls.is_empty();
                 if accent != st.accent || glass {
+                    let accent_changed = accent != st.accent;
                     st.accent = accent;
                     self.look();
                     self.restyle();
+                    if accent_changed && self.st.cfg.look.accent.is_empty() && !self.run.trial {
+                        self.sync_modules(false);
+                    }
                 }
                 self.dirty |= topic::WALL;
             }
@@ -1702,6 +1719,7 @@ impl App {
     /// Step aside on screens where something covers everything; let go of the keys during games.
     pub fn look_around(&mut self) {
         let front = wins::foreground();
+        let scaled = wins::scaled();
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
         for s in &self.screens {
@@ -1711,7 +1729,7 @@ impl App {
             }
             // What is in front on that screen decides, not only what has the keyboard.
             let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
-            if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
+            if scaled.contains(&s.m.id) || [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
                 covered.push(s.m.id);
             }
         }
@@ -1721,7 +1739,8 @@ impl App {
         let game = self.st.cfg.games.step_aside && !covered.is_empty() && {
             let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
             let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
-            wins::fullscreen(front).is_some() && known || (!front_on_free_screen && wins::game_running())
+            let large = wins::fullscreen(front).is_some() || scaled.contains(&wins::monitor_of(front));
+            large && known || (!front_on_free_screen && wins::game_running())
         };
         let previous=keys::GAME_MONITOR.load(Relaxed);
         let gaming=if game{
@@ -1903,12 +1922,20 @@ impl App {
             What::Convert => Island::Convert,
             What::Widget(i) => *i,
             What::Home | What::Weather | What::Quick(_) => Island::Status,
-            What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
-            What::Windows(_) => Island::Apps,
+            What::Start | What::Windows(_) => Island::Apps,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
+            if what == What::Start {
+                if let Some(bar) = s.surface(Slot::Bar(Island::Apps)) {
+                    if let Some(btn) = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(What::Start))) {
+                        return Some(btn.r.offset(bar.rect.x, bar.rect.y));
+                    }
+                    return Some(crate::views::bar::start_button_rect(&self.st, bar.rect));
+                }
+                return s.island(Island::Apps).map(|r| crate::views::bar::start_button_rect(&self.st, r));
+            }
             if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
                 return s.island(island).or_else(|| s.island(Island::Pill)).or_else(|| s.island(Island::Apps));
             }
@@ -1940,6 +1967,7 @@ impl App {
                     if !self.screens.iter().any(|s| s.input == front) {
                         self.before = front;
                     }
+                    win::raise(h);
                     win::focus(h);
                 }
             }
@@ -2273,6 +2301,27 @@ impl App {
     // Settings and files.
 
     /// Change the settings and do whatever follows from the change.
+    fn apply_folder_handler(&self, enabled: bool) {
+        if self.run.trial || self.run.hands_off { return; }
+        let link = self.link.clone();
+        util::thread("files-default", move || {
+            if crate::modules::set_files_default(enabled).is_err() {
+                link.send(Msg::FilesDefaultFailed(enabled));
+            }
+        });
+    }
+
+    fn sync_modules(&self, update_warmups: bool) {
+        let sync_cfg = self.st.cfg.clone();
+        let accent_hex = self.st.pal.accent.hex();
+        util::thread("module-sync", move || {
+            crate::module_sync::sync_all(&sync_cfg, &accent_hex);
+            if update_warmups {
+                crate::module_sync::apply_warmups(&sync_cfg, true);
+            }
+        });
+    }
+
     pub fn set(&mut self, f: impl FnOnce(&mut Config)) {
         let was = self.st.cfg.clone();
         f(&mut self.st.cfg);
@@ -2326,16 +2375,10 @@ impl App {
             util::thread("dwm-borders", move || wins::apply_borderless_all(inv, &pinned));
         }
         if was.bar.files_default != now.bar.files_default && crate::modules::ModulePack::Files.installed() {
-            if let Some(tools) = crate::modules::tools_exe() {
-                let arg = if now.bar.files_default { "files-default-on" } else { "files-default-off" };
-                util::thread("files-default", move || {
-                    use std::os::windows::process::CommandExt;
-                    let _ = std::process::Command::new(tools).arg(arg).creation_flags(0x08000000).spawn();
-                });
-            }
+            self.apply_folder_handler(now.bar.files_default);
         }
-        let files_sync_changed = was.bar.files_preload != now.bar.files_preload
-            || was.bar.files_sync_look != now.bar.files_sync_look
+        let files_sync_changed = was.bar.replace_explorer != now.bar.replace_explorer
+            || was.bar.files_preload != now.bar.files_preload
             || was.bar.files_catch_explorer != now.bar.files_catch_explorer
             || was.bar.files_view != now.bar.files_view
             || was.bar.files_preview != now.bar.files_preview
@@ -2345,22 +2388,14 @@ impl App {
             || was.bar.files_browse_archives != now.bar.files_browse_archives
             || was.bar.files_git != now.bar.files_git;
         let tm_sync_changed = was.bar.taskmgr_preload != now.bar.taskmgr_preload
-            || was.bar.taskmgr_sync_look != now.bar.taskmgr_sync_look
             || was.bar.taskmgr_history != now.bar.taskmgr_history
             || was.bar.taskmgr_hw_accel != now.bar.taskmgr_hw_accel
             || was.bar.taskmgr_interval != now.bar.taskmgr_interval;
         let look_changed = was.look != now.look || was.general.language != now.general.language;
         if files_sync_changed || tm_sync_changed || look_changed {
-            let sync_cfg = now.clone();
-            let accent_hex = self.st.pal.accent.hex();
             let warmup_changed = was.bar.files_preload != now.bar.files_preload
                 || was.bar.taskmgr_preload != now.bar.taskmgr_preload;
-            util::thread("module-sync", move || {
-                crate::module_sync::sync_all(&sync_cfg, &accent_hex);
-                if warmup_changed {
-                    crate::module_sync::apply_warmups(&sync_cfg, true);
-                }
-            });
+            self.sync_modules(warmup_changed);
         }
         let g = |c: &Config| {
             let g = &c.general;

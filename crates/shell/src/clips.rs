@@ -15,6 +15,7 @@ use smooth_core::config::Island;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
+use smooth_core::secrets::looks_secret;
 use smooth_core::stash::{is_shot, Picture, Sort, StashKind};
 use smooth_platform::image::Pixels;
 use smooth_platform::{apps, clipboard, keys, util, wins};
@@ -69,7 +70,7 @@ impl App {
                 return;
             }
         }
-        if !self.st.cfg.feeds.clipboard {
+        if !self.st.cfg.feeds.clipboard || self.st.cfg.feeds.skip_secrets && matches!(&c.kind, StashKind::Text(t) if looks_secret(t)) {
             return;
         }
         let shot = c.picture.is_some_and(|p| p.shot);

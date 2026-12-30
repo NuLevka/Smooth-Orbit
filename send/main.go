@@ -99,7 +99,7 @@ func defaultAlias() string {
 			return h
 		}
 	}
-	return "Smooth PC"
+	return "Smooth Orbit"
 }
 
 func identityWithAlias(alias string) (tls.Certificate, Peer, error) {
@@ -140,7 +140,7 @@ func identityWithAlias(alias string) (tls.Certificate, Peer, error) {
 }
 
 func identity() (tls.Certificate, Peer, error) {
-	return identityWithAlias("Smooth PC")
+	return identityWithAlias("Smooth Orbit")
 }
 
 func norm(s string) string { return strings.ToLower(strings.ReplaceAll(s, ":", "")) }

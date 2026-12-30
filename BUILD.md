@@ -1,4 +1,4 @@
-# Сборка Smooth Orbit 1.4.0
+# Сборка Smooth Orbit 1.6.0
 
 Официальные релизы собираются автоматически в **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) на `windows-latest` родным компилятором Microsoft **MSVC (`x86_64-pc-windows-msvc`)** с флагом `/DEBUG:NONE` и аттестацией происхождения **Sigstore**.
 
@@ -24,7 +24,9 @@ Pop-Location
 ./build-engine.ps1
 # Сборка CPU Temp (см. шаг «Build and test CPU Temp» в .github/workflows/release.yml)
 
-python -X utf8 package.py out/bin out/release
+# Собери модули по шагам .github/workflows/release.yml из чистых тегов.
+# В out/files/Files и out/taskmgr/TaskManager нужны пропатченные сборки и лицензии.
+python -X utf8 package.py out/bin out/release --files-dir out/files --taskmgr-dir out/taskmgr
 python -X utf8 setup/verify.py out/release
 ```
 
@@ -32,12 +34,12 @@ python -X utf8 setup/verify.py out/release
 
 Скрипт `package.py` проверяет SHA-256 всех внешних зависимостей (`Everything`, `Syncthing`, `PawnIO`) и формирует:
 
-- `Smooth-Orbit-Core.zip` (~2.4 МБ) и единый установщик `Smooth-Orbit-Setup.exe` (~2.5 МБ);
-- **5 независимых модульных пакетов**: `Orbit-Transfer.zip`, `Orbit-Search.zip`, `Orbit-Engine.zip` (включая `FFmpeg`), `Orbit-CpuTemp.zip`, `Orbit-Sync.zip`;
-- автономные архивы `Smooth-Orbit-Standard-Full.zip` и `Smooth-Orbit-Enhanced-Full.zip` для офлайн-установки и обновления с `1.0.5–1.2.0`;
+- `Smooth-Orbit-Core.zip` (~3,1 МБ) и единый установщик `Smooth-Orbit-Setup.exe` (~3,2 МБ);
+- **8 независимых модульных пакетов**: `Orbit-Transfer.zip` (~3,2 МБ), `Orbit-Search.zip` (~1,8 МБ), `Orbit-Battery.zip` (~52,0 МБ), `Orbit-Converter.zip` (~99,6 МБ, включая `FFmpeg`), `Orbit-CpuTemp.zip` (~39,0 МБ, без WinForms), `Orbit-Sync.zip` (~13,9 МБ), `Orbit-Files.zip` (~41,7 МБ), `Orbit-TaskManager.zip` (~19,4 МБ);
+- автономные архивы `Smooth-Orbit-Standard-Full.zip` и `Smooth-Orbit-Enhanced-Full.zip` (включают базовые модули в пределах лимита обновлятора 256 МиБ; `Orbit-Files.zip` и `Orbit-TaskManager.zip` ставятся отдельно через установщик или менеджер модулей);
 - `SHA256SUMS.txt` со всеми контрольными суммами.
 
-Для локальной проверки установки без публикации в релиз задай переменную `ORBIT_TEST_PACKS` с полным путём к `out/release` и используй `-TestFolder` (либо `Smooth-Orbit-Setup.exe --test-core / --test-standard / --test-enhanced`). В обычной установке эта переменная игнорируется.
+Для локальной проверки установки без публикации в релиз задай переменную `ORBIT_TEST_PACKS` с полным путём к `out/release` и используй `-TestFolder` (либо `Smooth-Orbit-Setup.exe --test-core / --test-battery / --test-standard / --test-enhanced`). В обычной установке эта переменная игнорируется.
 
 ## Рендеры интерфейса
 

@@ -80,6 +80,7 @@ pub enum Msg {
     ModuleDone(crate::modules::ModulePack, Option<crate::state::Page>, bool, Result<(), String>),
     OrbitToolDone(&'static str),
     OcrDone(Result<String, String>),
+    FilesDefaultFailed(bool),
     Toast(String, String),
 }
 

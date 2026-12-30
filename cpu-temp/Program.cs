@@ -11,6 +11,14 @@ static class Program
     const string Title = "Smooth Orbit · CPU Temp";
 
     const string Hash = "1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032";
+    const uint MB_OK = 0x0, MB_OKCANCEL = 0x1, MB_YESNOCANCEL = 0x3, MB_ICONERROR = 0x10;
+    const int IDOK = 1, IDCANCEL = 2, IDNO = 7;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    static int Msg(string text, uint type = MB_OK) => MessageBoxW(IntPtr.Zero, text, Title, type);
+
     static readonly string Folder = AppContext.BaseDirectory;
     static readonly string Target = Environment.ProcessPath!;
 
@@ -45,7 +53,7 @@ static class Program
         catch (Exception e)
         {
             if (test) Console.Error.WriteLine(e);
-            else if (!worker) MessageBox.Show(e.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            else if (!worker) Msg(e.Message, MB_OK | MB_ICONERROR);
             return 1;
         }
     }
@@ -103,18 +111,18 @@ static class Program
             }
             // Fall through to upgrade the scheduled task to this newer binary.
         }
-        var result = automatic ? DialogResult.OK : MessageBox.Show("Установить CPU Temp для текущего пользователя? Модуль будет читать датчики каждые 2 секунды с повышенными правами. Если нет драйвера PawnIO, он будет установлен из комплекта Orbit." +
-            (old == null ? "" : "\n\nДа — обновить. Нет — удалить модуль. Драйвер останется в системе."), Title,
-            old == null ? MessageBoxButtons.OKCancel : MessageBoxButtons.YesNoCancel);
-        if (result == DialogResult.Cancel) return 2;
+        var result = automatic ? IDOK : Msg("Установить CPU Temp для текущего пользователя? Модуль будет читать датчики каждые 2 секунды с повышенными правами. Если нет драйвера PawnIO, он будет установлен из комплекта Orbit." +
+            (old == null ? "" : "\n\nДа — обновить. Нет — удалить модуль. Драйвер останется в системе."),
+            old == null ? MB_OKCANCEL : MB_YESNOCANCEL);
+        if (result == IDCANCEL) return 2;
         string previous = old == null ? null : old.Definition.Actions[1].Path;
         string cleanup = previous == null ? "" : "\nПредыдущую папку модуля можно удалить: " + Path.GetDirectoryName(previous);
-        if (result == DialogResult.No)
+        if (result == IDNO)
         {
             if (old.State == 4) old.Stop(0);
             root.DeleteTask(name, 0);
             Registry.CurrentUser.DeleteSubKeyTree(Key, false);
-            MessageBox.Show("Автозапуск удалён. Драйвер PawnIO оставлен для других приложений. Папку модуля можно удалить: " + Path.GetDirectoryName(previous), Title);
+            Msg("Автозапуск удалён. Драйвер PawnIO оставлен для других приложений. Папку модуля можно удалить: " + Path.GetDirectoryName(previous));
             return 2;
         }
         EnsureDriver();
@@ -141,12 +149,12 @@ static class Program
             if (HasFreshSample())
             {
                 TryDeleteOldFolder(previous);
-                if (!automatic) MessageBox.Show("Датчик работает. В Smooth Orbit выбери «Температура ЦП» → «Везде» или «В плашке»." + cleanup, Title);
+                if (!automatic) Msg("Датчик работает. В Smooth Orbit выбери «Температура ЦП» → «Везде» или «В плашке»." + cleanup);
                 return 0;
             }
         }
         TryDeleteOldFolder(previous);
-        if (!automatic) MessageBox.Show("Модуль установлен, но данных пока нет. Проверь PawnIO, перезагрузку и поддержку процессора. Для удаления снова запусти CPU Temp.", Title);
+        if (!automatic) Msg("Модуль установлен, но данных пока нет. Проверь PawnIO, перезагрузку и поддержку процессора. Для удаления снова запусти CPU Temp.");
         return 0;
     }
 
@@ -262,7 +270,7 @@ static class Program
             EnsureDriverRunning(throwOnFail: false);
             var q = RunSc("query", "PawnIO");
             if (q.ExitCode != 0 || !IsServiceRunning(q.Output)) WriteStatus("reboot_required");
-            MessageBox.Show("Для завершения установки PawnIO перезагрузи компьютер.", Title);
+            Msg("Для завершения установки PawnIO перезагрузи компьютер.");
             return;
         }
         if (setup.ExitCode != 0 || Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\PawnIO") == null)
@@ -306,19 +314,13 @@ static class Program
 
     static float SelectCpuTemp(Computer computer, ref Computer mobo, out string summary)
     {
-        var seen = new List<string>();
-        var list = new List<(string Name, float? Value)>();
+        var list = new List<(string Name, float? Value)>(8);
         foreach (var cpu in computer.Hardware.Where(h => h.HardwareType == HardwareType.Cpu))
         {
             cpu.Update();
             foreach (var sensor in cpu.Sensors)
-            {
                 if (sensor.SensorType == SensorType.Temperature)
-                {
                     list.Add((sensor.Name, sensor.Value));
-                    if (seen.Count < 4) seen.Add($"{sensor.Name}={sensor.Value?.ToString("0.#") ?? "null"}");
-                }
-            }
         }
         float peak = PickCpuTemp(list);
         if (peak > 0)
@@ -355,7 +357,7 @@ static class Program
                         mbPeak = Math.Max(mbPeak, t);
             }
         }
-        summary = mbPeak > 0 ? "ok" : (seen.Count > 0 ? string.Join(",", seen) : "none");
+        summary = mbPeak > 0 ? "ok" : (list.Count > 0 ? string.Join(",", list.Take(4).Select(x => $"{x.Name}={x.Value?.ToString("0.#") ?? "null"}")) : "none");
         return mbPeak;
     }
 

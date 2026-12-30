@@ -41,6 +41,8 @@ pub fn run(args: &[String]) -> Result<()> {
         if name == "widget-ai" && has("installed-icons") {
             st.apps = os::apps::installed();
         }
+        st.files_advanced = has("advanced");
+        st.taskmgr_advanced = has("advanced");
         if name=="settings-battery" {
             st.devices.saved=crate::devices::cells();
             st.devices.merge_halo(&[]);

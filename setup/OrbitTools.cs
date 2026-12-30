@@ -15,8 +15,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nulevka (GPL-3.0)")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 class OrbitTools {
     const string Hash="DE0515C330459CE791E0E2B0AAE92F608192DDE6E4C570EDDA244C777F3CB23D";
@@ -50,7 +50,7 @@ class OrbitTools {
             string zip=offline??Path.Combine(tmp,"incy.zip");
             if(offline==null){
                 using(var web=new WebClient()){
-                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.5.0";
+                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.6.0";
                     web.DownloadFile(Url,zip);
                 }
             }
@@ -121,42 +121,79 @@ class OrbitTools {
         }
         return Path.Combine(dir,"Everything.exe");
     }
-    static string FindFilesExe(){
+    static string[] FileExecutables(){
         string baseDir=AppDomain.CurrentDomain.BaseDirectory;
-        string[] paths=new[]{
+        return new[]{
             Path.Combine(baseDir,@"Files\current\OrbitFiles.exe"),
             Path.Combine(baseDir,@"Files\current\rustyfiles.exe"),
             Path.Combine(baseDir,@"Files\OrbitFiles.exe"),
             Path.Combine(baseDir,@"Files\rustyfiles.exe")
         };
-        foreach(var p in paths){if(File.Exists(p))return p;}
-        return null;
     }
+    static string FileCommand(string exe){return "\""+exe+"\" \"%1\"";}
+    static bool IsFileCommand(object value){
+        foreach(var path in FileExecutables())
+            if(String.Equals(value as string,FileCommand(path),StringComparison.OrdinalIgnoreCase))return true;
+        return false;
+    }
+    [System.Runtime.InteropServices.DllImport("shell32.dll")]
+    static extern void SHChangeNotify(uint eventId,uint flags,IntPtr item1,IntPtr item2);
     static void SetFilesDefault(bool enable){
-        string[] keys=new[]{
-            @"Software\Classes\Directory\shell\open\command",
-            @"Software\Classes\Folder\shell\open\command"
-        };
-        if(enable){
-            string exe=FindFilesExe();
-            if(exe==null)throw new IOException("Модуль файлового менеджера не установлен.");
-            string cmd="\""+exe+"\" \"%1\"";
-            foreach(var k in keys){
-                using(var key=Registry.CurrentUser.CreateSubKey(k,true))
-                    key.SetValue("",cmd);
-            }
-        } else {
-            string marker=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Files")).ToLowerInvariant();
-            foreach(var k in keys){
-                using(var key=Registry.CurrentUser.OpenSubKey(k,true)){
-                    if(key==null)continue;
-                    string val=key.GetValue("") as string;
-                    if(val!=null && val.ToLowerInvariant().Contains(marker)){
-                        Registry.CurrentUser.DeleteSubKeyTree(k,false);
+        const string shell=@"Software\Classes\Directory\shell";
+        const string verb="SmoothOrbit.Files";
+        const string action=shell+@"\"+verb;
+        const string command=action+@"\command";
+        // Never overwrite another app's open command or the handler of virtual folders.
+        using(var sh=Registry.CurrentUser.CreateSubKey(shell,true)){
+            object current=sh.GetValue("",null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+            bool active=String.Equals(current as string,verb,StringComparison.OrdinalIgnoreCase);
+            if(enable){
+                string exe=Array.Find(FileExecutables(),File.Exists);
+                if(exe==null)throw new IOException("Модуль файлового менеджера не установлен.");
+                if(current!=null && sh.GetValueKind("")!=RegistryValueKind.String)
+                    throw new IOException("Не удалось сохранить прежний способ открытия папок.");
+                using(var cmd=Registry.CurrentUser.CreateSubKey(command,true)){
+                    object old=cmd.GetValue("");
+                    if((old!=null && !IsFileCommand(old)) || cmd.GetValue("DelegateExecute")!=null)
+                        throw new IOException("Команда открытия папок занята другим приложением.");
+                    cmd.SetValue("",FileCommand(exe));
+                }
+                using(var key=Registry.CurrentUser.OpenSubKey(action,true)){
+                    if(!active){
+                        if(current==null)key.DeleteValue("PreviousVerb",false);
+                        else key.SetValue("PreviousVerb",current);
                     }
+                    key.SetValue("","Orbit Files");
+                }
+                sh.SetValue("",verb);
+            } else {
+                using(var key=Registry.CurrentUser.OpenSubKey(action,true))
+                using(var cmd=Registry.CurrentUser.OpenSubKey(command,true)){
+                    if(key!=null && cmd!=null && IsFileCommand(cmd.GetValue(""))){
+                        if(active){
+                            var old=key.GetValue("PreviousVerb") as string;
+                            if(old==null)sh.DeleteValue("",false);
+                            else sh.SetValue("",old);
+                        }
+                        cmd.DeleteValue("",false);
+                        key.DeleteValue("PreviousVerb",false);
+                        if((key.GetValue("") as string)=="Orbit Files")key.DeleteValue("",false);
+                    }
+                }
+                foreach(var path in new[]{command,action}){
+                    bool empty;
+                    using(var key=Registry.CurrentUser.OpenSubKey(path))
+                        empty=key!=null && key.ValueCount==0 && key.SubKeyCount==0;
+                    if(empty)Registry.CurrentUser.DeleteSubKey(path,false);
                 }
             }
         }
+        // Migrate only the exact legacy commands written by this installation.
+        foreach(var path in new[]{shell+@"\open\command",@"Software\Classes\Folder\shell\open\command"}){
+            using(var key=Registry.CurrentUser.OpenSubKey(path,true))
+                if(key!=null && IsFileCommand(key.GetValue("")))key.DeleteValue("",false);
+        }
+        SHChangeNotify(0x08000000,0,IntPtr.Zero,IntPtr.Zero);
     }
     static void PasteFile(string directory){
         if(!Path.IsPathRooted(directory)||!Directory.Exists(directory))throw new IOException("Выбери папку.");

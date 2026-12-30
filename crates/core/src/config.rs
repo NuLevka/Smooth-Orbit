@@ -288,9 +288,6 @@ pub struct Bar {
     /// Preload File manager in the background via Task Scheduler at sign-in.
     #[serde(default = "default_true")]
     pub files_preload: bool,
-    /// Sync Orbit theme, accent, backdrop and language into the File manager.
-    #[serde(default = "default_true")]
-    pub files_sync_look: bool,
     /// Redirect Explorer windows opened by other apps into the File manager.
     #[serde(default = "default_true")]
     pub files_catch_explorer: bool,
@@ -313,11 +310,8 @@ pub struct Bar {
     /// Use the optional Task Manager module for Ctrl+Shift+Esc and menus.
     pub replace_taskmgr: bool,
     /// Preload Task Manager in the background via Task Scheduler at sign-in.
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub taskmgr_preload: bool,
-    /// Sync Orbit theme and language into the Task Manager.
-    #[serde(default = "default_true")]
-    pub taskmgr_sync_look: bool,
     #[serde(default = "default_true")]
     pub taskmgr_history: bool,
     #[serde(default = "default_true")]
@@ -549,6 +543,8 @@ pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
+    /// Leave out what looks like a key, a token or a private key.
+    pub skip_secrets: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -645,7 +641,6 @@ impl Default for Bar {
             replace_explorer: true,
             files_default: false,
             files_preload: true,
-            files_sync_look: true,
             files_catch_explorer: true,
             files_view: default_files_view(),
             files_preview: true,
@@ -655,8 +650,7 @@ impl Default for Bar {
             files_browse_archives: true,
             files_git: true,
             replace_taskmgr: true,
-            taskmgr_preload: true,
-            taskmgr_sync_look: true,
+            taskmgr_preload: false,
             taskmgr_history: true,
             taskmgr_hw_accel: true,
             taskmgr_interval: default_taskmgr_interval(),
@@ -707,7 +701,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true }
     }
 }
 
@@ -725,6 +719,21 @@ impl Ai {
         }
     }
 }
+/// How a tray icon without a GUID is remembered: by its owner and small numeric UID. Large UIDs are
+/// often window handles or memory addresses that change on every restart.
+pub fn tray_key(owner: &str, number: u32) -> String {
+    if number > 0xFFFF {
+        format!("{owner}:any")
+    } else {
+        format!("{owner}:{number}")
+    }
+}
+
+fn lasting_tray_key(key: &str) -> String {
+    let named = !key.starts_with("guid:");
+    key.rsplit_once(':').filter(|_| named).and_then(|(owner, n)| Some(tray_key(owner, n.parse().ok()?))).unwrap_or_else(|| key.into())
+}
+
 impl Config {
     /// One bad value must not throw away the whole file, so each section is read on its own.
     pub fn parse(text: &str) -> Config {
@@ -786,6 +795,8 @@ impl Config {
     }
     pub fn repair(&mut self) {
         self.bar.receive_files &= self.bar.localsend;
+        let mut tray_seen = std::collections::HashSet::new();
+        self.bar.tray_pins = self.bar.tray_pins.iter().map(|k| lasting_tray_key(k)).filter(|k| tray_seen.insert(k.clone())).collect();
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
@@ -916,6 +927,17 @@ mod tests {
         assert_eq!(saved.bar.positions, c.bar.positions);
     }
 
+    #[test]
+    fn a_tray_icon_is_known_again_after_a_restart() {
+        assert_eq!(tray_key("app:chat", 1), "app:chat:1");
+        assert_eq!(tray_key("app:chat", 0xFFFF), "app:chat:65535");
+        assert_eq!(tray_key("app:synth", 0x000A_04D2), tray_key("app:synth", 0x0021_0B3C));
+        let c = Config::parse(
+            r#"[bar]
+            tray_pins = ["app:synth:656594", "app:chat:1", "guid:00000000000000000000000000656594", "app:synth:2165564"]"#,
+        );
+        assert_eq!(c.bar.tray_pins, ["app:synth:any", "app:chat:1", "guid:00000000000000000000000000656594"]);
+    }
     #[test]
     fn tray_pins_keep_their_order_and_their_place_on_the_bar() {
         let mut c = Config::parse("[bar]\norder = [\"status\", \"pill\", \"apps\"]");

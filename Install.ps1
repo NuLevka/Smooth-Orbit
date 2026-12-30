@@ -181,7 +181,7 @@ function Stop-OrbitDirProcesses($dir,$liveExe){
         Start-Sleep -Milliseconds 250
     }
     foreach($proc in Get-OrbitDirProcesses $dir){
-        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+        Stop-Process -InputObject $proc -Force -ErrorAction SilentlyContinue
     }
     for($i=0;$i -lt 20;$i++){
         if((Get-OrbitDirProcesses $dir).Count -eq 0){return}
@@ -226,7 +226,7 @@ function Expand-OrbitPack($packName,$destination) {
     $download=!(Test-Path -LiteralPath $file)
     if($download){
         $file=Join-Path $stage $zipName
-        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.5.0/$zipName"
+        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.6.0/$zipName"
         Write-Output "Downloading $zipName for Smooth Orbit"
         $client=New-Object Net.WebClient
         try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}
@@ -299,6 +299,7 @@ if(!$Update -or !$hadConfig){
     $settings=Set-SectionSetting $settings 'bar' 'show_converter' ([bool]$selected['Converter'])
     $settings=Set-SectionSetting $settings 'bar' 'conversion_media' ([bool]$selected['Converter'])
     $settings=Set-SectionSetting $settings 'search' 'everything' ([bool]$selected['Search'])
+    $settings=Set-SectionSetting $settings 'bar' 'files_default' ([bool]$selected['Files'])
     $settings=Set-SectionSetting $settings 'bar' 'replace_explorer' ([bool]$selected['Files'])
     $settings=Set-SectionSetting $settings 'bar' 'replace_taskmgr' ([bool]$selected['TaskManager'])
     if($selectedWidgets -ne $null){
@@ -350,6 +351,17 @@ if(Test-Path -LiteralPath $installDir){
 }
 try {
     Move-Item -LiteralPath $stage -Destination $installDir
+    # Keep the portable profile across updates, including when Files is temporarily deselected.
+    $oldData=Join-Path $backup 'Files\data'
+    if(Test-Path -LiteralPath $oldData -PathType Container){
+        $newFiles=Join-Path $installDir 'Files'
+        $null=New-Item -ItemType Directory -Force -Path $newFiles
+        Copy-Item -LiteralPath $oldData -Destination $newFiles -Recurse -Force
+    }
+    if(!$TestFolder -and !$selected['Files'] -and (Test-Path -LiteralPath (Join-Path $backup 'Files'))){
+        $helper=Start-Process -FilePath (Join-Path $installDir 'OrbitTools.exe') -ArgumentList 'files-default-off' -WindowStyle Hidden -Wait -PassThru
+        if($helper.ExitCode -ne 0){throw 'Не удалось восстановить открытие папок Windows.'}
+    }
     if($withVpn -and !$Update){[IO.File]::WriteAllText($vpnPath,$incyPath,$utf)}
     if(!$hadConfig -or $raw -cne $settings){[IO.File]::WriteAllText($config,$settings,$utf)}
     if($TestFolder){Write-Output "Staged $edition";exit 0}

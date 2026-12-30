@@ -46,20 +46,21 @@ pub struct Cargo {
 
 /// Which island a panel grows out of, if it does.
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
-    if st.cfg.bar.floating_panels {
+    if matches!(w, What::Start) || st.cfg.bar.floating_panels {
         None
     } else {
         panel_owner(w)
     }
 }
 
-/// The island that normally expands, even when the panel is set to float.
+/// The island that normally owns a panel, even when the panel floats above its button.
 pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
+        What::Start => Some(Island::Apps),
         What::Parcel => Some(Island::Files),
         What::Convert => Some(Island::Convert),
         What::Clips | What::Shot => Some(Island::Stash),
-        What::Player | What::Start | What::Code => Some(Island::Pill),
+        What::Player | What::Code => Some(Island::Pill),
         What::Home | What::Quick(_) => Some(Island::Status),
         _ => None,
     }
@@ -387,18 +388,30 @@ impl Overlay {
 
         // What floats: at most one popover, one sheet, one menu, one tooltip.
         let floating = |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| grown.is_none() && in_the_middle(&p.what) == sheet);
-        let apps = places.iter().find(|i| i.0 == Island::Apps && st.cfg.bar.magnify).map(|i| i.1);
+        let apps_rect = places.iter().find(|i| i.0 == Island::Apps).map(|i| i.1);
+        let apps = apps_rect.filter(|_| st.cfg.bar.magnify);
+        let start_anchor = apps_rect.map(|ar| {
+            self.surface(Slot::Bar(Island::Apps))
+                .and_then(|s| s.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(What::Start))).map(|b| b.r.offset(ar.x, ar.y)))
+                .unwrap_or_else(|| views::bar::start_button_rect(st, ar))
+        });
         let settings_origin = self.settings_origin;
+        let anchor_of = |p: &Panel| match &p.what {
+            What::Start => start_anchor.unwrap_or(p.from),
+            _ => p.from,
+        };
         let rect_of = |p: &Panel| {
             let s = views::size(st, &sh, cx.ctx, &p.what);
+            let from = anchor_of(p);
             match &p.what {
                 What::Settings(_) => layout::settings_rect(cx.ctx, s, settings_origin),
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
-                What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
+                What::Menu(_) => layout::at(st, cx.ctx, from.x, from.y, s),
                 // Magnified apps reach above the bar.
-                What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
-                _ => layout::above(st, cx.ctx, p.from, s, 10.0),
+                What::Tip(_) => layout::above(st, cx.ctx, from, s, if apps.is_some_and(|a| a.contains(from.cx(), from.cy())) { 19.0 } else { 9.0 }),
+                What::Start => layout::popover(st, cx.ctx, from, s),
+                w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, from, s),
+                _ => layout::above(st, cx.ctx, from, s, 10.0),
             }
         };
         let slots = [(&mut self.pop, floating(&panel, false), edge), (&mut self.sheet, floating(&panel, true), (0.5, 0.5)), (&mut self.menu, menu, (0.0, 0.0)), (&mut self.tip, tip, edge)];
@@ -411,14 +424,16 @@ impl Overlay {
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
+                    let from = anchor_of(&p);
                     let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                     let at = match &p.what {
-                        What::Menu(_) => (p.from.x, p.from.y),
+                        What::Menu(_) => (from.x, from.y),
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
-                        _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),
+                        _ => (from.cx(), if bottom { r.bottom() } else { r.y }),
                     };
-                    let time = if p.what == What::Switcher { motion.popover().mul_f32(0.6) } else { motion.popover() };
+                    // Alt+Tab has waited already, and somebody is waiting for it.
+                    let time = if p.what == What::Switcher { motion.popover().mul_f32(0.4) } else { motion.popover() };
                     s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time)?;
                     *slot = Some(s);
                 }
@@ -888,11 +903,43 @@ mod tests {
         let mut st = State::new(Default::default(), look);
         for floating in [false, true, false] {
             st.cfg.bar.floating_panels = floating;
-            for what in [What::Start, What::Player, What::Clips, What::Code, What::Shot] {
+            assert_eq!(grows_from(&st, &What::Start), None);
+            assert_eq!(panel_owner(&What::Start), Some(Island::Apps));
+            for what in [What::Player, What::Clips, What::Code, What::Shot] {
                 assert_eq!(grows_from(&st, &what), (!floating).then_some(if matches!(what,What::Clips|What::Shot){Island::Stash}else{Island::Pill}));
             }
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
+        }
+    }
+    #[test]
+    fn start_opens_anchored_to_windows_button_without_hiding_islands() {
+        let sh = smooth_compose::Gfx::fonts().unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, russian: false, accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.cfg.bar.floating_panels = false;
+        st.cfg.bar.order = vec![Island::Pill, Island::Memory, Island::Cpu, Island::Apps, Island::Ai, Island::Status];
+        st.tasks = (0..6)
+            .map(|k| smooth_core::tasks::Task { id: format!("app:{k}"), windows: vec![k as isize + 1], pinned: true })
+            .collect();
+        for edge in [Edge::Bottom, Edge::Top] {
+            st.cfg.bar.edge = edge;
+            for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+                let mut ctx = Ctx { apps: 0, monitor: 0, w, h };
+                assert_eq!(grows_from(&st, &What::Start), None);
+                let row = layout::islands(&st, &sh, &mut ctx, None);
+                let apps_rect = row.iter().find(|p| p.0 == Island::Apps).unwrap().1;
+                let btn = views::bar::start_button_rect(&st, apps_rect);
+                assert!(btn.x >= apps_rect.x && btn.right() <= apps_rect.right());
+                let pop = layout::popover(&st, ctx, btn, (640.0, 560.0));
+                assert!((pop.cx() - btn.cx()).abs() < 0.51, "pop={} btn={} on {w}x{h} {edge:?}", pop.cx(), btn.cx());
+                for (_, r) in &row {
+                    match edge {
+                        Edge::Bottom => assert!(pop.bottom() + 9.9 <= r.y),
+                        Edge::Top => assert!(pop.y + 0.1 >= r.bottom() + 10.0),
+                    }
+                }
+            }
         }
     }
     #[test]

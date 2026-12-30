@@ -64,16 +64,17 @@ pub fn autostart() -> bool {
 pub fn set_warmup_task(name: &str, exe: &Path, args: &str, on: bool) -> Result<(), String> {
     if !on {
         let script = format!(
-            "Unregister-ScheduledTask -TaskName '{}' -Confirm:$false -ErrorAction SilentlyContinue",
+            "$task=Get-ScheduledTask -TaskName '{}' -ErrorAction SilentlyContinue; if ($task) {{ $task | Unregister-ScheduledTask -Confirm:$false -ErrorAction Stop }}; exit 0",
             name.replace('\'', "''")
         );
-        let _ = Command::new("powershell.exe")
+        let status = Command::new("powershell.exe")
             .args(["-NoProfile", "-Command", &script])
             .creation_flags(CREATE_NO_WINDOW.0)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status();
+            .status().map_err(|e| e.to_string())?;
+        if !status.success() { return Err("Failed to remove scheduled task".into()); }
         return Ok(());
     }
     if !exe.is_file() {
@@ -217,6 +218,13 @@ pub fn uninstall() -> Done {
     std::thread::sleep(Duration::from_millis(1500));
     taskbar::restore();
     let _ = claude_undo();
+    if crate::modules::tools_exe().is_some() || crate::modules::files_exe().is_some() {
+        crate::modules::set_files_default(false).map_err(wrong)?;
+    }
+    set_warmup_task(crate::module_sync::FILES_TASK, Path::new(""), "", false).map_err(wrong)?;
+    set_warmup_task(crate::module_sync::TASKMGR_TASK, Path::new(""), "", false).map_err(wrong)?;
+    crate::modules::stop_processes_in(&home().join("Files"), &["OrbitFiles", "rustyfiles", "directlook", "rustyfiles-shellguard"]).map_err(wrong)?;
+    crate::modules::stop_processes_in(&home().join("TaskManager"), &["OrbitTaskManager", "Argus"]).map_err(wrong)?;
     set_autostart(false)?;
     let _ = std::fs::remove_file(shortcut());
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);

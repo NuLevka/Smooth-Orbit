@@ -13,10 +13,6 @@ from urllib.request import urlopen
 SYNC_URL = 'https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-windows-amd64-v2.2.0.zip'
 SYNC_SHA = 'b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315'
 SYNC_DIR = 'syncthing-windows-amd64-v2.2.0'
-RF_URL = 'https://github.com/gelenmedya/rustyfiles/releases/download/v1.3.5/rustyfiles-win-Portable.zip'
-RF_SHA = '36dd7a4bacb038250134dc4ae70440381e5509d9f772e8ca731f799dfd6b97da'
-ARGUS_URL = 'https://github.com/Ray-lea/Argus/releases/download/v0.10.1/Argus_0.10.1_x64.exe'
-ARGUS_SHA = '812d1f60254ccd0c14a24a18b55605aa0f109dde2b6a08b99feb15e0d8238a54'
 
 ROOT = Path(__file__).resolve().parent
 COMMON = [
@@ -56,6 +52,8 @@ def prepare_tools(binaries):
 
 
 def build_packs(binaries, base, out, files_dir=None, taskmgr_dir=None):
+    if files_dir is None or taskmgr_dir is None:
+        raise ValueError("Both --files-dir and --taskmgr-dir must contain patched Orbit builds")
     packs = {}
 
     transfer = out / 'Orbit-Transfer.zip'
@@ -112,68 +110,28 @@ def build_packs(binaries, base, out, files_dir=None, taskmgr_dir=None):
     packs['Orbit-Sync.zip'] = sync_pack
 
     rf_pack = out / 'Orbit-Files.zip'
-    if files_dir is not None:
-        src_files = files_dir / 'Files' if (files_dir / 'Files').is_dir() else files_dir
-        if not (src_files / 'current' / 'OrbitFiles.exe').is_file() or not (src_files / '.portable').is_file():
-            raise RuntimeError(f'Missing stripped OrbitFiles.exe or .portable in {src_files}')
-        with ZipFile(rf_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
-            for file in sorted(src_files.rglob('*')):
-                if not file.is_file():
-                    continue
-                rel = file.relative_to(src_files).as_posix()
-                if rel.lower().split('/')[-1] in ('update.exe', 'rustyfiles-shellguard.exe', 'rustyfiles-launcher.exe'):
-                    continue
-                z.write(file, 'Files/' + rel)
-    else:
-        rf_src = base / 'rustyfiles-win-Portable.zip'
-        with urlopen(RF_URL, timeout=180) as response, rf_src.open('wb') as target:
-            shutil.copyfileobj(response, target)
-        if digest(rf_src) != RF_SHA:
-            raise RuntimeError('RustyFiles checksum mismatch')
-        with tempfile.TemporaryDirectory() as work:
-            tmp = Path(work)
-            with ZipFile(rf_src) as z:
-                z.extractall(tmp)
-            with ZipFile(rf_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
-                for file in sorted(tmp.rglob('*')):
-                    if not file.is_file():
-                        continue
-                    rel = file.relative_to(tmp).as_posix()
-                    leaf = rel.lower().split('/')[-1]
-                    if leaf in ('update.exe', 'rustyfiles-shellguard.exe', 'rustyfiles-launcher.exe'):
-                        continue
-                    if rel.lower() == 'current/rustyfiles.exe':
-                        z.write(file, 'Files/current/OrbitFiles.exe')
-                    else:
-                        z.write(file, 'Files/' + rel)
+    src_files = files_dir / 'Files' if (files_dir / 'Files').is_dir() else files_dir
+    if not (src_files / 'current' / 'OrbitFiles.exe').is_file() or not (src_files / '.portable').is_file():
+        raise RuntimeError(f'Missing stripped OrbitFiles.exe or .portable in {src_files}')
+    with ZipFile(rf_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
+        for file in sorted(src_files.rglob('*')):
+            if not file.is_file():
+                continue
+            rel = file.relative_to(src_files).as_posix()
+            if rel.lower().startswith('data/') or rel.lower().split('/')[-1] in ('update.exe', 'rustyfiles-shellguard.exe', 'rustyfiles-launcher.exe'):
+                continue
+            z.write(file, 'Files/' + rel)
     packs['Orbit-Files.zip'] = rf_pack
 
     argus_pack = out / 'Orbit-TaskManager.zip'
-    if taskmgr_dir is not None:
-        src_tm = taskmgr_dir / 'TaskManager' if (taskmgr_dir / 'TaskManager').is_dir() else taskmgr_dir
-        exe = src_tm / 'OrbitTaskManager.exe'
-        lic = src_tm / 'LICENSE-AGPL-3.0.txt'
-        if not exe.is_file() or not lic.is_file():
-            raise RuntimeError(f'Missing stripped OrbitTaskManager.exe or LICENSE-AGPL-3.0.txt in {src_tm}')
-        with ZipFile(argus_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
-            z.write(exe, 'TaskManager/OrbitTaskManager.exe')
-            z.write(lic, 'TaskManager/LICENSE-AGPL-3.0.txt')
-    else:
-        argus_src = base / 'Argus_0.10.1_x64.exe'
-        with urlopen(ARGUS_URL, timeout=180) as response, argus_src.open('wb') as target:
-            shutil.copyfileobj(response, target)
-        if digest(argus_src) != ARGUS_SHA:
-            raise RuntimeError('Argus checksum mismatch')
-        argus_notice = (
-            'Argus v0.10.1\n'
-            'License: AGPL-3.0-or-later\n'
-            'Upstream source: https://github.com/Ray-lea/Argus/tree/v0.10.1\n'
-            'Official binary: https://github.com/Ray-lea/Argus/releases/tag/v0.10.1\n'
-            'Packaged for Smooth Orbit.\n'
-        ).encode('utf-8')
-        with ZipFile(argus_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
-            z.write(argus_src, 'TaskManager/OrbitTaskManager.exe')
-            z.writestr('TaskManager/LICENSE-AGPL-3.0.txt', argus_notice)
+    src_tm = taskmgr_dir / 'TaskManager' if (taskmgr_dir / 'TaskManager').is_dir() else taskmgr_dir
+    exe = src_tm / 'OrbitTaskManager.exe'
+    lic = src_tm / 'LICENSE-AGPL-3.0.txt'
+    if not exe.is_file() or not lic.is_file():
+        raise RuntimeError(f'Missing stripped OrbitTaskManager.exe or LICENSE-AGPL-3.0.txt in {src_tm}')
+    with ZipFile(argus_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
+        z.write(exe, 'TaskManager/OrbitTaskManager.exe')
+        z.write(lic, 'TaskManager/LICENSE-AGPL-3.0.txt')
     packs['Orbit-TaskManager.zip'] = argus_pack
 
     for name, path in packs.items():
@@ -223,6 +181,8 @@ if __name__ == '__main__':
     parser.add_argument('--files-dir', type=Path, default=Path(os.environ['ORBIT_FILES_DIR']) if os.environ.get('ORBIT_FILES_DIR') else None)
     parser.add_argument('--taskmgr-dir', type=Path, default=Path(os.environ['ORBIT_TASKMGR_DIR']) if os.environ.get('ORBIT_TASKMGR_DIR') else None)
     args = parser.parse_args()
+    if args.files_dir is None or args.taskmgr_dir is None:
+        parser.error("Provide --files-dir and --taskmgr-dir with patched Orbit builds")
     args.out.mkdir(parents=True, exist_ok=True)
     prepare_tools(args.bin)
     base = args.out.parent

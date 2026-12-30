@@ -13,9 +13,12 @@ gh attestation verify Smooth-Orbit-Setup.exe --repo NuLevka/Smooth-Orbit
 gh attestation verify Smooth-Orbit-Core.zip --repo NuLevka/Smooth-Orbit
 gh attestation verify Orbit-Transfer.zip --repo NuLevka/Smooth-Orbit
 gh attestation verify Orbit-Search.zip --repo NuLevka/Smooth-Orbit
-gh attestation verify Orbit-Engine.zip --repo NuLevka/Smooth-Orbit
+gh attestation verify Orbit-Battery.zip --repo NuLevka/Smooth-Orbit
+gh attestation verify Orbit-Converter.zip --repo NuLevka/Smooth-Orbit
 gh attestation verify Orbit-CpuTemp.zip --repo NuLevka/Smooth-Orbit
 gh attestation verify Orbit-Sync.zip --repo NuLevka/Smooth-Orbit
+gh attestation verify Orbit-Files.zip --repo NuLevka/Smooth-Orbit
+gh attestation verify Orbit-TaskManager.zip --repo NuLevka/Smooth-Orbit
 ```
 
 ## Code Signing (SignPath Foundation)
@@ -26,9 +29,12 @@ gh attestation verify Orbit-Sync.zip --repo NuLevka/Smooth-Orbit
 
 - `smooth.exe` — оболочка панели (Rust / MSVC);
 - `OrbitTools.exe` — вспомогательная утилита (.NET Framework);
-- `CPU-Temp.exe` — установщик датчика CPU (.NET Framework);
+- `CPU-Temp.exe` — установщик датчика CPU (.NET Framework / .NET 10 без WinForms);
 - `Silky\send.exe` — модуль локальной передачи файлов (Go);
-- `Silky\Silky.dll` — мост батареи, конвертера и предпросмотра (.NET 10).
+- `Silky\Battery\OrbitBattery.dll` — модуль заряда устройств и серверов (.NET 10);
+- `Silky\Convert\OrbitConvert.dll` — модуль конвертера и PDF-обложек (.NET 10);
+- `Files\current\OrbitFiles.exe` — файловый менеджер Orbit (Rust / MSVC);
+- `TaskManager\OrbitTaskManager.exe` — диспетчер задач Orbit (Rust / MSVC).
 
 Сторонние бинарные файлы включены неизменёнными с проверкой SHA-256: `Everything.exe` (подпись voidtools), `PawnIO_setup.exe` (подпись автора), `ffmpeg.exe`, `hidapi.dll`, `syncthing.exe`.
 

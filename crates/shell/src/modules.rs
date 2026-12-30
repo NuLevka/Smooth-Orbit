@@ -8,9 +8,17 @@ use crate::updater::{
 use smooth_platform::util;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows::core::PWSTR;
+use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+};
 
 const MAX_PACK_BYTES: usize = 200 << 20;
 const MAX_SUMS_BYTES: usize = 1 << 20;
@@ -67,11 +75,23 @@ pub fn taskmgr_exe() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
+pub fn set_files_default(enabled: bool) -> Result<(), String> {
+    let tools = tools_exe().ok_or("Missing OrbitTools.exe")?;
+    let status = Command::new(tools)
+        .arg(if enabled { "files-default-on" } else { "files-default-off" })
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .status().map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err("Could not change the default folder handler".into());
+    }
+    Ok(())
+}
+
 /// Open a folder using the Orbit File manager module when enabled, or Windows Explorer otherwise.
-pub fn open_folder(path: Option<&Path>, cfg: &smooth_core::config::Config) {
+pub fn open_folder(path: Option<&Path>, cfg: &smooth_core::config::Config, accent_hex: &str) {
     if cfg.bar.replace_explorer {
         if let Some(exe) = files_exe() {
-            let _ = crate::module_sync::sync_files(cfg, "");
+            let _ = crate::module_sync::sync_files(cfg, accent_hex);
             let mut cmd = Command::new(exe);
             if let Some(p) = path {
                 cmd.arg(p);
@@ -89,10 +109,10 @@ pub fn open_folder(path: Option<&Path>, cfg: &smooth_core::config::Config) {
 }
 
 /// Reveal a file inside Orbit File manager when enabled (opening its parent folder), or Explorer `/select`.
-pub fn reveal_in_files(path: &str, cfg: &smooth_core::config::Config) {
+pub fn reveal_in_files(path: &str, cfg: &smooth_core::config::Config, accent_hex: &str) {
     if cfg.bar.replace_explorer {
         if let Some(exe) = files_exe() {
-            let _ = crate::module_sync::sync_files(cfg, "");
+            let _ = crate::module_sync::sync_files(cfg, accent_hex);
             let p = Path::new(path);
             let target = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
             if Command::new(exe).arg(target).spawn().is_ok() {
@@ -104,10 +124,10 @@ pub fn reveal_in_files(path: &str, cfg: &smooth_core::config::Config) {
 }
 
 /// Open Task Manager using the Orbit Task Manager module when enabled, or Windows `taskmgr.exe` otherwise.
-pub fn open_task_manager(cfg: &smooth_core::config::Config) {
+pub fn open_task_manager(cfg: &smooth_core::config::Config, accent_hex: &str) {
     if cfg.bar.replace_taskmgr {
         if let Some(exe) = taskmgr_exe() {
-            let _ = crate::module_sync::sync_taskmgr(cfg);
+            let _ = crate::module_sync::sync_taskmgr(cfg, accent_hex);
             if Command::new(exe).spawn().is_ok() {
                 return;
             }
@@ -167,12 +187,12 @@ impl ModulePack {
         match self {
             ModulePack::Transfer => 3,
             ModulePack::Search => 2,
-            ModulePack::Battery => 45,
-            ModulePack::Converter => 95,
-            ModulePack::CpuTemp => 26,
-            ModulePack::Sync => 15,
-            ModulePack::Files => 45,
-            ModulePack::TaskManager => 42,
+            ModulePack::Battery => 52,
+            ModulePack::Converter => 100,
+            ModulePack::CpuTemp => 39,
+            ModulePack::Sync => 14,
+            ModulePack::Files => 42,
+            ModulePack::TaskManager => 19,
         }
     }
 
@@ -180,9 +200,9 @@ impl ModulePack {
         match self {
             ModulePack::Transfer => 8,
             ModulePack::Search => 3,
-            ModulePack::Battery => 110,
-            ModulePack::Converter => 220,
-            ModulePack::CpuTemp => 55,
+            ModulePack::Battery => 128,
+            ModulePack::Converter => 250,
+            ModulePack::CpuTemp => 82,
             ModulePack::Sync => 28,
             ModulePack::Files => 110,
             ModulePack::TaskManager => 45,
@@ -254,27 +274,129 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn stop_processes_in(dir: &Path, names: &[&str]) {
-    let prefix = dir.to_string_lossy().replace('\'', "''");
-    let list = names
-        .iter()
-        .map(|n| format!("'{n}'"))
-        .collect::<Vec<_>>()
-        .join(",");
-    let script = format!(
-        "$p=[IO.Path]::GetFullPath('{prefix}').TrimEnd('\\')+'\\';\
-         Get-Process -Name @({list}) -ErrorAction SilentlyContinue | Where-Object {{\
-           try {{ $_.Path -and [IO.Path]::GetFullPath($_.Path).StartsWith($p,[StringComparison]::OrdinalIgnoreCase) }} catch {{ $false }}\
-         }} | Stop-Process -Force -ErrorAction SilentlyContinue"
-    );
-    let _ = Command::new("powershell.exe")
-        .args(["-NoProfile", "-Command", &script])
-        .creation_flags(CREATE_NO_WINDOW.0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    std::thread::sleep(Duration::from_millis(250));
+fn norm_win_path(path: &Path) -> String {
+    let raw = std::fs::canonicalize(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .replace('/', "\\");
+    let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    stripped.trim_end_matches('\\').to_ascii_lowercase()
+}
+
+pub(crate) fn path_is_inside(candidate: &Path, dir: &Path) -> bool {
+    let d = norm_win_path(dir);
+    let c = norm_win_path(candidate);
+    if d.is_empty() || c.is_empty() {
+        return false;
+    }
+    let prefix = format!("{d}\\");
+    c.starts_with(&prefix)
+}
+
+pub(crate) fn is_exe_running(exe: &Path) -> bool {
+    let target = norm_win_path(exe);
+    if target.is_empty() {
+        return false;
+    }
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return false;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut found = false;
+        let mut more = Process32FirstW(snap, &mut entry).is_ok();
+        while more {
+            let pid = entry.th32ProcessID;
+            if pid > 4 {
+                if let Ok(proc_h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                    let mut buf = [0u16; 1024];
+                    let mut len = buf.len() as u32;
+                    if QueryFullProcessImageNameW(proc_h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok() {
+                        let p = String::from_utf16_lossy(&buf[..len as usize]);
+                        if norm_win_path(Path::new(&p)) == target {
+                            found = true;
+                        }
+                    }
+                    let _ = CloseHandle(proc_h);
+                    if found {
+                        break;
+                    }
+                }
+            }
+            more = Process32NextW(snap, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(snap);
+        found
+    }
+}
+
+pub(crate) fn stop_processes_in(dir: &Path, names: &[&str]) -> Result<(), String> {
+    if !dir.is_dir() || names.is_empty() {
+        return Ok(());
+    }
+    let wanted: Vec<String> = names.iter().map(|n| n.to_ascii_lowercase()).collect();
+    let me = std::process::id();
+    let mut pids = Vec::new();
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return Err("Could not enumerate running processes".into());
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut more = Process32FirstW(snap, &mut entry).is_ok();
+        while more {
+            let pid = entry.th32ProcessID;
+            if pid > 4 && pid != me {
+                let end = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+                let exe_name = String::from_utf16_lossy(&entry.szExeFile[..end]);
+                let stem = exe_name
+                    .strip_suffix(".exe")
+                    .or_else(|| exe_name.strip_suffix(".EXE"))
+                    .unwrap_or(&exe_name)
+                    .to_ascii_lowercase();
+                if wanted.iter().any(|w| w == &stem) {
+                    if let Ok(proc_h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                        let mut buf = [0u16; 1024];
+                        let mut len = buf.len() as u32;
+                        if QueryFullProcessImageNameW(proc_h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok() {
+                            let full = String::from_utf16_lossy(&buf[..len as usize]);
+                            if path_is_inside(Path::new(&full), dir) {
+                                pids.push(pid);
+                            }
+                        }
+                        let _ = CloseHandle(proc_h);
+                    }
+                }
+            }
+            more = Process32NextW(snap, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(snap);
+    }
+
+    for pid in pids {
+        unsafe {
+            let Ok(proc_h) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) else {
+                // Process may have exited between snapshot and OpenProcess.
+                if let Ok(alive) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                    let _ = CloseHandle(alive);
+                    return Err("Close the running module and try again".into());
+                }
+                continue;
+            };
+            let _ = TerminateProcess(proc_h, 1);
+            let wait = WaitForSingleObject(proc_h, 5000);
+            let _ = CloseHandle(proc_h);
+            if wait != WAIT_OBJECT_0 {
+                return Err("Close the running module and try again".into());
+            }
+        }
+    }
+    Ok(())
 }
 
 fn remove_dir_and_empty_parent(target: &Path, parent: &Path) -> Result<(), String> {
@@ -298,7 +420,7 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
             }
             let dst_dir = install_dir.join("Silky");
             std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
-            stop_processes_in(&dst_dir, &["send"]);
+            stop_processes_in(&dst_dir, &["send"])?;
             std::fs::copy(&src, dst_dir.join("send.exe")).map_err(|e| e.to_string())?;
         }
         ModulePack::Search => {
@@ -306,7 +428,7 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
             if !src_dir.join("Everything.exe").is_file() {
                 return Err("Everything.exe not found in archive".into());
             }
-            stop_processes_in(&data_dir.join("Tools").join(EVERYTHING_DIR_NAME), &["Everything"]);
+            stop_processes_in(&data_dir.join("Tools").join(EVERYTHING_DIR_NAME), &["Everything"])?;
             copy_dir_recursive(&src_dir, &install_dir.join("Search"))?;
         }
         ModulePack::CpuTemp => {
@@ -314,7 +436,7 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
             if !src.is_file() {
                 return Err("CPU-Temp.exe not found in archive".into());
             }
-            stop_processes_in(install_dir, &["CPU-Temp"]);
+            stop_processes_in(install_dir, &["CPU-Temp"])?;
             std::fs::copy(&src, install_dir.join("CPU-Temp.exe")).map_err(|e| e.to_string())?;
         }
         ModulePack::Battery => {
@@ -324,7 +446,7 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
             }
             let dst_dir = install_dir.join("Silky").join("Battery");
             std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
-            stop_processes_in(&dst_dir, &["OrbitBattery"]);
+            stop_processes_in(&dst_dir, &["OrbitBattery"])?;
             copy_dir_recursive(&src_dir, &dst_dir)?;
         }
         ModulePack::Converter => {
@@ -334,7 +456,7 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
             }
             let dst_dir = install_dir.join("Silky").join("Convert");
             std::fs::create_dir_all(&dst_dir).map_err(|e| e.to_string())?;
-            stop_processes_in(&dst_dir, &["OrbitConvert", "ffmpeg"]);
+            stop_processes_in(&dst_dir, &["OrbitConvert", "ffmpeg"])?;
             copy_dir_recursive(&src_dir, &dst_dir)?;
         }
         ModulePack::Sync => {
@@ -344,7 +466,7 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
             }
             let tools_dir = data_dir.join("Tools");
             let sync_dst = tools_dir.join(SYNC_DIR_NAME);
-            stop_processes_in(&sync_dst, &["syncthing"]);
+            stop_processes_in(&sync_dst, &["syncthing"])?;
             copy_dir_recursive(&sync_src, &sync_dst)?;
             for doc in ["Syncthing.md", "LAN.txt", "Server.txt"] {
                 let f = extracted.join(doc);
@@ -363,7 +485,7 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
                 return Err("File manager binary not found in archive".into());
             }
             let dst_dir = install_dir.join("Files");
-            stop_processes_in(&dst_dir, &["OrbitFiles", "rustyfiles", "directlook", "rustyfiles-shellguard"]);
+            stop_processes_in(&dst_dir, &["OrbitFiles", "rustyfiles", "directlook", "rustyfiles-shellguard"])?;
             copy_dir_recursive(&src_dir, &dst_dir)?;
             let old_sg = dst_dir.join("current").join("rustyfiles-shellguard.exe");
             if old_sg.is_file() {
@@ -378,7 +500,7 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
                 return Err("Task Manager binary not found in archive".into());
             }
             let dst_dir = install_dir.join("TaskManager");
-            stop_processes_in(&dst_dir, &["OrbitTaskManager", "Argus"]);
+            stop_processes_in(&dst_dir, &["OrbitTaskManager", "Argus"])?;
             copy_dir_recursive(&src_dir, &dst_dir)?;
             if dst_dir.join("OrbitTaskManager.exe").is_file() && dst_dir.join("Argus.exe").is_file() {
                 let _ = std::fs::remove_file(dst_dir.join("Argus.exe"));
@@ -465,7 +587,7 @@ pub fn uninstall(pack: ModulePack, link: Link) {
         match pack {
             ModulePack::Transfer => {
                 let silky = inst_dir.join("Silky");
-                stop_processes_in(&silky, &["send"]);
+                stop_processes_in(&silky, &["send"])?;
                 let send_exe = silky.join("send.exe");
                 if send_exe.is_file() {
                     std::fs::remove_file(&send_exe).map_err(|e| e.to_string())?;
@@ -479,18 +601,18 @@ pub fn uninstall(pack: ModulePack, link: Link) {
             ModulePack::Battery => {
                 let silky = inst_dir.join("Silky");
                 let bat = silky.join("Battery");
-                stop_processes_in(&bat, &["OrbitBattery"]);
+                stop_processes_in(&bat, &["OrbitBattery"])?;
                 remove_dir_and_empty_parent(&bat, &silky)?;
             }
             ModulePack::Converter => {
                 let silky = inst_dir.join("Silky");
                 let conv = silky.join("Convert");
-                stop_processes_in(&conv, &["OrbitConvert", "ffmpeg"]);
+                stop_processes_in(&conv, &["OrbitConvert", "ffmpeg"])?;
                 remove_dir_and_empty_parent(&conv, &silky)?;
             }
             ModulePack::Search => {
                 let tools_ev = ddir.join("Tools").join(EVERYTHING_DIR_NAME);
-                stop_processes_in(&tools_ev, &["Everything"]);
+                stop_processes_in(&tools_ev, &["Everything"])?;
                 let search_dir = inst_dir.join("Search");
                 if search_dir.is_dir() {
                     std::fs::remove_dir_all(&search_dir).map_err(|e| e.to_string())?;
@@ -507,13 +629,13 @@ pub fn uninstall(pack: ModulePack, link: Link) {
                         .creation_flags(CREATE_NO_WINDOW.0)
                         .status();
                     std::thread::sleep(Duration::from_millis(300));
-                    stop_processes_in(&inst_dir, &["CPU-Temp"]);
+                    stop_processes_in(&inst_dir, &["CPU-Temp"])?;
                     std::fs::remove_file(&exe).map_err(|e| e.to_string())?;
                 }
             }
             ModulePack::Sync => {
                 let sync_dir = ddir.join("Tools").join(SYNC_DIR_NAME);
-                stop_processes_in(&sync_dir, &["syncthing"]);
+                stop_processes_in(&sync_dir, &["syncthing"])?;
                 for doc in ["Syncthing.md", "LAN.txt", "Server.txt"] {
                     let f = inst_dir.join(doc);
                     if f.is_file() {
@@ -525,23 +647,18 @@ pub fn uninstall(pack: ModulePack, link: Link) {
                 }
             }
             ModulePack::Files => {
-                let _ = crate::install::set_warmup_task(crate::module_sync::FILES_TASK, Path::new(""), "", false);
-                if let Some(tools) = tools_exe() {
-                    let _ = Command::new(tools)
-                        .arg("files-default-off")
-                        .creation_flags(CREATE_NO_WINDOW.0)
-                        .status();
-                }
+                set_files_default(false)?;
+                crate::install::set_warmup_task(crate::module_sync::FILES_TASK, Path::new(""), "", false)?;
                 let files_dir = inst_dir.join("Files");
-                stop_processes_in(&files_dir, &["OrbitFiles", "rustyfiles", "directlook", "rustyfiles-shellguard"]);
+                stop_processes_in(&files_dir, &["OrbitFiles", "rustyfiles", "directlook", "rustyfiles-shellguard"])?;
                 if files_dir.is_dir() {
                     std::fs::remove_dir_all(&files_dir).map_err(|e| e.to_string())?;
                 }
             }
             ModulePack::TaskManager => {
-                let _ = crate::install::set_warmup_task(crate::module_sync::TASKMGR_TASK, Path::new(""), "", false);
+                crate::install::set_warmup_task(crate::module_sync::TASKMGR_TASK, Path::new(""), "", false)?;
                 let tm_dir = inst_dir.join("TaskManager");
-                stop_processes_in(&tm_dir, &["OrbitTaskManager", "Argus"]);
+                stop_processes_in(&tm_dir, &["OrbitTaskManager", "Argus"])?;
                 if tm_dir.is_dir() {
                     std::fs::remove_dir_all(&tm_dir).map_err(|e| e.to_string())?;
                 }
@@ -594,6 +711,17 @@ mod tests {
         assert!(silky.join("send.exe").is_file());
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn native_process_path_matching() {
+        let dir = Path::new(r"C:\Apps\SmoothOrbit\Files");
+        assert!(path_is_inside(Path::new(r"c:\apps\smoothorbit\files\current\OrbitFiles.exe"), dir));
+        assert!(!path_is_inside(Path::new(r"C:\Apps\SmoothOrbit\FilesBackup\OrbitFiles.exe"), dir));
+        assert!(!path_is_inside(Path::new(r"C:\Other\OrbitFiles.exe"), dir));
+        let me = std::env::current_exe().unwrap();
+        assert!(is_exe_running(&me));
+        assert!(!is_exe_running(Path::new(r"C:\NoSuchOrbitDir\missing-orbit-helper.exe")));
     }
 
     #[test]

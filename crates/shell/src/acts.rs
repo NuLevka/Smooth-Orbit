@@ -185,7 +185,10 @@ impl App {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (self.st.cfg.bar.floating_panels && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps | smooth_core::config::Island::Memory | smooth_core::config::Island::Cpu | smooth_core::config::Island::Gpu | smooth_core::config::Island::Disk | smooth_core::config::Island::Network | smooth_core::config::Island::Halo))).then_some(at.from);
+                    let from = (matches!(w, What::Start)
+                        || (self.st.cfg.bar.floating_panels && panel_owner(&w).is_some())
+                        || matches!(w, What::Widget(smooth_core::config::Island::Apps | smooth_core::config::Island::Memory | smooth_core::config::Island::Cpu | smooth_core::config::Island::Gpu | smooth_core::config::Island::Disk | smooth_core::config::Island::Network | smooth_core::config::Island::Halo)))
+                        .then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
@@ -529,26 +532,46 @@ impl App {
                 self.close(false);
                 self.start_ocr();
             }
+            Act::LaunchOrbit(page) => {
+                let mut cfg = self.st.cfg.clone();
+                let accent = self.st.pal.accent.hex();
+                self.expect();
+                self.close(false);
+                util::thread("orbit-launch", move || match page {
+                    Page::Files => {
+                        cfg.bar.replace_explorer = true;
+                        crate::modules::open_folder(None, &cfg, &accent);
+                    }
+                    Page::TaskManager => {
+                        cfg.bar.replace_taskmgr = true;
+                        crate::modules::open_task_manager(&cfg, &accent);
+                    }
+                    _ => {}
+                });
+            }
             Act::OpenTaskManager => {
                 self.expect();
                 self.close(false);
                 let cfg = self.st.cfg.clone();
-                util::thread("taskmgr-open", move || crate::modules::open_task_manager(&cfg));
+                let accent_hex = self.st.pal.accent.hex();
+                util::thread("taskmgr-open", move || crate::modules::open_task_manager(&cfg, &accent_hex));
             }
             Act::OpenFolder(p) => {
                 self.expect();
                 self.close(false);
                 let cfg = self.st.cfg.clone();
+                let accent_hex = self.st.pal.accent.hex();
                 util::thread("folder-open", move || {
                     let path = (!p.is_empty()).then(|| std::path::PathBuf::from(&p));
-                    crate::modules::open_folder(path.as_deref(), &cfg);
+                    crate::modules::open_folder(path.as_deref(), &cfg, &accent_hex);
                 });
             }
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);
                 let cfg = self.st.cfg.clone();
-                util::thread("open", move || crate::modules::reveal_in_files(&p, &cfg));
+                let accent_hex = self.st.pal.accent.hex();
+                util::thread("open", move || crate::modules::reveal_in_files(&p, &cfg, &accent_hex));
             }
             Act::Copy(t) => {
                 if self.copy(&t) {
@@ -592,6 +615,14 @@ impl App {
             }
             Act::SearchTab(t) => {
                 self.st.search_settings_tab = t;
+                self.dirty |= topic::VIEW;
+            }
+            Act::ToggleAdvanced(p) => {
+                match p {
+                    Page::Files => self.st.files_advanced = !self.st.files_advanced,
+                    Page::TaskManager => self.st.taskmgr_advanced = !self.st.taskmgr_advanced,
+                    _ => {}
+                }
                 self.dirty |= topic::VIEW;
             }
             Act::InstallPack(pack, target_page) => {

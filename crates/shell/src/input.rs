@@ -1145,11 +1145,13 @@ impl App {
             }
             Key::Explorer => {
                 let cfg = self.st.cfg.clone();
-                util::thread("files-open", move || crate::modules::open_folder(None, &cfg));
+                let accent_hex = self.st.pal.accent.hex();
+                util::thread("files-open", move || crate::modules::open_folder(None, &cfg, &accent_hex));
             }
             Key::TaskManager => {
                 let cfg = self.st.cfg.clone();
-                util::thread("taskmgr-open", move || crate::modules::open_task_manager(&cfg));
+                let accent_hex = self.st.pal.accent.hex();
+                util::thread("taskmgr-open", move || crate::modules::open_task_manager(&cfg, &accent_hex));
             }
             Key::Sound => toggle(self, What::Quick(Quick::Sound)),
             Key::Quick => toggle(self, What::Quick(Quick::Main)),

@@ -160,7 +160,9 @@ jobs:
       - name: Checkout Smooth Orbit patches
         uses: actions/checkout@v4
         with:
-          sparse-checkout: patches
+          sparse-checkout: |
+            patches
+            crates/shell/res
 
       - name: Setup Rust (stable MSVC)
         uses: dtolnay/rust-toolchain@stable
@@ -230,7 +232,9 @@ jobs:
       - name: Checkout Smooth Orbit patches
         uses: actions/checkout@v4
         with:
-          sparse-checkout: patches
+          sparse-checkout: |
+            patches
+            crates/shell/res
 
       - name: Setup Rust (1.101.0 MSVC)
         uses: dtolnay/rust-toolchain@master

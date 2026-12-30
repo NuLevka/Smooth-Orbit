@@ -91,7 +91,7 @@ fn on_taskbar(h: HWND) -> bool {
         if !GetPropW(h, w!("ITaskList_Deleted")).is_invalid() || cloaked(h) {
             return false;
         }
-        !matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
+        !matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Shell_SystemDialogProxy")
     }
 }
 
@@ -513,6 +513,43 @@ pub fn fullscreen(h: isize) -> Option<isize> {
         is_fullscreen_window(&cls, style, IsZoomed(w).as_bool(), r, i.rcMonitor).then_some(m.0 as isize)
     }
 }
+/// Monitor handle containing window `h`, or `0` if none.
+pub fn monitor_of(h: isize) -> isize {
+    if h == 0 {
+        return 0;
+    }
+    unsafe { MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONULL).0 as isize }
+}
+
+/// The monitors filled with the picture of a smaller game via Lossless Scaling.
+pub fn scaled() -> Vec<isize> {
+    let mut windows: Vec<HWND> = Vec::new();
+    unsafe extern "system" fn collect(h: HWND, p: LPARAM) -> BOOL {
+        (*(p.0 as *mut Vec<HWND>)).push(h);
+        true.into()
+    }
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut windows as *mut _ as isize));
+    }
+    let on = |w: HWND| unsafe {
+        let ex = WINDOW_EX_STYLE(GetWindowLongW(w, GWL_EXSTYLE) as u32);
+        if !ex.contains(WS_EX_TOPMOST) || !IsWindowVisible(w).as_bool() || cloaked(w) {
+            return None;
+        }
+        let mut r = RECT::default();
+        GetWindowRect(w, &mut r).ok()?;
+        let m = MonitorFromWindow(w, MONITOR_DEFAULTTONULL);
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let there = GetMonitorInfoW(m, &mut i).as_bool()
+            && is_fullscreen_window(&class(w), WINDOW_STYLE(GetWindowLongW(w, GWL_STYLE) as u32), IsZoomed(w).as_bool(), r, i.rcMonitor);
+        (there && crate::util::process_path(pid(w)).is_some_and(|exe| is_scaler(&exe))).then_some(m.0 as isize)
+    };
+    windows.into_iter().filter_map(on).collect()
+}
+fn is_scaler(exe: &str) -> bool {
+    crate::util::file_stem(exe).eq_ignore_ascii_case("LosslessScaling")
+}
+
 /// Does what is visible of a window reach into this part of a monitor (`left, top, right, bottom`)?
 pub fn reaches(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> bool {
     unsafe {
@@ -718,6 +755,14 @@ mod tests {
         assert!(!is_capture_overlay(r"C:\Program Files\Google\Chrome\Application\chrome.exe"));
         assert!(!is_capture_overlay("vlc.exe"));
         assert!(!is_capture_overlay(""));
+    }
+    #[test]
+    fn one_program_scales_games() {
+        assert!(is_scaler(r"C:\SteamLibrary\steamapps\common\Lossless Scaling\LosslessScaling.exe"));
+        assert!(is_scaler(r"d:\losslessscaling.exe"));
+        for other in [r"C:\Discord\Discord.exe", r"C:\Games\FakeLosslessScaling.exe", ""] {
+            assert!(!is_scaler(other), "{other}");
+        }
     }
     #[test]
     fn click_through_and_overlay_styles() {

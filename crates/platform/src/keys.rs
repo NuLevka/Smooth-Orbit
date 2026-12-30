@@ -223,7 +223,9 @@ impl Machine {
             }
             _ => {}
         }
-        if on.volume && !self.win {
+        // Together with another key they can be the shortcut of a program, and Windows handles volume if nobody does.
+        let plain = !self.win && !self.alt && !self.shift && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize];
+        if on.volume && plain {
             let k = match v {
                 VK_VOLUME_UP => Some(Key::VolumeUp),
                 VK_VOLUME_DOWN => Some(Key::VolumeDown),
