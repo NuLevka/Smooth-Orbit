@@ -4,7 +4,6 @@ use crate::modules::{files_exe, taskmgr_exe, ModulePack};
 use serde_json::{json, Value};
 use smooth_core::config::{Config, Glass, Lang, Theme};
 use smooth_core::store::write_atomic;
-use std::collections::BTreeMap;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -57,102 +56,55 @@ fn taskmgr_lang_name(l: Lang) -> &'static str {
     }
 }
 
-/// Non-destructively patch top-level keys in a TOML settings file, preserving all `[table]` sections
-/// and unrelated user keys (such as `session_tabs`, `window`, `[columns]`, `[menu]`).
-pub fn patch_toml_top_level(existing: &str, updates: &[(&str, String)]) -> String {
-    let map: BTreeMap<&str, &str> = updates.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let mut seen = std::collections::HashSet::new();
-    let mut top: Vec<String> = Vec::new();
-    let mut rest: Vec<String> = Vec::new();
-    let mut in_table = false;
-
-    for raw in existing.lines() {
-        let trimmed = raw.trim();
-        if !in_table && trimmed.starts_with('[') && !trimmed.starts_with("[[") {
-            in_table = true;
-        } else if !in_table && trimmed.starts_with("[[") {
-            in_table = true;
-        }
-        if in_table {
-            rest.push(raw.to_string());
-            continue;
-        }
-        if let Some((lhs, _rhs)) = raw.split_once('=') {
-            let key = lhs.trim();
-            if let Some(val) = map.get(key) {
-                top.push(format!("{key} = {val}"));
-                seen.insert(key);
-                continue;
-            }
-        }
-        top.push(raw.to_string());
-    }
-
-    // Trim trailing blank lines in top section before inserting missing keys.
-    while top.last().is_some_and(|l| l.trim().is_empty()) && !rest.is_empty() {
-        top.pop();
-    }
+/// Non-destructively patch top-level keys in a TOML settings file, preserving all `[table]` sections,
+/// multi-line arrays, nested structures, and unrelated user keys (such as `session_tabs`, `window`,
+/// `[columns]`, `[menu]`). Refuses to overwrite a corrupt existing file.
+pub fn patch_toml_top_level(existing: &str, updates: &[(&str, toml::Value)]) -> Result<String, String> {
+    let mut table: toml::Table = if existing.trim().is_empty() {
+        toml::Table::new()
+    } else {
+        toml::from_str(existing).map_err(|e| format!("parse settings.toml: {e}"))?
+    };
     for (k, v) in updates {
-        if !seen.contains(k) {
-            top.push(format!("{k} = {v}"));
-        }
+        table.insert((*k).to_string(), v.clone());
     }
-    top.sort_by(|a, b| {
-        let ka = a.split('=').next().unwrap_or(a).trim();
-        let kb = b.split('=').next().unwrap_or(b).trim();
-        if a.trim().is_empty() || b.trim().is_empty() {
-            std::cmp::Ordering::Equal
-        } else {
-            ka.cmp(kb)
-        }
-    });
-
-    let mut out = top.join("\n");
-    if !rest.is_empty() {
-        if !out.is_empty() && !out.ends_with("\n\n") {
-            if !out.ends_with('\n') {
-                out.push('\n');
-            }
-            out.push('\n');
-        }
-        out.push_str(&rest.join("\n"));
-    }
+    let mut out = toml::to_string_pretty(&table).map_err(|e| format!("serialize settings.toml: {e}"))?;
     if !out.ends_with('\n') {
         out.push('\n');
     }
-    out
+    Ok(out)
 }
 
-fn build_files_updates(cfg: &Config, accent_hex: &str) -> Vec<(&'static str, String)> {
+fn build_files_updates(cfg: &Config, accent_hex: &str) -> Vec<(&'static str, toml::Value)> {
     let view = match cfg.bar.files_view.as_str() {
         "adaptive" | "details" | "grid" | "list" => cfg.bar.files_view.as_str(),
         _ => "adaptive",
     };
     let mut updates = vec![
         // Dedup & safety locks: Orbit owns shell, dock, search, updates, and PDF preview.
-        ("auto_update", "false".into()),
-        ("show_whats_new", "false".into()),
-        ("donate_never", "true".into()),
-        ("tips_off", "true".into()),
-        ("star_asked", "true".into()),
-        ("quick_setup_closed", "true".into()),
-        ("dock_enabled", "false".into()),
-        ("quick_search", "false".into()),
-        ("hypersnip_snip", "false".into()),
-        ("ferry_enabled", "false".into()),
-        ("hide_app_name_in_title", "true".into()),
-        ("preview_pdf_own", "true".into()),
-        ("hide_tray_icon", "true".into()),
+        ("auto_update", toml::Value::Boolean(false)),
+        ("show_whats_new", toml::Value::Boolean(false)),
+        ("donate_never", toml::Value::Boolean(true)),
+        ("tips_off", toml::Value::Boolean(true)),
+        ("star_asked", toml::Value::Boolean(true)),
+        ("quick_setup_closed", toml::Value::Boolean(true)),
+        ("dock_enabled", toml::Value::Boolean(false)),
+        ("quick_search", toml::Value::Boolean(false)),
+        ("hypersnip_snip", toml::Value::Boolean(false)),
+        ("ferry_enabled", toml::Value::Boolean(false)),
+        ("hide_app_name_in_title", toml::Value::Boolean(true)),
+        ("preview_pdf_own", toml::Value::Boolean(true)),
+        ("hide_tray_icon", toml::Value::Boolean(true)),
         // Unified Orbit File Manager settings.
-        ("run_in_background", cfg.bar.files_preload.to_string()),
-        ("catch_explorer_windows", cfg.bar.files_catch_explorer.to_string()),
-        ("default_view", format!("\"{view}\"")),
-        ("preview_open", cfg.bar.files_preview.to_string()),
-        ("show_hidden", cfg.bar.files_show_hidden.to_string()),
-        ("show_extensions", cfg.bar.files_show_extensions.to_string()),
-        ("calculate_folder_sizes", cfg.bar.files_folder_sizes.to_string()),
-        ("browse_archives", cfg.bar.files_browse_archives.to_string()),
-        ("git_integration", cfg.bar.files_git.to_string()),
+        ("run_in_background", toml::Value::Boolean(cfg.bar.files_preload)),
+        ("catch_explorer_windows", toml::Value::Boolean(cfg.bar.files_catch_explorer)),
+        ("default_view", toml::Value::String(view.into())),
+        ("preview_open", toml::Value::Boolean(cfg.bar.files_preview)),
+        ("show_hidden", toml::Value::Boolean(cfg.bar.files_show_hidden)),
+        ("show_extensions", toml::Value::Boolean(cfg.bar.files_show_extensions)),
+        ("calculate_folder_sizes", toml::Value::Boolean(cfg.bar.files_folder_sizes)),
+        ("browse_archives", toml::Value::Boolean(cfg.bar.files_browse_archives)),
+        ("git_integration", toml::Value::Boolean(cfg.bar.files_git)),
     ];
     if cfg.bar.files_sync_look {
         let chosen = if accent_hex.trim().is_empty() {
@@ -162,12 +114,21 @@ fn build_files_updates(cfg: &Config, accent_hex: &str) -> Vec<(&'static str, Str
         };
         let hex = chosen.trim().trim_start_matches('#');
         if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            updates.push(("accent_color", format!("\"#{}\"", hex.to_ascii_lowercase())));
-            updates.push(("accent_active_tab", "true".into()));
+            updates.push((
+                "accent_color",
+                toml::Value::String(format!("#{}", hex.to_ascii_lowercase())),
+            ));
+            updates.push(("accent_active_tab", toml::Value::Boolean(true)));
         }
-        updates.push(("theme", format!("\"{}\"", theme_name(cfg.look.theme))));
-        updates.push(("backdrop", format!("\"{}\"", backdrop_name(cfg.look.glass))));
-        updates.push(("language", format!("\"{}\"", files_lang_name(cfg.general.language))));
+        updates.push(("theme", toml::Value::String(theme_name(cfg.look.theme).into())));
+        updates.push((
+            "backdrop",
+            toml::Value::String(backdrop_name(cfg.look.glass).into()),
+        ));
+        updates.push((
+            "language",
+            toml::Value::String(files_lang_name(cfg.general.language).into()),
+        ));
     }
     updates
 }
@@ -180,7 +141,7 @@ pub fn sync_files(cfg: &Config, accent_hex: &str) -> Result<(), String> {
     let settings_path = data.join("settings.toml");
     let existing = std::fs::read_to_string(&settings_path).unwrap_or_default();
     let updates = build_files_updates(cfg, accent_hex);
-    let patched = patch_toml_top_level(&existing, &updates);
+    let patched = patch_toml_top_level(&existing, &updates)?;
     if patched != existing {
         write_atomic(&settings_path, patched.as_bytes()).map_err(|e| e.to_string())?;
     }
@@ -341,25 +302,120 @@ mod tests {
         cfg.bar.files_show_hidden = true;
         cfg.bar.files_view = "details".into();
 
-        let out = patch_toml_top_level(src, &build_files_updates(&cfg, "#ff872d"));
-        assert!(out.contains("auto_update = false"));
-        assert!(out.contains("dock_enabled = false"));
-        assert!(out.contains("preview_pdf_own = true"));
-        assert!(out.contains("hide_app_name_in_title = true"));
-        assert!(out.contains("hide_tray_icon = true"));
-        assert!(out.contains("session_tabs = [\"C:\\\\Work\"]"));
-        assert!(out.contains("theme = \"dark\""));
-        assert!(out.contains("accent_color = \"#ff872d\""));
-        assert!(out.contains("backdrop = \"mica\""));
-        assert!(out.contains("language = \"ru\""));
-        assert!(out.contains("show_hidden = true"));
-        assert!(out.contains("default_view = \"details\""));
-        assert!(out.contains("[columns]\nsize = true"));
-        assert!(out.contains("[menu]\ngit_menu = true"));
+        let out = patch_toml_top_level(src, &build_files_updates(&cfg, "#ff872d")).unwrap();
+        let parsed: toml::Table = toml::from_str(&out).unwrap();
+        assert_eq!(parsed["auto_update"].as_bool(), Some(false));
+        assert_eq!(parsed["dock_enabled"].as_bool(), Some(false));
+        assert_eq!(parsed["preview_pdf_own"].as_bool(), Some(true));
+        assert_eq!(parsed["hide_app_name_in_title"].as_bool(), Some(true));
+        assert_eq!(parsed["hide_tray_icon"].as_bool(), Some(true));
+        assert_eq!(parsed["session_tabs"][0].as_str(), Some("C:\\Work"));
+        assert_eq!(parsed["theme"].as_str(), Some("dark"));
+        assert_eq!(parsed["accent_color"].as_str(), Some("#ff872d"));
+        assert_eq!(parsed["backdrop"].as_str(), Some("mica"));
+        assert_eq!(parsed["language"].as_str(), Some("ru"));
+        assert_eq!(parsed["show_hidden"].as_bool(), Some(true));
+        assert_eq!(parsed["default_view"].as_str(), Some("details"));
+        assert_eq!(parsed["columns"]["size"].as_bool(), Some(true));
+        assert_eq!(parsed["menu"]["git_menu"].as_bool(), Some(true));
 
-        let out_no_accent = patch_toml_top_level(&out, &build_files_updates(&cfg, ""));
-        assert!(out_no_accent.contains("accent_color = \"#ff872d\""));
-        assert!(!out_no_accent.contains("accent_color = \"\""));
+        let out_no_accent = patch_toml_top_level(&out, &build_files_updates(&cfg, "")).unwrap();
+        let parsed2: toml::Table = toml::from_str(&out_no_accent).unwrap();
+        assert_eq!(parsed2["accent_color"].as_str(), Some("#ff872d"));
+    }
+
+    #[test]
+    fn toml_patch_preserves_multiline_arrays_and_nested_strings() {
+        let src = r#"auto_update = true
+session_tabs = [
+    "",
+    "shell:RecycleBinFolder",
+]
+recent_changes = [
+    [
+    "date_format",
+    """
+""",
+    1798630298605,
+],
+    [
+    "theme",
+    """
+dark
+""",
+    1798630256683,
+],
+]
+window_bounds = [
+    286.0,
+    228.0,
+    1280.0,
+    949.3333129882813,
+    0.0,
+]
+monitor_pos = [
+    "78692035-3a04-52f3-a2bf-1133155ae828",
+    [
+    286.0,
+    228.0,
+],
+]
+theme = "light"
+
+[archive_choices]
+zip = "here"
+
+[columns]
+size = true
+width = [
+    130,
+    240,
+]
+
+[menu]
+git_menu = true
+"#;
+        let mut cfg = Config::default();
+        cfg.look.theme = Theme::Dark;
+        cfg.look.glass = Glass::Solid;
+        cfg.general.language = Lang::Ru;
+
+        let out = patch_toml_top_level(src, &build_files_updates(&cfg, "#f08e46")).unwrap();
+        let parsed: toml::Table = toml::from_str(&out).unwrap();
+        assert_eq!(parsed["auto_update"].as_bool(), Some(false));
+        assert_eq!(parsed["dock_enabled"].as_bool(), Some(false));
+        assert_eq!(parsed["preview_pdf_own"].as_bool(), Some(true));
+        assert_eq!(parsed["hide_app_name_in_title"].as_bool(), Some(true));
+        assert_eq!(parsed["hide_tray_icon"].as_bool(), Some(true));
+        assert_eq!(parsed["theme"].as_str(), Some("dark"));
+        assert_eq!(parsed["backdrop"].as_str(), Some("solid"));
+        assert_eq!(parsed["language"].as_str(), Some("ru"));
+        assert_eq!(parsed["accent_color"].as_str(), Some("#f08e46"));
+        assert_eq!(parsed["session_tabs"][0].as_str(), Some(""));
+        assert_eq!(parsed["session_tabs"][1].as_str(), Some("shell:RecycleBinFolder"));
+        assert_eq!(parsed["recent_changes"][0][0].as_str(), Some("date_format"));
+        assert_eq!(parsed["recent_changes"][1][1].as_str(), Some("dark\n"));
+        assert_eq!(parsed["window_bounds"][2].as_float(), Some(1280.0));
+        assert_eq!(
+            parsed["monitor_pos"][0].as_str(),
+            Some("78692035-3a04-52f3-a2bf-1133155ae828")
+        );
+        assert_eq!(parsed["monitor_pos"][1][0].as_float(), Some(286.0));
+        assert_eq!(parsed["archive_choices"]["zip"].as_str(), Some("here"));
+        assert_eq!(parsed["columns"]["width"][0].as_integer(), Some(130));
+        assert_eq!(parsed["menu"]["git_menu"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn toml_patch_handles_empty_and_rejects_corrupt() {
+        let cfg = Config::default();
+        let updates = build_files_updates(&cfg, "#ff872d");
+        let empty_out = patch_toml_top_level("", &updates).unwrap();
+        let parsed: toml::Table = toml::from_str(&empty_out).unwrap();
+        assert_eq!(parsed["preview_pdf_own"].as_bool(), Some(true));
+
+        let broken = "    \"\",\n    \"shell:RecycleBinFolder\",\n]\n";
+        assert!(patch_toml_top_level(broken, &updates).is_err());
     }
 
     #[test]
