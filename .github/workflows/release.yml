@@ -209,7 +209,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path out\files\Files\current | Out-Null
           New-Item -ItemType File -Force -Path out\files\Files\.portable | Out-Null
           Copy-Item -Force rf-src\target\release\rustyfiles.exe out\files\Files\current\OrbitFiles.exe
-          Copy-Item -Force rf-src\target\release\directlook.exe out\files\Files\current\directlook.exe
           Copy-Item -Force rf-src\target\release\rustyfiles-elevated.exe out\files\Files\current\rustyfiles-elevated.exe
           Copy-Item -Force rf-src\target\release\rustyfiles_dialog.dll out\files\Files\current\rustyfiles_dialog.dll
           Copy-Item -Force rf-src\LICENSE out\files\Files\current\LICENSE
@@ -274,6 +273,8 @@ jobs:
           $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = "link.exe"
           Push-Location tm-src
           try {
+            cargo build --release --locked -p argus-service --bins
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             cargo build --release --locked -p argus --bin argus
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally {
