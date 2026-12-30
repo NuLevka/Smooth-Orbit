@@ -982,7 +982,7 @@ impl App {
                     -1=>"Установи модуль синхронизации в настройках Orbit",
                     _=>"Повтори попытку запуска синхронизации"
                 };
-                self.say("Syncthing",msg);
+                self.say(tr("Sync"),msg);
                 self.dirty|=topic::VIEW;
                 self.after(Tick::SyncReset,5500);
             }
@@ -1895,6 +1895,11 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        if matches!(what, What::Settings(Page::Files | Page::TaskManager | Page::Modules)) {
+            if crate::module_sync::pull_from_modules(&mut self.st.cfg) {
+                let _ = self.st.cfg.save(&file("config.toml"));
+            }
+        }
         let what = match what {
             What::Settings(Page::Alerts) => {
                 self.st.home_settings_tab = HomeSettingsTab::Notifications;

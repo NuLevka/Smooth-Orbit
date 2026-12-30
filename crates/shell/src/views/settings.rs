@@ -885,7 +885,7 @@ fn rows(l: &mut List, p: Page) {
             } else {
                 l.pack_card(ModulePack::Search, tr("Accelerated file search"), tr("Silent background NTFS file indexing"), false, None, Some(Page::Index));
             }
-            l.toggle(tr("File preview"),"Ctrl + Space",cfg.bar.file_preview,|c|c.bar.file_preview^=true);
+            l.toggle(tr("File preview"),"Ctrl + Space · Space",cfg.bar.file_preview,|c|c.bar.file_preview^=true);
             if cfg.bar.file_preview {
                 l.toggle(tr("Built-in preview priority"),tr("Use built-in Orbit preview for supported files"),cfg.bar.preview_prefer_builtin,|c|c.bar.preview_prefer_builtin^=true);
             }
@@ -1019,9 +1019,12 @@ fn rows(l: &mut List, p: Page) {
                 |c| c.bar.files_preview ^= true,
             );
             l.button(tr("File manager"), tr("Tabs, dual panes, archives as folders and preview"), tr("Open"), Act::LaunchOrbit(Page::Files));
+            l.button(tr("All Orbit Files settings"), tr("Open full module settings inside Orbit Files"), tr("Open"), Act::Url(format!("orbit-settings:files")));
             if l.foldout(tr("Advanced"), st.files_advanced, Act::ToggleAdvanced(Page::Files)) {
                 l.toggle(tr("Instant launch"), tr("Keeps a lightweight background instance ready"), cfg.bar.files_preload, |c| c.bar.files_preload ^= true);
-                l.toggle(tr("Catch Explorer windows"), tr("Redirect folder windows opened by other apps"), cfg.bar.files_catch_explorer, |c| c.bar.files_catch_explorer ^= true);
+                if cfg.bar.replace_explorer {
+                    l.toggle(tr("Catch Explorer windows"), tr("Redirect folder windows opened by other apps"), cfg.bar.files_catch_explorer, |c| c.bar.files_catch_explorer ^= true);
+                }
                 l.toggle(tr("Show hidden files"), "", cfg.bar.files_show_hidden, |c| c.bar.files_show_hidden ^= true);
                 l.toggle(tr("Show file extensions"), "", cfg.bar.files_show_extensions, |c| c.bar.files_show_extensions ^= true);
                 l.toggle(tr("Calculate folder sizes"), "", cfg.bar.files_folder_sizes, |c| c.bar.files_folder_sizes ^= true);
@@ -1043,13 +1046,20 @@ fn rows(l: &mut List, p: Page) {
                 cfg.bar.replace_taskmgr,
                 |c| c.bar.replace_taskmgr ^= true,
             );
+            l.toggle(
+                tr("Run as administrator"),
+                tr("Requests administrator rights safely via UAC or protected grant"),
+                cfg.bar.taskmgr_admin,
+                |c| c.bar.taskmgr_admin ^= true,
+            );
             l.button(tr("Task Manager"), tr("Processes, GPU, SMART, ports and file locks"), tr("Open"), Act::LaunchOrbit(Page::TaskManager));
+            l.button(tr("All Orbit Task Manager settings"), tr("Open full module settings inside Orbit Task Manager"), tr("Open"), Act::Url(format!("orbit-settings:taskmgr")));
             if l.foldout(tr("Advanced"), st.taskmgr_advanced, Act::ToggleAdvanced(Page::TaskManager)) {
                 l.toggle(tr("Instant launch"), tr("Keeps a lightweight background instance ready"), cfg.bar.taskmgr_preload, |c| c.bar.taskmgr_preload ^= true);
                 l.pick(
                     tr("Background refresh"),
                     "",
-                    picks!(cfg.bar.taskmgr_interval, bar.taskmgr_interval; "2 s" => 2000u32, "5 s" => 5000u32, "10 s" => 10_000u32, "30 s" => 30_000u32),
+                    picks!(cfg.bar.taskmgr_interval, bar.taskmgr_interval; "1 s" => 1000u32, "2 s" => 2000u32, "5 s" => 5000u32, "10 s" => 10_000u32, "30 s" => 30_000u32),
                 );
                 l.toggle(tr("Record load history"), "", cfg.bar.taskmgr_history, |c| c.bar.taskmgr_history ^= true);
                 l.toggle(tr("GPU hardware acceleration"), "", cfg.bar.taskmgr_hw_accel, |c| c.bar.taskmgr_hw_accel ^= true);
@@ -1412,11 +1422,18 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("Only AI tools installed on this PC appear here. Add a JSON source below or ask your AI assistant to connect your provider."));
             }
             for (i, s) in cfg.ai.sources.iter().enumerate() {
-                let name = if s.starts_with("https://") { short_url(s) } else { smooth_platform::util::file_stem(s) };
-                let sub = match st.found.own.get(i) {
-                    Some(0) => tr("No limits in there").to_string(),
-                    Some(n) => plural(*n as u64, "account with limits", "accounts with limits"),
-                    None => String::new(),
+                let name = source_label(s, &cfg.ai.sources);
+                let low = s.to_ascii_lowercase().replace('\\', "/");
+                let disabled_by_toggle = (low.ends_with("/smoothcodex/limits.json") && !cfg.ai.codex)
+                    || (low.ends_with("/smoothantigravity/limits.json") && cfg.ai.antigravity == Some(false));
+                let sub = if disabled_by_toggle {
+                    tr("Disabled by the switch above").to_string()
+                } else {
+                    match st.found.own.get(i) {
+                        Some(0) => tr("No limits in there").to_string(),
+                        Some(n) => plural(*n as u64, "account with limits", "accounts with limits"),
+                        None => String::new(),
+                    }
                 };
                 let gone = s.clone();
                 l.button(&name, &sub, tr("Remove"), Act::Set(Rc::new(move |c| c.ai.sources.retain(|x| *x != gone))));
@@ -1635,6 +1652,25 @@ fn accent(l: &mut List) {
             _ => hex,
         };
         l.ui.spot(sr, name, 13.0, Act::Set(Rc::new(move |c| c.look.accent = v.clone()))).role = Role::Radio(selected);
+    }
+}
+
+fn source_label(s: &str, all: &[String]) -> String {
+    if s.starts_with("https://") {
+        return short_url(s);
+    }
+    let norm = s.replace('\\', "/");
+    let parts: Vec<&str> = norm.split('/').filter(|p| !p.is_empty()).collect();
+    let file = parts.last().copied().unwrap_or(s);
+    let stem = smooth_platform::util::file_stem(s);
+    let stem_low = stem.to_ascii_lowercase();
+    let generic = matches!(stem_low.as_str(), "limits" | "usage" | "quota" | "data" | "status" | "stats");
+    let dup = all.iter().filter(|o| !o.starts_with("https://") && smooth_platform::util::file_stem(o).eq_ignore_ascii_case(&stem)).count() > 1;
+    if (generic || dup) && parts.len() >= 2 {
+        let parent = parts[parts.len() - 2];
+        format!("{parent} / {file}")
+    } else {
+        stem
     }
 }
 

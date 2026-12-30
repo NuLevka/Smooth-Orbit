@@ -32,7 +32,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             }
             Island::Ai => {
                 let h = plans_height(st) + history_height(st);
-                (404.0, (PAD * 2.0 + 34.0 + if h <= 0.0 { 210.0 } else { h - 10.0 }).min(max).min(720.0))
+                (424.0, (PAD * 2.0 + 34.0 + if h <= 0.0 { 210.0 } else { h - 10.0 }).min(max).min(720.0))
             }
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
@@ -916,6 +916,34 @@ fn ai_history_card(ui: &mut Ui, r: Rect) {
         ui.spot(rect(more_r.x, more_r.y + 3.0, more_r.w, 22.0), label, 8.0, Act::AiMore);
     }
 }
+fn format_reset_when(resets_at: i64, now_utc: i64, reset_local: i64, today_local: Date, h24: bool) -> String {
+    if resets_at == 0 {
+        return String::new();
+    }
+    let left = resets_at - now_utc;
+    if left <= 0 {
+        return tr("just reset").into();
+    }
+    let clock_str = smooth_core::date::clock_padded(smooth_core::date::minutes(reset_local), h24);
+    let reset_date = Date::of(reset_local);
+    let diff = reset_date.days() - today_local.days();
+    if smooth_core::i18n::russian() {
+        if diff <= 0 {
+            format!("{} {} · в {}", tr("resets in"), span(left), clock_str)
+        } else if diff == 1 {
+            format!("{} {} · завтра в {}", tr("resets in"), span(left), clock_str)
+        } else {
+            format!("{} {} · {} {}, {}", tr("resets in"), span(left), reset_date.d, smooth_core::i18n::month_short(reset_date.m), clock_str)
+        }
+    } else if diff <= 0 {
+        format!("{} {} · {}", tr("resets in"), span(left), clock_str)
+    } else if diff == 1 {
+        format!("{} {} · tomorrow {}", tr("resets in"), span(left), clock_str)
+    } else {
+        format!("{} {} · {} {}, {}", tr("resets in"), span(left), reset_date.d, smooth_core::i18n::month_short(reset_date.m), clock_str)
+    }
+}
+
 fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
     let (st, c, now) = (ui.st, ui.c, utc(ui.st));
     ui.card(r);
@@ -957,12 +985,9 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
         let shown = st.cfg.ai.shown(v);
         let mut t = l.cut_top(20.0);
         ui.right(&percent(shown), t.cut_right(42.0), 13.0, 600, if v >= 0.80 { c.bad } else { c.text });
-        let left = w.resets_at - now;
-        let when = match left {
-            _ if w.resets_at == 0 => String::new(),
-            1.. => format!("{} {}", tr("resets in"), span(left)),
-            _ => tr("just reset").into(),
-        };
+        let reset_local = smooth_platform::util::to_local(w.resets_at);
+        let today_local = Date::of(smooth_platform::util::to_local(now));
+        let when = format_reset_when(w.resets_at, now, reset_local, today_local, st.h24());
         let long = ui.p.measure(&when, 11.5, 400) + 6.0;
         ui.right(&when, t.cut_right(long), 11.5, 400, c.faint);
         ui.text(&window_name(&w), t, 12.5, 500, c.dim);
@@ -1313,6 +1338,60 @@ mod tests {
         st.cfg.meters.panel_width = Meters::WIDTH_MAX;
         st.cfg.meters.panel_height = Meters::HEIGHT_MAX;
         assert_eq!(size(&st, ctx, &What::Widget(Island::Cpu)), (Meters::WIDTH_MAX, Meters::HEIGHT_MAX));
+    }
+
+    #[test]
+    fn ai_reset_when_shows_exact_local_clock_time() {
+        let day = Date::new(2026, 12, 30);
+        let today_local = day;
+        let now_utc = day.at(17 * 60 + 17); // e.g. 20:17 local (+3h)
+
+        let same_day_left = 2 * 3600 + 47 * 60;
+        let same_day_reset_utc = now_utc + same_day_left;
+        let same_day_reset_local = day.at(23 * 60 + 4);
+
+        let tomorrow_left = 4 * 3600 + 58 * 60;
+        let tomorrow_reset_utc = now_utc + tomorrow_left;
+        let tomorrow_reset_local = day.add(1).at(1 * 60 + 15);
+
+        let multi_left = 6 * DAY + 14 * 3600;
+        let multi_reset_utc = now_utc + multi_left;
+        let multi_reset_local = Date::new(2027, 1, 6).at(10 * 60 + 17);
+
+        smooth_core::i18n::set_russian(true);
+        assert_eq!(format_reset_when(0, now_utc, 0, today_local, true), "");
+        assert_eq!(format_reset_when(now_utc, now_utc, day.at(20 * 60 + 17), today_local, true), "только что сброшен");
+        assert_eq!(
+            format_reset_when(same_day_reset_utc, now_utc, same_day_reset_local, today_local, true),
+            "сброс через 2ч 47м · в 23:04"
+        );
+        assert_eq!(
+            format_reset_when(tomorrow_reset_utc, now_utc, tomorrow_reset_local, today_local, true),
+            "сброс через 4ч 58м · завтра в 01:15"
+        );
+        assert_eq!(
+            format_reset_when(multi_reset_utc, now_utc, multi_reset_local, today_local, true),
+            "сброс через 6д 14ч · 6 янв, 10:17"
+        );
+
+        smooth_core::i18n::set_russian(false);
+        assert_eq!(format_reset_when(now_utc - 5, now_utc, day.at(20 * 60 + 12), today_local, true), "just reset");
+        assert_eq!(
+            format_reset_when(same_day_reset_utc, now_utc, same_day_reset_local, today_local, true),
+            "resets in 2h 47m · 23:04"
+        );
+        assert_eq!(
+            format_reset_when(same_day_reset_utc, now_utc, same_day_reset_local, today_local, false),
+            "resets in 2h 47m · 11:04 PM"
+        );
+        assert_eq!(
+            format_reset_when(tomorrow_reset_utc, now_utc, tomorrow_reset_local, today_local, true),
+            "resets in 4h 58m · tomorrow 01:15"
+        );
+        assert_eq!(
+            format_reset_when(multi_reset_utc, now_utc, multi_reset_local, today_local, true),
+            "resets in 6d 14h · 6 Jan, 10:17"
+        );
     }
 }
 

@@ -15,8 +15,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nulevka (GPL-3.0)")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyFileVersion("1.7.0.0")]
 
 class OrbitTools {
     const string Hash="DE0515C330459CE791E0E2B0AAE92F608192DDE6E4C570EDDA244C777F3CB23D";
@@ -50,7 +50,7 @@ class OrbitTools {
             string zip=offline??Path.Combine(tmp,"incy.zip");
             if(offline==null){
                 using(var web=new WebClient()){
-                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.6.0";
+                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.7.0";
                     web.DownloadFile(Url,zip);
                 }
             }
@@ -92,6 +92,20 @@ class OrbitTools {
         };
         win.Loaded+=delegate{input.Focus();};
         win.ShowDialog();
+    }
+    const string EverythingSha256="F191F756996A14A11E5445FA7103D302EFD510CF2FBF920E6C0C8ED51D512E36";
+    static FileStream VerifyAndHoldEverything(string exe){
+        if(!File.Exists(exe))throw new IOException("Everything.exe не найден.");
+        // Hold exclusive write-deny lock while hashing and launching elevated to close TOCTOU window.
+        var fs=new FileStream(exe,FileMode.Open,FileAccess.Read,FileShare.Read);
+        using(var sha=SHA256.Create()){
+            var actual=BitConverter.ToString(sha.ComputeHash(fs)).Replace("-","");
+            if(!String.Equals(actual,EverythingSha256,StringComparison.OrdinalIgnoreCase)){
+                fs.Dispose();
+                throw new InvalidOperationException("Контрольная сумма Everything.exe не совпадает. Повышение прав заблокировано.");
+            }
+        }
+        return fs;
     }
     static string EnsureSearch(){
         var bundled=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"Search\Everything.exe");
@@ -312,6 +326,7 @@ class OrbitTools {
                     break;
                 case "search-service":{
                     string ev=EnsureSearch();
+                    using(var held=VerifyAndHoldEverything(ev))
                     using(var p=Process.Start(new ProcessStartInfo(ev,"-install-service"){UseShellExecute=true,Verb="runas",WorkingDirectory=Path.GetDirectoryName(ev)}))
                         if(p!=null)p.WaitForExit();
                     Launch(ev,"-startup");
@@ -320,6 +335,7 @@ class OrbitTools {
                 case "search-unservice":{
                     string ev=Path.Combine(Tools,@"Everything-1.4.1.1032\Everything.exe");
                     if(File.Exists(ev)){
+                        using(var held=VerifyAndHoldEverything(ev))
                         using(var p=Process.Start(new ProcessStartInfo(ev,"-uninstall-service"){UseShellExecute=true,Verb="runas",WorkingDirectory=Path.GetDirectoryName(ev)}))
                             if(p!=null)p.WaitForExit();
                     }

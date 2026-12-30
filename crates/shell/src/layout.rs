@@ -254,14 +254,14 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     if off_edge {
         let w = size.0.min((ctx.w - 2.0 * MARGIN).max(1.0));
         let h = size.1.min((ctx.h - 2.0 * MARGIN).max(1.0));
-        let x = (from.cx() - w / 2.0).clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
+        let x = (from.cx() - w / 2.0).round().clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
         let y = if from.cy() < ctx.h * 0.5 { from.bottom() + 10.0 } else { from.y - 10.0 - h };
         return rect(x, y.clamp(MARGIN, (ctx.h - h - MARGIN).max(MARGIN)), w, h);
     }
     let inset = MARGIN + bar::pill_height(st) + gap;
     let w = size.0.min((ctx.w - 2.0 * MARGIN).max(1.0));
     let h = size.1.min((ctx.h - inset - MARGIN).max(1.0));
-    let x = (from.cx() - w / 2.0).clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
+    let x = (from.cx() - w / 2.0).round().clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
     let y = if bottom { ctx.h - inset - h } else { inset };
     rect(x, y, w, h)
 }
@@ -573,14 +573,43 @@ mod tests {
         }
     }
     #[test]
+    fn start_popover_is_horizontally_centered_on_screen() {
+        for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0), (1969.23, 1107.69), (1366.0, 768.0)] {
+            let (ctx, mut st) = screen(w, h);
+            st.cfg.bar.magnify = false;
+            for edge in [Edge::Bottom, Edge::Top] {
+                st.cfg.bar.edge = edge;
+                let anchor = rect(ctx.w / 2.0, if edge == Edge::Bottom { ctx.h - MARGIN } else { MARGIN }, 0.0, 0.0);
+                let r = popover(&st, ctx, anchor, (640.0, 615.0));
+                assert!((r.cx() - ctx.w / 2.0).abs() <= 0.51, "edge={edge:?} w={w}: r.cx()={} vs {}", r.cx(), ctx.w / 2.0);
+                assert_eq!(r.x, r.x.round());
+                match edge {
+                    Edge::Bottom => assert_eq!(r.bottom(), ctx.h - MARGIN - bar::pill_height(&st) - 10.0),
+                    Edge::Top => assert_eq!(r.y, MARGIN + bar::pill_height(&st) + 10.0),
+                }
+            }
+        }
+    }
+    #[test]
+    fn start_popover_anchors_to_offset_start_button_rect() {
+        let (ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.bar.magnify = false;
+        let offset_apps = rect(620.0, ctx.h - MARGIN - bar::PILL_H, 240.0, bar::PILL_H);
+        let btn = bar::start_button_rect(&st, offset_apps);
+        assert!((btn.cx() - ctx.w / 2.0).abs() > 100.0);
+        let r = popover(&st, ctx, btn, (640.0, 615.0));
+        assert!((r.cx() - btn.cx()).abs() <= 0.51, "r.cx()={} vs btn.cx()={}", r.cx(), btn.cx());
+        assert_eq!(r.bottom(), ctx.h - MARGIN - bar::PILL_H - 10.0);
+    }
+    #[test]
     fn start_and_search_share_an_anchor() {
         let (ctx, mut st) = screen(1920.0, 1080.0);
         st.cfg.bar.magnify = false;
-        let button = rect(902.0, 1033.0, 36.0, 32.0);
+        let center = rect(ctx.w / 2.0, ctx.h - MARGIN, 0.0, 0.0);
         for size in [(640.0, 615.0), (800.0, 478.0)] {
-            let r = popover(&st, ctx, button, size);
+            let r = popover(&st, ctx, center, size);
             assert_eq!((r.w, r.h), size);
-            assert_eq!(r.cx(), button.cx());
+            assert_eq!(r.cx(), ctx.w / 2.0);
             assert_eq!(r.bottom(), ctx.h - MARGIN - bar::PILL_H - 10.0);
         }
     }

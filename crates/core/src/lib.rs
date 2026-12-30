@@ -26,12 +26,12 @@ pub use smooth_shapes::{color, geom, rect, Rect};
 /// Product identity and semantic release metadata.
 pub const APP: &str = "Smooth Orbit";
 pub const BRAND: &str = APP;
-pub const VERSION: &str = "1.6.0";
-pub const BUILD: &str = "1.6.0";
+pub const VERSION: &str = "1.7.0";
+pub const BUILD: &str = "1.7.0";
 pub const EDITION_DESC: &str = "Modular Windows hub by Nulevka";
-pub const RELEASE_DATE: &str = "2026-12-30";
+pub const RELEASE_DATE: &str = "2026-12-31";
 pub const UPDATE_REPO: Option<&str> = Some("NuLevka/Smooth-Orbit");
-pub const HIGHLIGHTS: &str = "Unified File Manager and Task Manager modules with live theme sync, Task Scheduler preload, Start button, and streamlined settings.";
+pub const HIGHLIGHTS: &str = "Restored on-demand Spacebar preview in Orbit Files, distinct Explorer and Task Manager icons, safe administrator elevation for Orbit Task Manager, and centered Start menu.";
 pub fn module(name:&str) -> bool {
     std::env::current_exe().is_ok_and(|p|p.with_file_name(name).is_file())
 }

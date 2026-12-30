@@ -93,6 +93,16 @@ pub fn clock(minutes: i64, h24: bool) -> String {
     }
 }
 
+/// Like `clock`, but always zero-pads hours in 24-hour mode (`09:05`, `23:04`).
+pub fn clock_padded(minutes: i64, h24: bool) -> String {
+    let (h, m) = (minutes / 60 % 24, minutes % 60);
+    if h24 {
+        format!("{h:02}:{m:02}")
+    } else {
+        clock(minutes, false)
+    }
+}
+
 /// `1:05`, `1:02:03`.
 pub fn countdown(secs: i64) -> String {
     let s = secs.max(0);
@@ -152,6 +162,9 @@ mod tests {
         assert_eq!(clock(0, false), "12:00 AM");
         assert_eq!(clock(13 * 60 + 5, false), "1:05 PM");
         assert_eq!(clock(13 * 60 + 5, true), "13:05");
+        assert_eq!(clock_padded(9 * 60 + 5, true), "09:05");
+        assert_eq!(clock_padded(23 * 60 + 4, true), "23:04");
+        assert_eq!(clock_padded(23 * 60 + 4, false), "11:04 PM");
         assert_eq!(countdown(3723), "1:02:03");
         assert_eq!(span(4 * 3600 + 13 * 60), "4h 13m");
         assert_eq!((span(0), span(4), span(59), span(61), exact(90)), ("0m".into(), "4s".into(), "59s".into(), "1m".into(), "1m 30s".into()));

@@ -13,7 +13,7 @@ PRIVATE_FILES = {
 }
 MARKERS = (
     'sync_now.py', 'Smooth-QuickStart-S-1-5',
-    '1.1.0-source', '1.2.0-source', '1.3.0-source', '1.3.1-source', '1.3.2-source', '1.3.3-source', '1.3.4-source', '1.3.5-source', '1.3.6-source', '1.4.0-source', '1.5.0-source',
+    '1.1.0-source', '1.2.0-source', '1.3.0-source', '1.3.1-source', '1.3.2-source', '1.3.3-source', '1.3.4-source', '1.3.5-source', '1.3.6-source', '1.4.0-source', '1.5.0-source', '1.6.0-source', '1.6.1-source', '1.7.0-source',
     str(Path.home()) + chr(92),
 )
 PACKS = (
@@ -35,7 +35,22 @@ def audit(archive, pack_name=None, skip_home_marker=False):
     seen = set()
     names = set()
     for entry in archive.infolist():
-        name = entry.filename.replace(chr(92), '/').lower()
+        raw_name = entry.filename.replace(chr(92), '/')
+        parts = raw_name.split('/')
+        if (raw_name.startswith('/') or (len(raw_name) >= 2 and raw_name[1] == ':')
+                or ':' in raw_name or '..' in parts):
+            raise ValueError(f'Unsafe archive entry: {raw_name}')
+        # Normalize Win32 trailing dots/spaces per path segment to catch collisions (`file` vs `file.`)
+        # and reject segments that collapse to empty (e.g. `.` or dots/spaces-only).
+        norm_parts = []
+        for part in parts:
+            if not part:
+                continue
+            s = part.rstrip(' .')
+            if not s:
+                raise ValueError(f'Unsafe archive entry: {raw_name}')
+            norm_parts.append(s)
+        name = '/'.join(norm_parts).lower()
         leaf = name.split('/')[-1]
         if name in seen or leaf in PRIVATE_FILES:
             raise ValueError(f'Unexpected file: {name}')

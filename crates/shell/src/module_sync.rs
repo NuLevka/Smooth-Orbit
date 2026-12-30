@@ -90,7 +90,7 @@ fn build_files_updates(cfg: &Config, accent_hex: &str) -> Vec<(&'static str, tom
         ("quick_setup_closed", toml::Value::Boolean(true)),
         ("dock_enabled", toml::Value::Boolean(false)),
         ("quick_search", toml::Value::Boolean(false)),
-        ("directlook_enabled", toml::Value::Boolean(false)),
+        ("directlook_enabled", toml::Value::Boolean(cfg.bar.files_preview)),
         ("hypersnip_snip", toml::Value::Boolean(false)),
         ("ferry_enabled", toml::Value::Boolean(false)),
         ("hide_app_name_in_title", toml::Value::Boolean(true)),
@@ -170,6 +170,7 @@ pub fn patch_taskmgr_json(existing: &str, cfg: &Config, accent_hex: &str) -> Res
     obj.insert("updateCheck".into(), json!(false));
     obj.insert("updateNotify".into(), json!(false));
     obj.insert("whatsNew".into(), json!(false));
+    obj.insert("seenVersion".into(), json!("1.7.0"));
     obj.insert("hotkeyEnabled".into(), json!(false));
     obj.insert("trayVisible".into(), json!(false));
     obj.insert("trayCard".into(), json!(false));
@@ -192,12 +193,11 @@ pub fn patch_taskmgr_json(existing: &str, cfg: &Config, accent_hex: &str) -> Res
         500 | 1000 | 2000 | 5000 | 10_000 | 30_000 => cfg.bar.taskmgr_interval,
         _ => 5000,
     };
-    let bg_interval = if cfg.bar.taskmgr_history { interval } else { 30_000 };
     obj.insert("closeToTray".into(), json!(cfg.bar.taskmgr_preload));
     obj.insert("history".into(), json!(cfg.bar.taskmgr_history));
     obj.insert("hardwareAcceleration".into(), json!(cfg.bar.taskmgr_hw_accel));
-    obj.insert("trayInterval".into(), json!(bg_interval));
-    obj.insert("minimizedInterval".into(), json!(bg_interval));
+    obj.insert("trayInterval".into(), json!(interval));
+    obj.insert("minimizedInterval".into(), json!(interval));
 
     {
         obj.insert("theme".into(), json!(theme_name(cfg.look.theme)));
@@ -220,16 +220,7 @@ fn taskmgr_config_paths() -> Vec<PathBuf> {
     let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) else {
         return Vec::new();
     };
-    let mut paths = vec![appdata.join("dev.smoothorbit.taskmanager").join("settings.json")];
-    if let Some(exe) = taskmgr_exe() {
-        if exe
-            .file_name()
-            .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("Argus.exe"))
-        {
-            paths.push(appdata.join("dev.argus.taskmanager").join("settings.json"));
-        }
-    }
-    paths
+    vec![appdata.join("dev.smoothorbit.taskmanager").join("settings.json")]
 }
 
 pub fn sync_taskmgr(cfg: &Config, accent_hex: &str) -> Result<(), String> {
@@ -249,9 +240,93 @@ pub fn sync_taskmgr(cfg: &Config, accent_hex: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn pull_from_modules(cfg: &mut Config) -> bool {
+    let mut changed = false;
+    if let Some(exe) = files_exe() {
+        if let Some(root) = files_root(&exe) {
+            let path = root.join("data").join("settings.toml");
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                if pull_files_toml(&text, cfg) {
+                    changed = true;
+                }
+            }
+        }
+    }
+    if taskmgr_exe().is_some() {
+        for path in taskmgr_config_paths() {
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                if pull_taskmgr_json(&text, cfg) {
+                    changed = true;
+                }
+                break;
+            }
+        }
+    }
+    changed
+}
+
+pub fn pull_files_toml(text: &str, cfg: &mut Config) -> bool {
+    let Ok(t) = toml::from_str::<toml::Table>(text) else { return false };
+    let mut changed = false;
+    if let Some(v) = t.get("default_view").and_then(toml::Value::as_str) {
+        if matches!(v, "adaptive" | "details" | "grid" | "list") && cfg.bar.files_view != v {
+            cfg.bar.files_view = v.to_string();
+            changed = true;
+        }
+    }
+    macro_rules! pull_bool {
+        ($key:literal, $field:ident) => {
+            if let Some(b) = t.get($key).and_then(toml::Value::as_bool) {
+                if cfg.bar.$field != b {
+                    cfg.bar.$field = b;
+                    changed = true;
+                }
+            }
+        };
+    }
+    pull_bool!("preview_open", files_preview);
+    pull_bool!("show_hidden", files_show_hidden);
+    pull_bool!("show_extensions", files_show_extensions);
+    pull_bool!("calculate_folder_sizes", files_folder_sizes);
+    pull_bool!("browse_archives", files_browse_archives);
+    pull_bool!("git_integration", files_git);
+    if cfg.bar.replace_explorer {
+        pull_bool!("catch_explorer_windows", files_catch_explorer);
+    }
+    changed
+}
+
+pub fn pull_taskmgr_json(text: &str, cfg: &mut Config) -> bool {
+    let Ok(v) = serde_json::from_str::<Value>(text) else { return false };
+    let mut changed = false;
+    if let Some(b) = v.get("history").and_then(Value::as_bool) {
+        if cfg.bar.taskmgr_history != b {
+            cfg.bar.taskmgr_history = b;
+            changed = true;
+        }
+    }
+    if let Some(b) = v.get("hardwareAcceleration").and_then(Value::as_bool) {
+        if cfg.bar.taskmgr_hw_accel != b {
+            cfg.bar.taskmgr_hw_accel = b;
+            changed = true;
+        }
+    }
+    if let Some(ms) = v.get("minimizedInterval").and_then(Value::as_u64).map(|x| x as u32) {
+        if matches!(ms, 500 | 1000 | 2000 | 5000 | 10_000 | 30_000) && cfg.bar.taskmgr_interval != ms {
+            cfg.bar.taskmgr_interval = ms;
+            changed = true;
+        }
+    }
+    changed
+}
+
 pub fn sync_all(cfg: &Config, accent_hex: &str) {
-    let _ = sync_files(cfg, accent_hex);
-    let _ = sync_taskmgr(cfg, accent_hex);
+    if let Err(e) = sync_files(cfg, accent_hex) {
+        eprintln!("[module_sync] sync_files failed: {e}");
+    }
+    if let Err(e) = sync_taskmgr(cfg, accent_hex) {
+        eprintln!("[module_sync] sync_taskmgr failed: {e}");
+    }
 }
 
 fn is_running_in(exe: &Path) -> bool {
@@ -259,39 +334,55 @@ fn is_running_in(exe: &Path) -> bool {
 }
 
 fn spawn_bg(exe: &Path, arg: &str) {
-    let _ = Command::new(exe)
+    if let Err(e) = Command::new(exe)
         .arg(arg)
         .current_dir(exe.parent().unwrap_or_else(|| Path::new(".")))
         .creation_flags(CREATE_NO_WINDOW.0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .spawn();
+        .spawn()
+    {
+        eprintln!("[module_sync] spawn_bg({}): {e}", exe.display());
+    }
 }
 
 pub fn apply_warmups(cfg: &Config, start_now: bool) {
     let files_on = ModulePack::Files.installed() && cfg.bar.files_preload;
     if files_on {
         if let Some(exe) = files_exe() {
-            let _ = set_warmup_task(FILES_TASK, &exe, "--background", true);
+            if let Err(e) = set_warmup_task(FILES_TASK, &exe, "--background", true) {
+                eprintln!("[module_sync] files warmup task: {e}");
+            }
             if start_now && !is_running_in(&exe) {
                 spawn_bg(&exe, "--background");
             }
         }
-    } else {
-        let _ = set_warmup_task(FILES_TASK, Path::new(""), "", false);
+    } else if let Err(e) = set_warmup_task(FILES_TASK, Path::new(""), "", false) {
+        eprintln!("[module_sync] disable files warmup task: {e}");
     }
 
-    let tm_on = ModulePack::TaskManager.installed() && cfg.bar.taskmgr_preload;
+    // If an admin-protected Orbit Task Manager is installed under Program Files, leave its
+    // elevated Scheduled Task untouched and never spawn a duplicate Limited instance.
+    if crate::modules::taskmgr_protected_exe().is_some() {
+        return;
+    }
+
+    // Avoid pre-launching a Limited-token Task Manager when admin mode is requested without an isolated grant,
+    // so Ctrl+Shift+Esc does not raise a non-elevated instance instead of prompting via UAC.
+    let tm_can_warmup = !cfg.bar.taskmgr_admin || crate::modules::taskmgr_admin_grant_ready();
+    let tm_on = ModulePack::TaskManager.installed() && cfg.bar.taskmgr_preload && tm_can_warmup;
     if tm_on {
         if let Some(exe) = taskmgr_exe() {
-            let _ = set_warmup_task(TASKMGR_TASK, &exe, "--hidden", true);
-            if start_now && !is_running_in(&exe) {
+            if let Err(e) = set_warmup_task(TASKMGR_TASK, &exe, "--hidden", true) {
+                eprintln!("[module_sync] taskmgr warmup task: {e}");
+            }
+            if start_now && !is_running_in(&exe) && !crate::modules::is_taskmgr_running_elevated() {
                 spawn_bg(&exe, "--hidden");
             }
         }
-    } else {
-        let _ = set_warmup_task(TASKMGR_TASK, Path::new(""), "", false);
+    } else if let Err(e) = set_warmup_task(TASKMGR_TASK, Path::new(""), "", false) {
+        eprintln!("[module_sync] disable taskmgr warmup task: {e}");
     }
 }
 
@@ -335,7 +426,7 @@ mod tests {
         let parsed: toml::Table = toml::from_str(&out).unwrap();
         assert_eq!(parsed["auto_update"].as_bool(), Some(false));
         assert_eq!(parsed["dock_enabled"].as_bool(), Some(false));
-        assert_eq!(parsed["directlook_enabled"].as_bool(), Some(false));
+        assert_eq!(parsed["directlook_enabled"].as_bool(), Some(true));
         assert_eq!(parsed["preview_pdf_own"].as_bool(), Some(true));
         assert_eq!(parsed["hide_app_name_in_title"].as_bool(), Some(true));
         assert_eq!(parsed["hide_tray_icon"].as_bool(), Some(true));
@@ -414,7 +505,7 @@ git_menu = true
         let parsed: toml::Table = toml::from_str(&out).unwrap();
         assert_eq!(parsed["auto_update"].as_bool(), Some(false));
         assert_eq!(parsed["dock_enabled"].as_bool(), Some(false));
-        assert_eq!(parsed["directlook_enabled"].as_bool(), Some(false));
+        assert_eq!(parsed["directlook_enabled"].as_bool(), Some(true));
         assert_eq!(parsed["preview_pdf_own"].as_bool(), Some(true));
         assert_eq!(parsed["hide_app_name_in_title"].as_bool(), Some(true));
         assert_eq!(parsed["hide_tray_icon"].as_bool(), Some(true));
@@ -477,5 +568,27 @@ git_menu = true
         let out_no_accent = patch_taskmgr_json(&out, &cfg, "").unwrap();
         let v2: Value = serde_json::from_str(&out_no_accent).unwrap();
         assert_eq!(v2["accentColor"], "#f08e46");
+    }
+
+    #[test]
+    fn pull_from_modules_reads_user_edits_back() {
+        let mut cfg = Config::default();
+        let toml_src = "default_view = \"grid\"\npreview_open = false\nshow_hidden = true\nshow_extensions = false\ncalculate_folder_sizes = true\nbrowse_archives = false\ngit_integration = false\ncatch_explorer_windows = false\n";
+        assert!(pull_files_toml(toml_src, &mut cfg));
+        assert_eq!(cfg.bar.files_view, "grid");
+        assert!(!cfg.bar.files_preview);
+        assert!(cfg.bar.files_show_hidden);
+        assert!(!cfg.bar.files_show_extensions);
+        assert!(cfg.bar.files_folder_sizes);
+        assert!(!cfg.bar.files_browse_archives);
+        assert!(!cfg.bar.files_git);
+        assert!(!pull_files_toml(toml_src, &mut cfg));
+
+        let json_src = r#"{"history":true,"hardwareAcceleration":false,"minimizedInterval":10000}"#;
+        assert!(pull_taskmgr_json(json_src, &mut cfg));
+        assert!(cfg.bar.taskmgr_history);
+        assert!(!cfg.bar.taskmgr_hw_accel);
+        assert_eq!(cfg.bar.taskmgr_interval, 10_000);
+        assert!(!pull_taskmgr_json(json_src, &mut cfg));
     }
 }

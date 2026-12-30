@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to upload assets to (optional, e.g. v1.5.0)'
+        description: 'Release tag to upload assets to (optional, e.g. v1.7.0)'
         required: false
         type: string
 
@@ -59,7 +59,7 @@ jobs:
           Write-Host "PawnIO signature: $($signature.Status) $($signature.SignerCertificate.Subject)"
           if ($signature.Status -ne 'Valid') { throw 'Invalid PawnIO signature' }
           [IO.Compression.ZipFile]::CreateFromDirectory("$pwd/out/cpu", "$pwd/out/payload.zip")
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:out\payload.zip,payload /out:out\CPU-Temp.exe cpu-setup\Setup.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /codepage:65001 /win32icon:crates\shell\res\smooth.ico /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:out\payload.zip,payload /out:out\CPU-Temp.exe cpu-setup\Setup.cs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $test = Start-Process -FilePath 'out/CPU-Temp.exe' -ArgumentList '--test' -Wait -PassThru -RedirectStandardError out/cpu-test.log
           Get-Content out/cpu-test.log
@@ -365,26 +365,29 @@ jobs:
             $env:ORBIT_TEST_PACKS = $oldTestPacks
           }
 
-          # Check no debug symbols or runner paths leaked into core binaries.
-          $pdbs = Get-ChildItem -Path out\bin -Recurse -Filter *.pdb
+          # Check no debug symbols or runner paths leaked into core or module binaries.
+          $scanRoots = @('out\bin', 'out\files\Files\current', 'out\taskmgr\TaskManager') | Where-Object { Test-Path $_ }
+          $pdbs = Get-ChildItem -Path $scanRoots -Recurse -Filter *.pdb
           if ($pdbs) {
             throw "Unexpected PDB files found: $($pdbs.FullName -join ', ')"
           }
           $badRx = [regex]::new('runneradmin|d:\\a\\|\.pdb', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
-          foreach ($file in Get-ChildItem -Path out\bin -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll' }) {
+          foreach ($file in Get-ChildItem -Path $scanRoots -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll' }) {
             if ($file.FullName -eq (Resolve-Path 'out/bin/Search/Everything.exe').Path) {
               if ((Get-FileHash $file.FullName).Hash -ne 'F191F756996A14A11E5445FA7103D302EFD510CF2FBF920E6C0C8ED51D512E36' -or
                   (Get-AuthenticodeSignature $file.FullName).Status -ne 'Valid') { throw 'Invalid Everything binary' }
               continue
             }
             $bytes = [IO.File]::ReadAllBytes($file.FullName)
-            $latin = [Text.Encoding]::Latin1.GetString($bytes)
-            $m = $badRx.Match($latin)
-            if ($m.Success) {
-              $start = [Math]::Max(0, $m.Index - 32)
-              $len = [Math]::Min($latin.Length - $start, $m.Length + 64)
-              $ctx = $latin.Substring($start, $len) -replace '[^\x20-\x7e]', '.'
-              throw "Unexpected path/symbol leak in $($file.Name): $($m.Value) (context: $ctx)"
+            foreach ($enc in @([Text.Encoding]::Latin1, [Text.Encoding]::Unicode)) {
+              $text = $enc.GetString($bytes)
+              $m = $badRx.Match($text)
+              if ($m.Success) {
+                $start = [Math]::Max(0, $m.Index - 32)
+                $len = [Math]::Min($text.Length - $start, $m.Length + 64)
+                $ctx = $text.Substring($start, $len) -replace '[^\x20-\x7e]', '.'
+                throw "Unexpected path/symbol leak in $($file.Name) ($($enc.WebName)): $($m.Value) (context: $ctx)"
+              }
             }
           }
 

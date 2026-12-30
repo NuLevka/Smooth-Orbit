@@ -1,4 +1,4 @@
-# Сборка Smooth Orbit 1.6.0
+# Сборка Smooth Orbit 1.7.0
 
 Официальные релизы собираются автоматически в **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) на `windows-latest` родным компилятором Microsoft **MSVC (`x86_64-pc-windows-msvc`)** с флагом `/DEBUG:NONE` и аттестацией происхождения **Sigstore**.
 
@@ -35,7 +35,7 @@ python -X utf8 setup/verify.py out/release
 Скрипт `package.py` проверяет SHA-256 всех внешних зависимостей (`Everything`, `Syncthing`, `PawnIO`) и формирует:
 
 - `Smooth-Orbit-Core.zip` (~3,1 МБ) и единый установщик `Smooth-Orbit-Setup.exe` (~3,2 МБ);
-- **8 независимых модульных пакетов**: `Orbit-Transfer.zip` (~3,2 МБ), `Orbit-Search.zip` (~1,8 МБ), `Orbit-Battery.zip` (~52,0 МБ), `Orbit-Converter.zip` (~99,6 МБ, включая `FFmpeg`), `Orbit-CpuTemp.zip` (~39,0 МБ, без WinForms), `Orbit-Sync.zip` (~13,9 МБ), `Orbit-Files.zip` (~41,7 МБ), `Orbit-TaskManager.zip` (~19,4 МБ);
+- **8 независимых модульных пакетов**: `Orbit-Transfer.zip` (~3,2 МБ), `Orbit-Search.zip` (~1,8 МБ), `Orbit-Battery.zip` (~52,0 МБ), `Orbit-Converter.zip` (~99,4 МБ, включая `FFmpeg`), `Orbit-CpuTemp.zip` (~40,2 МБ, без WinForms), `Orbit-Sync.zip` (~13,9 МБ), `Orbit-Files.zip` (~41,3 МБ), `Orbit-TaskManager.zip` (~18,8 МБ);
 - автономные архивы `Smooth-Orbit-Standard-Full.zip` и `Smooth-Orbit-Enhanced-Full.zip` (включают базовые модули в пределах лимита обновлятора 256 МиБ; `Orbit-Files.zip` и `Orbit-TaskManager.zip` ставятся отдельно через установщик или менеджер модулей);
 - `SHA256SUMS.txt` со всеми контрольными суммами.
 

@@ -128,14 +128,40 @@ impl App {
                     use std::{ffi::OsStr,os::windows::process::CommandExt,process::{Command,Stdio}};
                     let local = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
                     let bundled = util::data_dir().join("Tools").join("syncthing-windows-amd64-v2.2.0").join("syncthing.exe");
+                    let syncthing_bin = if bundled.is_file() {
+                        bundled.clone()
+                    } else {
+                        let winget = local.join(r"Microsoft\WinGet\Packages");
+                        std::fs::read_dir(&winget)
+                            .ok()
+                            .into_iter()
+                            .flatten()
+                            .flatten()
+                            .filter(|e| e.file_name().to_string_lossy().to_ascii_lowercase().starts_with("syncthing"))
+                            .flat_map(|e| {
+                                let p = e.path();
+                                let mut cands = vec![p.join("syncthing.exe")];
+                                if let Ok(sub) = std::fs::read_dir(&p) {
+                                    for s in sub.flatten() {
+                                        if s.path().is_dir() {
+                                            cands.push(s.path().join("syncthing.exe"));
+                                        }
+                                    }
+                                }
+                                cands
+                            })
+                            .find(|p| p.is_file())
+                            .unwrap_or_else(|| std::path::PathBuf::from("syncthing.exe"))
+                    };
                     let profile = util::data_dir().join("SyncProfile");
                     // Never migrate an existing user's database. For a fresh install,
                     // start the bundled server only on an explicit click; if it is already
                     // running (serve exits non-zero with existing config.xml), open its GUI.
-                    let external=local.join(r"Syncthing\config.xml").is_file()
+                    let has_external_cfg = local.join(r"Syncthing\config.xml").is_file();
+                    let external = has_external_cfg
                         || std::env::var_os("STHOMEDIR").is_some() || std::env::var_os("STCONFDIR").is_some();
-                    let run = |args: &[&OsStr], wait_secs: u64, keep_running: bool| -> i32 {
-                        Command::new(&bundled).args(args).current_dir(util::data_dir())
+                    let run = |bin: &std::path::Path, args: &[&OsStr], wait_secs: u64, keep_running: bool| -> i32 {
+                        Command::new(bin).args(args).current_dir(util::data_dir())
                             .creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
                             .spawn().ok().map(|mut child| {
                                 let deadline = Instant::now() + Duration::from_secs(wait_secs);
@@ -150,21 +176,27 @@ impl App {
                             }).unwrap_or(-1)
                     };
                     let code = if external {
-                        run(&[OsStr::new("browser")], 15, false)
+                        let r = run(&syncthing_bin, &[OsStr::new("browser")], 15, false);
+                        if r == -1 && has_external_cfg {
+                            util::open("http://127.0.0.1:8384/");
+                            0
+                        } else {
+                            r
+                        }
                     } else {
-                        let serve = run(&[
+                        let serve = run(&bundled, &[
                             OsStr::new("--home"), profile.as_os_str(),
                             OsStr::new("serve"), OsStr::new("--no-upgrade"),
                         ], 3, true);
                         if serve != 0 && serve != -1 && profile.join("config.xml").is_file() {
-                            run(&[OsStr::new("--home"), profile.as_os_str(), OsStr::new("browser")], 15, false)
+                            run(&bundled, &[OsStr::new("--home"), profile.as_os_str(), OsStr::new("browser")], 15, false)
                         } else {
                             serve
                         }
                     };
                     link.send(jobs::Msg::SyncDone(code));
                 });
-                if result.is_err(){ self.st.sync_state=0; self.say("Syncthing","Не удалось запустить проверку"); }
+                if result.is_err(){ self.st.sync_state=0; self.say(tr("Sync"),"Не удалось запустить проверку"); }
             }
             Act::Parcel(key)=>self.parcel_action(key),
             Act::None | Act::Slide(_) | Act::ResizeMeters => {}
@@ -507,6 +539,42 @@ impl App {
                 self.dirty |= topic::LIMITS;
             }
             Act::Url(u) => {
+                if u == "orbit-settings:files" {
+                    self.expect();
+                    self.close(false);
+                    util::thread("orbit-files-settings", move || {
+                        if let Some(exe) = crate::modules::files_exe() {
+                            use std::os::windows::process::CommandExt;
+                            if let Ok(child) = std::process::Command::new(&exe)
+                                .arg("--settings=overview")
+                                .current_dir(exe.parent().unwrap_or_else(|| std::path::Path::new(".")))
+                                .creation_flags(0x0800_0000)
+                                .spawn()
+                            {
+                                let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(child.id()) };
+                            }
+                        }
+                    });
+                    return;
+                }
+                if u == "orbit-settings:taskmgr" {
+                    self.expect();
+                    self.close(false);
+                    util::thread("orbit-taskmgr-settings", move || {
+                        if let Some(exe) = crate::modules::taskmgr_exe() {
+                            use std::os::windows::process::CommandExt;
+                            if let Ok(child) = std::process::Command::new(&exe)
+                                .args(["--page", "settings"])
+                                .current_dir(exe.parent().unwrap_or_else(|| std::path::Path::new(".")))
+                                .creation_flags(0x0800_0000)
+                                .spawn()
+                            {
+                                let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(child.id()) };
+                            }
+                        }
+                    });
+                    return;
+                }
                 self.expect();
                 self.close(false);
                 let shot = u.starts_with("ms-screenclip:");
@@ -533,19 +601,13 @@ impl App {
                 self.start_ocr();
             }
             Act::LaunchOrbit(page) => {
-                let mut cfg = self.st.cfg.clone();
+                let cfg = self.st.cfg.clone();
                 let accent = self.st.pal.accent.hex();
                 self.expect();
                 self.close(false);
                 util::thread("orbit-launch", move || match page {
-                    Page::Files => {
-                        cfg.bar.replace_explorer = true;
-                        crate::modules::open_folder(None, &cfg, &accent);
-                    }
-                    Page::TaskManager => {
-                        cfg.bar.replace_taskmgr = true;
-                        crate::modules::open_task_manager(&cfg, &accent);
-                    }
+                    Page::Files => crate::modules::open_folder_mode(None, &cfg, &accent, true),
+                    Page::TaskManager => crate::modules::open_task_manager_mode(&cfg, &accent, true),
                     _ => {}
                 });
             }

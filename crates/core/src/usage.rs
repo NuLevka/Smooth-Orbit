@@ -133,7 +133,12 @@ pub fn merge(all: Vec<Plan>) -> Vec<Plan> {
 }
 
 fn num(v: &Value, keys: &[&str]) -> Option<f64> {
-    keys.iter().find_map(|k| v.get(k)).and_then(|x| x.as_f64().or_else(|| x.as_str()?.parse().ok()))
+    keys.iter().find_map(|k| v.get(k)).and_then(|x| x.as_f64().or_else(|| x.as_str()?.parse().ok())).filter(|n| n.is_finite())
+}
+
+/// Percentages are drawn as f32; a finite f64 can still overflow that type.
+fn percentage(v: &Value, keys: &[&str]) -> Option<f32> {
+    num(v, keys).map(|n| n as f32).filter(|n| n.is_finite())
 }
 /// Whole seconds, within reason: what is read may be anything.
 fn secs(n: f64) -> i64 {
@@ -170,26 +175,85 @@ pub fn claude(json: &str, seen: i64) -> Option<Plan> {
     let limits = v.get("rate_limits")?;
     let win = |k: &str, length: i64| {
         let w = limits.get(k)?;
-        Some(Window { label: String::new(), used: num(w, &["used_percentage"])? as f32, resets_at: secs(num(w, &["resets_at"])?), length })
+        Some(Window { label: String::new(), used: percentage(w, &["used_percentage"])?, resets_at: secs(num(w, &["resets_at"])?), length })
     };
     let windows: Vec<_> = [win("five_hour", 5 * 3600), win("seven_day", 7 * DAY)].into_iter().flatten().collect();
     (!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen, spare: 0 })
 }
 
 /// The last limits recorded in a Codex session file (one JSON object per line).
-pub fn codex(jsonl: &str, seen: i64) -> Option<Plan> {
+pub fn codex(jsonl: &str, fallback_seen: i64) -> Option<Plan> {
     jsonl.lines().rev().filter(|l| l.contains("rate_limits")).find_map(|l| {
         let v: Value = serde_json::from_str(l).ok()?;
         let limits = v.pointer("/payload/rate_limits").or_else(|| v.get("rate_limits"))?;
+        let line_seen = v.get("timestamp").and_then(moment).unwrap_or(fallback_seen);
         let mut windows = vec![];
         for k in ["primary", "secondary"] {
             let Some(w) = limits.get(k).filter(|w| w.is_object()) else { continue };
-            let long = num(w, &["window_minutes"]).map(|m| length(Some(m))).unwrap_or(if k == "primary" { 5 * 3600 } else { 7 * DAY });
-            let resets_at = num(w, &["resets_at", "resetsAt", "reset_at"]).map(secs).or_else(|| num(w, &["resets_in_seconds"]).map(|t| seen + secs(t)))?;
-            windows.push(Window { label: String::new(), used: num(w, &["used_percent", "usedPercent"])? as f32, resets_at, length: long });
+            let long = num(w, &["window_minutes", "windowDurationMins"]).map(|m| length(Some(m))).unwrap_or(if k == "primary" { 5 * 3600 } else { 7 * DAY });
+            let resets_at = num(w, &["resets_at", "resetsAt", "reset_at"]).map(secs).or_else(|| num(w, &["resets_in_seconds"]).map(|t| line_seen + secs(t)))?;
+            windows.push(Window { label: String::new(), used: percentage(w, &["used_percent", "usedPercent"])?, resets_at, length: long });
         }
-        (!windows.is_empty()).then(|| Plan { id: "codex".into(), name: "Codex".into(), maker: "Codex".into(), windows, seen, spare: 0 })
+        (!windows.is_empty()).then(|| Plan { id: "codex".into(), name: "Codex".into(), maker: "Codex".into(), windows, seen: line_seen, spare: 0 })
     })
+}
+
+/// Compares actual `rate_limits` timestamps across Codex session files rather than file mtimes.
+pub fn newest_codex<T>(files: &[(i64, T)], read: impl Fn(&T) -> Option<Vec<u8>>) -> Option<Plan> {
+    let mut best: Option<Plan> = None;
+    for (at, file) in files {
+        let Some(bytes) = read(file) else { continue };
+        let Some(p) = codex(&String::from_utf8_lossy(&bytes), *at) else { continue };
+        if best.as_ref().is_none_or(|b| p.seen > b.seen) {
+            best = Some(p);
+        }
+    }
+    best
+}
+
+/// Parses a JSON-RPC `account/rateLimits/read` response from `codex app-server`.
+pub fn codex_rpc(json: &str, seen: i64) -> Option<Plan> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let limits = v
+        .pointer("/result/rateLimitsByLimitId/codex")
+        .or_else(|| v.pointer("/result/rateLimits"))
+        .or_else(|| v.pointer("/rateLimitsByLimitId/codex"))
+        .or_else(|| v.get("rateLimits"))?;
+    let mut windows = vec![];
+    for k in ["primary", "secondary"] {
+        let Some(w) = limits.get(k).filter(|w| w.is_object()) else { continue };
+        let Some(used) = percentage(w, &["usedPercent", "used_percent"]) else { continue };
+        let Some(resets_at) = num(w, &["resetsAt", "resets_at"]).map(secs) else { continue };
+        if !(0.0..=100.0).contains(&used) || (seen > 0 && resets_at <= seen) {
+            continue;
+        }
+        let mins = num(w, &["windowDurationMins", "window_minutes"]).unwrap_or(if k == "primary" { 300.0 } else { 10080.0 });
+        let label = match mins.round() as i64 {
+            300 => "5h",
+            10080 => "7d",
+            _ => "",
+        };
+        windows.push(Window { label: label.into(), used, resets_at, length: length(Some(mins)) });
+    }
+    (!windows.is_empty()).then(|| Plan { id: "codex".into(), name: "Codex".into(), maker: "Codex".into(), windows, seen, spare: 0 })
+}
+
+/// Canonicalizes provider IDs for known bridge JSON files so `merge()` deduplicates them cleanly.
+pub fn normalize_provider_id(p: &mut Plan, source: &str) {
+    let s = source.to_ascii_lowercase().replace('\\', "/");
+    if s.ends_with("/smoothcodex/limits.json") || (s.contains("/smoothcodex/") && p.name.eq_ignore_ascii_case("codex")) {
+        p.id = "codex".into();
+        p.maker = "Codex".into();
+        p.name = "Codex".into();
+    } else if s.ends_with("/smoothantigravity/limits.json") {
+        gravity_label(p);
+        match p.name.as_str() {
+            "Gemini" => p.id = "agy:Gemini Models".into(),
+            "Claude + GPT" => p.id = "agy:Claude and GPT models".into(),
+            _ => {}
+        }
+        p.maker = "Antigravity".into();
+    }
 }
 
 /// One of the files in which T3 Code keeps what it knows about a provider.
@@ -945,6 +1009,42 @@ mod tests {
             spare: 0,
         };
         assert_eq!(single.pair(Number::Week, 0).unwrap().1, None);
+    }
+    #[test]
+    fn codex_rpc_and_bridge_dedup() {
+        let rpc = r#"{"id":2,"result":{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":20000},"secondary":{"usedPercent":18,"windowDurationMins":10080,"resetsAt":900000}}}}}"#;
+        let p = codex_rpc(rpc, 1000).unwrap();
+        assert_eq!((p.id.as_str(), p.maker.as_str()), ("codex", "Codex"));
+        assert_eq!(p.windows.len(), 2);
+        assert_eq!((p.windows[0].label.as_str(), p.windows[0].used), ("5h", 100.0));
+        assert_eq!((p.windows[1].label.as_str(), p.windows[1].used), ("7d", 18.0));
+
+        // Expired window is dropped.
+        let exp = codex_rpc(rpc, 25000).unwrap();
+        assert_eq!(exp.windows.len(), 1);
+        assert_eq!(exp.windows[0].label, "7d");
+
+        // Bridge JSON normalizes ID to match built-in codex & agy so merge() keeps only newest.
+        let mut bridge_codex = own(r#"{"seen":500,"name":"Codex","windows":[{"label":"5h","used":100,"minutes":300,"of":100,"resets_at":20000}]}"#, "C:/Users/x/SmoothCodex/limits.json", 500).remove(0);
+        normalize_provider_id(&mut bridge_codex, "C:/Users/x/SmoothCodex/limits.json");
+        let stale_codex = Plan { id: "codex".into(), name: "Codex".into(), maker: "Codex".into(), windows: vec![win(37.0, 20000, 18000)], seen: 200, spare: 0 };
+        let merged = merge(vec![stale_codex, bridge_codex]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].windows[0].used, 100.0);
+
+        let mut bridge_agy = own(r#"{"seen":600,"name":"Antigravity","windows":[{"label":"5h","used":22,"minutes":300,"of":100}]}"#, "C:/Users/x/SmoothAntigravity/limits.json", 600).remove(0);
+        normalize_provider_id(&mut bridge_agy, "C:/Users/x/SmoothAntigravity/limits.json");
+        assert_eq!((bridge_agy.id.as_str(), bridge_agy.name.as_str()), ("agy:Gemini Models", "Gemini"));
+    }
+    #[test]
+    fn newer_codex_reading_wins_over_newer_file_mtime() {
+        let line = |at: i64, used: i64| format!(r#"{{"timestamp":{at},"payload":{{"type":"token_count","rate_limits":{{"primary":{{"used_percent":{used},"resets_at":700}}}}}}}}"#);
+        let files = [(300, line(100, 37)), (50, line(200, 100))];
+        let p = newest_codex(&files, |s| Some(s.clone().into_bytes())).unwrap();
+        assert_eq!((p.seen, p.windows[0].used), (200, 100.0));
+        // NaN / Infinity rejected.
+        assert_eq!(num(&serde_json::json!({"x": "NaN"}), &["x"]), None);
+        assert_eq!(num(&serde_json::json!({"x": "inf"}), &["x"]), None);
     }
     #[test]
     fn opencode_message_tokens() {

@@ -251,7 +251,7 @@ impl App {
                 s.convert_mode = false;
                 s.note = format!(
                     "Ожидаю приёма · {}",
-                    peer.as_ref().unwrap()["alias"].as_str().unwrap_or("LocalSend")
+                    peer.as_ref().unwrap()["alias"].as_str().unwrap_or("Устройство")
                 );
             }
             format if bar.conversion && formats(&s.files, bar).contains(&format) => {
@@ -388,7 +388,7 @@ pub fn draw(ui: &mut Ui) {
         waves_icon(ui, logo, false, smooth_core::color::rgb(0xffffff));
         h.cut_left(12.);
         ui.text(tr("File transfer"), h.cut_top(23.), 18., 600, c.text);
-        ui.text(tr("Local network · LocalSend"), h, 12., 400, c.dim);
+        ui.text(tr("Local network · Orbit Transfer"), h, 12., 400, c.dim);
         a.cut_top(16.);
         let row = a.cut_top(68.);
         ui.card(row);
@@ -447,7 +447,7 @@ pub fn draw(ui: &mut Ui) {
         a.cut_top(6.0);
         if s.peers.is_empty() {
             ui.center(
-                "Открой LocalSend на телефоне или другом ПК",
+                "Открой приём на телефоне или другом ПК",
                 a.cut_top(58.0),
                 13.5,
                 600,
@@ -463,7 +463,7 @@ pub fn draw(ui: &mut Ui) {
         }
         for (i, p) in s.peers.iter().enumerate().skip(s.offset).take(3) {
             let mut r = a.cut_top(46.0).inset(0.0, 2.0);
-            let name = p["alias"].as_str().unwrap_or("LocalSend");
+            let name = p["alias"].as_str().unwrap_or("Устройство");
             ui.card(r);
             ui.spot(r, name, 12.0, action(&format!("peer:{i}")));
             ui.p.icon(

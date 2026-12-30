@@ -226,7 +226,7 @@ function Expand-OrbitPack($packName,$destination) {
     $download=!(Test-Path -LiteralPath $file)
     if($download){
         $file=Join-Path $stage $zipName
-        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.6.0/$zipName"
+        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.7.0/$zipName"
         Write-Output "Downloading $zipName for Smooth Orbit"
         $client=New-Object Net.WebClient
         try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}
@@ -387,7 +387,10 @@ try {
 Set-OrbitShortcut (Join-Path ([Environment]::GetFolderPath('Programs')) 'Smooth Orbit.lnk') $live $false
 if(!$Update){
     $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-    $taskName='SmoothOrbit-QuickStart'
+    $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $taskName="SmoothOrbit-QuickStart-$sid"
+    # Clean up legacy non-SID task from older installers to avoid duplicate autostart entries.
+    Unregister-ScheduledTask -TaskName 'SmoothOrbit-QuickStart' -Confirm:$false -ErrorAction SilentlyContinue
     if($AtLogin){
         try {
             $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name

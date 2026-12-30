@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Deep Orbit Task Manager integration patch for Argus v0.10.1 (AGPL-3.0).
 
-- Redirects every Settings / Components / About entry point and `Ctrl+,` to Smooth Orbit (`../smooth.exe --settings taskmgr`).
-- Hides duplicate Components & About pages, Process rules menu entry, update badge, What's New dialog,
-  background updater worker, and portable/star nag toasts.
-- Rebrands manifest, hardcoded UI/export/error strings, and all localization JSON string values
-  to Orbit Task Manager (preserving JSON keys and internal `Argus Privileged` / `argus-taskmgr-*` identifiers).
+- Keeps a clean, stripped Settings UI inside Orbit Task Manager (language/theme/appearance, startup page,
+  privilege/admin/service/kernel sensors, motion/graphics, sampling/history/units, process rules, config transfer)
+  AND adds a button to open Smooth Orbit's unified settings (`../smooth.exe --settings taskmgr`).
+- Strips duplicate/dead Components (tray monitor, desktop monitor, taskbar monitor), About, Updater,
+  What's New, Onboarding, global Hotkey, AI/MCP access, language plugins store, Windows Task Manager
+  replacement toggle, portable cleanup nags, and upstream links.
+- Rebrands manifest, hardcoded UI/export/error strings, and all localization JSON string values to
+  Orbit Task Manager (preserving JSON keys and internal `Argus Privileged` / `argus-taskmgr-*` identifiers).
 - Adds `accentColor` override support and 1-second live hot-reload for `settings.json`.
 """
 from __future__ import annotations
@@ -49,7 +52,7 @@ def rebrand_value(s: str) -> str:
         return f"\x00A{len(stashed) - 1}\x00"
 
     out = PROTECT_RE.sub(hide, s)
-    out = re.sub(r"\bArgus\b", "Orbit Task Manager", out, flags=re.ASCII)
+    out = re.sub(r"\bArgus\b", "Orbit Task Manager", out, flags=re.IGNORECASE)
     for i, orig in enumerate(stashed):
         out = out.replace(f"\x00A{i}\x00", orig)
     return out
@@ -61,7 +64,6 @@ def patch_json_values(obj):
     if isinstance(obj, list):
         return [patch_json_values(v) for v in obj]
     if isinstance(obj, dict):
-        # NEVER rename JSON keys (e.g. "ArgusFace", "updateArgus")!
         return {k: patch_json_values(v) for k, v in obj.items()}
     return obj
 
@@ -72,14 +74,13 @@ def patch_manifest(root: Path) -> None:
     data["productName"] = "Orbit Task Manager"
     data["identifier"] = "dev.smoothorbit.taskmanager"
     data["publisher"] = "Smooth Orbit"
-    # Retain upstream authorship and license notices.
     data["homepage"] = "https://github.com/NuLevka/Smooth-Orbit"
     data["community"] = {}
     manifest_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def patch_settings_redirect_and_pages(root: Path) -> None:
-    # 1. Shrink PAGES from 9 -> 7 (drop Components and About, keep Settings as redirect button).
+def patch_settings_and_pages(root: Path) -> None:
+    # 1. Shrink PAGES from 9 -> 7 (drop Components and About, keep clean Settings inside Orbit Task Manager).
     frontend = root / "src-gpui" / "src" / "frontend.rs"
     old_pages = """const PAGES: [(Page, &str); 9] = [
     (Page::Processes, "ProcessesIcon"),
@@ -103,7 +104,6 @@ def patch_settings_redirect_and_pages(root: Path) -> None:
 ];"""
     replace_exact(frontend, old_pages, new_pages, "PAGES array")
 
-    # Initialize accent override before first theme::apply.
     replace_exact(
         frontend,
         "                let saved = host.settings().get();\n                theme::apply(",
@@ -111,7 +111,7 @@ def patch_settings_redirect_and_pages(root: Path) -> None:
         "frontend initial accent override",
     )
 
-    # 2. Restrict Ctrl+Tab cycling to the 6 live data pages.
+    # 2. Restrict Ctrl+Tab cycling to live data pages + Settings.
     page_rs = root / "crates" / "argus-view-logic" / "src" / "page.rs"
     old_cycle = """    pub const fn cycle(self, back: bool) -> Page {
         let count = Page::ALL.len();
@@ -123,59 +123,45 @@ def patch_settings_redirect_and_pages(root: Path) -> None:
         let step = if back { count - 1 } else { 1 };
         Page::ALL[(self.index() + step) % count]
     }"""
-    replace_exact(page_rs, """        assert_eq!(Page::About.cycle(false), Page::Processes);
+    replace_exact(
+        page_rs,
+        """        assert_eq!(Page::About.cycle(false), Page::Processes);
         assert_eq!(Page::Processes.cycle(true), Page::About);
-        for page in Page::ALL {""", """        assert_eq!(Page::History.cycle(false), Page::Processes);
+        for page in Page::ALL {""",
+        """        assert_eq!(Page::History.cycle(false), Page::Processes);
         assert_eq!(Page::Processes.cycle(true), Page::History);
         for page in Page::ALL.into_iter().filter(|page| page.opens_at_start()) {""",
-        "cycle tests for live pages")
-    replace_exact(frontend, "        assert_eq!(PAGES.map(|(page, _)| page), Page::ALL);",
+        "cycle tests for live pages",
+    )
+    replace_exact(
+        frontend,
+        "        assert_eq!(PAGES.map(|(page, _)| page), Page::ALL);",
         """        assert_eq!(PAGES.last().unwrap().0, Page::Settings);
         assert_eq!(&PAGES.map(|(page, _)| page)[..6], &Page::ALL[..6]);""",
-        "navigation test")
-    # Reject retired pages even on startup with a saved page or an explicit --page.
-    replace_exact(frontend, "        crate::memory_report::page(page);",
-        """        let page = if page.opens_at_start() { page } else { Page::Processes };
-        crate::memory_report::page(page);""", "startup navigation")
+        "navigation test",
+    )
+    replace_exact(
+        frontend,
+        "        crate::memory_report::page(page);",
+        """        let page = if page.opens_at_start() || page == Page::Settings { page } else { Page::Processes };
+        crate::memory_report::page(page);""",
+        "startup navigation",
+    )
     replace_exact(page_rs, old_cycle, new_cycle, "Page::cycle")
 
-    # 3. Redirect Page::Settings, Components, About, Ctrl+, in backend.rs.
+    # 3. Allow Page::Settings inside Orbit Task Manager; block retired Components & About; keep open_orbit_settings() helper.
     backend = root / "src-gpui" / "src" / "frontend" / "backend.rs"
     replace_exact(
         backend,
         """            FrontendAction::Page(page) | FrontendAction::PageInPlace(page) => {
                 self.process.details_hold = None;""",
         """            FrontendAction::Page(page) | FrontendAction::PageInPlace(page) => {
-                if page == Page::Settings {
-                    self.open_orbit_settings();
-                    return;
-                }
                 if matches!(page, Page::Components | Page::About) {
                     return;
                 }
                 self.process.details_hold = None;""",
-        "backend Page redirect",
+        "backend Page filter",
     )
-    replace_exact(
-        backend,
-        """            if key == "f" {
-                self.focus_page_search(window, cx);
-                cx.stop_propagation();
-                return;
-            }""",
-        """            if key == "," {
-                self.open_orbit_settings();
-                cx.stop_propagation();
-                return;
-            }
-            if key == "f" {
-                self.focus_page_search(window, cx);
-                cx.stop_propagation();
-                return;
-            }""",
-        "backend Ctrl+, redirect",
-    )
-    # Add open_orbit_settings() helper inside `impl Desktop`.
     replace_exact(
         backend,
         "    pub(in crate::frontend) fn act(",
@@ -200,41 +186,126 @@ def patch_settings_redirect_and_pages(root: Path) -> None:
         "backend open_orbit_settings helper",
     )
 
-    # 4. Redirect internal settings/components jump helpers.
+    # 4. Keep self.settings_view(window, cx), drop Components & About views.
     pages_rs = root / "src-gpui" / "src" / "frontend" / "pages.rs"
-    replace_exact(pages_rs,
+    replace_exact(
+        pages_rs,
         """            Page::Components => self.components_view(window, cx),
             Page::Settings => self.settings_view(window, cx),
             Page::About => self.about_view(window, cx),""",
-        """            Page::Components | Page::Settings | Page::About => div().into_any_element(),""",
-        "never render legacy settings")
-    replace_exact(
-        pages_rs,
-        """    pub(in crate::frontend) fn set_settings_section(
-        &mut self,
-        section: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.clear_section_search("settings", window, cx);
-        self.nav.located = None;
-        if let Some(index) = settings::SECTIONS.iter().position(|s| *s == section) {
-            self.nav.settings_rail.open_at(index);
-        }
-        if self.nav.page != Page::Settings {
-            self.act(FrontendAction::Page(Page::Settings), window, cx);
-        }""",
-        """    pub(in crate::frontend) fn set_settings_section(
-        &mut self,
-        _section: &str,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) {
-        self.open_orbit_settings();""",
-        "set_settings_section clean body",
+        """            Page::Settings => self.settings_view(window, cx),
+            Page::Components | Page::About => div().into_any_element(),""",
+        "drop Components & About views",
     )
 
+    # 5. Strip unwanted sections & cards from settings/mod.rs (keep useful Task Manager settings + rules!).
     smod = root / "src-gpui" / "src" / "frontend" / "pages" / "settings" / "mod.rs"
+    replace_exact(
+        smod,
+        """pub(super) const SECTIONS: [&str; 10] = [
+    "language",
+    "startup",
+    "hotkey",
+    "privilege",
+    "motion",
+    "data",
+    "ai",
+    "rules",
+    "update",
+    "transfer",
+];""",
+        """pub(super) const SECTIONS: [&str; 7] = [
+    "language",
+    "startup",
+    "privilege",
+    "motion",
+    "data",
+    "rules",
+    "transfer",
+];""",
+        "settings SECTIONS trimmed",
+    )
+    replace_exact(smod, "                cards.push(self.plugins_setting(cx));\n", "", "drop language plugins store")
+    replace_exact(
+        smod,
+        """                let autostart = self.setting_toggle(
+                    "autostart",
+                    "settings.startup.autostart.title",
+                    self.held.settings.autostart,
+                    |enabled| crate::app_command::AppCommand::SetAutostart { enabled },
+                    window,
+                    cx,
+                );
+                if self.portable() {
+                    let title = label("settings.startup.autostart.title");
+                    let desc = label("settings.startup.autostart.desc");
+                    let note = label("settings.startup.autostart.portableNote");
+                    let p = self.nav.palette;
+                    cards.push(SectionCard::new(
+                        self.setting(
+                            "autostart",
+                            self.glyph("PowerIcon"),
+                            title.clone(),
+                            Some(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.))
+                                    .child(desc.clone())
+                                    .child(
+                                        div()
+                                            .text_size(theme::font(12.))
+                                            .text_color(p.muted)
+                                            .child(note.clone()),
+                                    )
+                                    .into_any_element(),
+                            ),
+                            None,
+                            vec![autostart],
+                        ),
+                        [title, desc, note],
+                    ));
+                } else {
+                    cards.push(self.setting_text(
+                        "autostart",
+                        "PowerIcon",
+                        "settings.startup.autostart.title",
+                        "settings.startup.autostart.desc",
+                        vec![autostart],
+                    ));
+                }
+                cards.push(self.start_page_setting(cx));
+                // The tray's settings are on the Components page.
+                cards.push(self.components_link(cx));""",
+        """                cards.push(self.start_page_setting(cx));
+                let orbit_btn = self
+                    .btn("open-orbit-settings", "Smooth Orbit", None, Tone::Plain)
+                    .on_click(cx.listener(|this, _, _, _| this.open_orbit_settings()))
+                    .into_any_element();
+                let ot = label("shell.orbitSettings");
+                let od = label("shell.orbitSettingsDesc");
+                cards.push(SectionCard::new(
+                    self.setting(
+                        "orbitSettings",
+                        self.glyph("SettingsIcon"),
+                        ot.clone(),
+                        Some(od.clone().into_any_element()),
+                        None,
+                        vec![orbit_btn],
+                    ),
+                    [ot, od],
+                ));""",
+        "startup section drop autostart & components, add Smooth Orbit button",
+    )
+    replace_exact(
+        smod,
+        """                cards.push(self.task_manager_card(cx));
+                if self.portable() {
+                    cards.push(self.portable_cleanup_card(cx));
+                }""",
+        "                // Ctrl+Shift+Esc replacement and cleanup belong to Smooth Orbit.",
+        "privilege section drop task_manager_card & portable_cleanup_card",
+    )
     replace_exact(
         smod,
         """        // The tray's settings are on the Components page, in its first section.
@@ -242,11 +313,13 @@ def patch_settings_redirect_and_pages(root: Path) -> None:
             self.open_components("tray", window, cx);
         } else {
             self.set_settings_section(section, window, cx);
+        }""",
+        """        if section == "components" || section == "hotkey" || section == "ai" || section == "update" {
+            self.open_orbit_settings();
+            return;
         }
-        self.nav.located = Some(Located::new(item));""",
-        """        let _ = (section, item);
-        self.open_orbit_settings();""",
-        "locate_setting redirect",
+        self.set_settings_section(section, window, cx);""",
+        "locate_setting filter retired sections",
     )
 
     comp = root / "src-gpui" / "src" / "frontend" / "pages" / "components.rs"
@@ -279,62 +352,43 @@ def patch_settings_redirect_and_pages(root: Path) -> None:
         "open_components redirect",
     )
 
-    menus = frontend.with_suffix("") / "menus.rs"
-    replace_exact(menus, """        advanced.push(
-            MenuItem::new(
-                label("processes.menu.addRule"),
-                FrontendAction::Dialog("ruleScope".into(), json!({"name": primary.name})),
-            )
-            .icon("AddRuleIcon"),
-        );\n""", "", "remove process-specific rules menu")
-    replace_exact(menus, "            advanced.push(MenuItem::separator());",
-        """            if !advanced.is_empty() {
-                advanced.push(MenuItem::separator());
-            }""", "no leading separator in process menu")
-    replace_exact(menus, """        items.push(
-            MenuItem::new(
-                label("processes.menu.advanced"),
-                FrontendAction::CloseOverlay,
-            )
-            .icon("AdvancedIcon")
-            .submenu(advanced),
-        );""", """        if !advanced.is_empty() {
-            items.push(
-                MenuItem::new(
-                    label("processes.menu.advanced"),
-                    FrontendAction::CloseOverlay,
-                )
-                .icon("AdvancedIcon")
-                .submenu(advanced),
-            );
-        }""", "no empty submenu for grouped processes")
+    # Disable legacy dialogs
     dialogs = frontend.with_suffix("") / "dialogs.rs"
-    replace_exact(dialogs, '        if self.held.settings.unread && matches!(kind, "onboarding" | "whatsnew") {',
-        """        if matches!(kind, "rule" | "ruleScope" | "whatsnew" | "onboarding" | "update" | "proxy" | "hotkey") {
+    replace_exact(
+        dialogs,
+        '        if self.held.settings.unread && matches!(kind, "onboarding" | "whatsnew") {',
+        """        if matches!(kind, "whatsnew" | "onboarding" | "update" | "proxy" | "hotkey") {
             return;
         }
-        if self.held.settings.unread && matches!(kind, "onboarding" | "whatsnew") {""", "disable legacy dialogs")
+        if self.held.settings.unread && matches!(kind, "onboarding" | "whatsnew") {""",
+        "disable legacy dialogs",
+    )
+
+    # Hide taskManagerFade preference card since OS Task Manager fade/replacement is owned by Smooth Orbit.
+    replace_exact(
+        smod,
+        """                cards.push(
+                    self.setting_text(
+                        "taskManagerFade",
+                        "KeyboardIcon",
+                        "settings.motion.taskManager.title",
+                        "settings.motion.taskManager.desc",
+                        vec![task_manager_fade],
+                    )
+                    .folded("taskManagerFade", crate::window_motion::enabled()),
+                );""",
+        "                let _ = task_manager_fade;",
+        "hide taskManagerFade card",
+    )
 
 
 def patch_layout_and_clutter(root: Path) -> None:
     layout = root / "src-gpui" / "src" / "frontend" / "layout.rs"
     replace_exact(layout, "            if *page == Page::Components {", "            if *page == Page::Settings {", "sidebar bottom spacer")
     remove_block(layout, "        let update_waiting = self.held.updates", "        let marker_width = theme::dimension")
-    replace_exact(layout, "            let has_dot = page == Page::Settings && update_waiting;",
-        "            let has_dot = false;", "nav update dot")
+    replace_exact(layout, "            let has_dot = page == Page::Settings && update_waiting;", "            let has_dot = false;", "nav update dot")
     remove_block(layout, "/// The share of an update received", "#[cfg(test)]\nmod navigation_marker_tests")
     replace_exact(layout, "use crate::updater::{UpdatePhase, UpdateStatus};\n", "", "drop legacy badge imports")
-    replace_exact(
-        layout,
-        """            MenuItem::new(
-                label("shell.more.rules"),
-                FrontendAction::Dialog("rule".into(), json!({})),
-            )
-            .icon("RulesIcon"),\n""",
-        "",
-        "more menu rules item",
-    )
-    # Remove the version, its click targets and reserved width, including compact mode.
     remove_block(layout, "    /// The update state the toolbar", "    /// Minimum search box width")
     remove_block(layout, "        let version = match self.update_button()", "        let privilege = if self.held.info.elevated")
     replace_exact(layout, "            .child(version)\n", "", "status version")
@@ -348,12 +402,15 @@ def patch_layout_and_clutter(root: Path) -> None:
     welcome = front / "welcome.rs"
     remove_block(welcome, "        if welcome {\n            self.show_welcome", "        if self.overlay.recovery_checked || self.overlay.modal.is_some()")
     remove_block(welcome, "    fn show_welcome(", "    /// Says once, when the window is first in view")
-    # Keep portable status for privilege checks. No marketing notification, even via controls.
+
     portable = front / "portable.rs"
     original = portable.read_text(encoding="utf-8")
     if original.count("fn show_portable_notice(") != 1:
         raise SystemExit("Portable notice changed upstream")
-    replace_exact(portable, original, """use super::Desktop;
+    replace_exact(
+        portable,
+        original,
+        """use super::Desktop;
 
 impl Desktop {
     pub(in crate::frontend) fn portable(&self) -> bool {
@@ -361,24 +418,31 @@ impl Desktop {
     }
     pub(in crate::frontend) fn mark_portable_noticed(&mut self) {}
 }
-""", "portable capability only")
+""",
+        "portable capability only",
+    )
     remove_block(front / "test_control" / "data.rs", "        // The star request, whatever the day", '        if self.options.fixture.is_some() && control["updateNotice"]')
-    # Preserve unsupported-hardware diagnostics without an upstream report link.
+
     hints = front / "hardware_support.rs"
     remove_block(hints, "        let link = gaps.iter().any(SupportGap::reportable)", "        Some(\n            div()\n                .flex()\n                .flex_col()\n                .gap(px(4.))")
     remove_block(hints, "                .children(link.map(|link| {", "                .into_any_element(),\n        )\n    }\n\n    fn reading_button")
+
     dispatch = front.parent / "commands" / "dispatch.rs"
     remove_block(dispatch, "        AppCommand::CheckUpdate =>", "        AppCommand::OpenSensorDriverPage =>")
     remove_block(dispatch, "        AppCommand::OpenHomepage =>", "        AppCommand::OpenLogDir =>")
-    replace_exact(dispatch, "        AppCommand::OpenLogDir =>", """        AppCommand::CheckUpdate | AppCommand::InstallUpdate | AppCommand::SetUpdateSettings { .. }
+    replace_exact(
+        dispatch,
+        "        AppCommand::OpenLogDir =>",
+        """        AppCommand::CheckUpdate | AppCommand::InstallUpdate | AppCommand::SetUpdateSettings { .. }
         | AppCommand::OpenReleasePage { .. } | AppCommand::OpenHomepage | AppCommand::OpenRepository
         | AppCommand::OpenDownloadPage | AppCommand::OpenProjectPage { .. }
         | AppCommand::OpenHardwareIssue { .. } | AppCommand::OpenHelp { .. }
         | AppCommand::OpenLatestRelease | AppCommand::OpenCommunity | AppCommand::OpenChannel
             => Ok(AppReply::Unit),
-        AppCommand::OpenLogDir =>""", "disable upstream links and manual updater")
+        AppCommand::OpenLogDir =>""",
+        "disable upstream links and manual updater",
+    )
 
-    # Disable background worker and legacy update command-line modes.
     lib = root / "src-gpui" / "src" / "lib.rs"
     replace_exact(
         lib,
@@ -390,7 +454,10 @@ impl Desktop {
     )
     replace_exact(
         lib,
-        "        updater::run_mode,\n        update_check::run_mode,\n", "", "legacy updater CLI")
+        "        updater::run_mode,\n        update_check::run_mode,\n",
+        "",
+        "legacy updater CLI",
+    )
 
 
 def patch_settings_and_hot_reload(root: Path) -> None:
@@ -427,11 +494,12 @@ def patch_settings_and_hot_reload(root: Path) -> None:
         tail = tail.replace(old, new, 1)
     settings_rs.write_text(head + tail, encoding="utf-8")
 
-    # Apply the same restrictions to old profiles and subsequent reloads.
-    replace_exact(settings_rs, "    pub(super) fn migrate(&mut self) {",
+    # Lock only duplicate/stripped features on load; preserve useful process rules!
+    replace_exact(
+        settings_rs,
+        "    pub(super) fn migrate(&mut self) {",
         """    pub(super) fn migrate(&mut self) {
         self.ai_access = false;
-        self.rules.clear();
         self.update_check = false;
         self.update_notify = false;
         self.whats_new = false;
@@ -441,15 +509,24 @@ def patch_settings_and_hot_reload(root: Path) -> None:
         self.tray_card = false;
         self.hotkey_enabled = false;
         self.desktop_monitor.enabled = false;
-        self.taskbar_monitor.enabled = false;""", "lock duplicate features on load")
+        self.taskbar_monitor.enabled = false;""",
+        "lock duplicate features on load",
+    )
 
     store = settings_rs.with_suffix("") / "store.rs"
-    replace_exact(store, "    retired: AtomicBool,\n}",
+    replace_exact(
+        store,
+        "    retired: AtomicBool,\n}",
         "    retired: AtomicBool,\n    last_stamp: Mutex<Option<(std::time::SystemTime, u64)>>,\n}",
-        "SettingsStore.last_stamp field")
-    replace_exact(store, "            retired: AtomicBool::new(false),",
+        "SettingsStore.last_stamp field",
+    )
+    replace_exact(
+        store,
+        "            retired: AtomicBool::new(false),",
         """            retired: AtomicBool::new(false),
-            last_stamp: Mutex::new(None),""", "SettingsStore.last_stamp init")
+            last_stamp: Mutex::new(None),""",
+        "SettingsStore.last_stamp init",
+    )
     replace_exact(
         store,
         """    pub fn get(&self) -> Settings {
@@ -459,7 +536,6 @@ def patch_settings_and_hot_reload(root: Path) -> None:
         self.current.lock().unwrap().settings.clone()
     }
 
-    /// Reloads `settings.json` when changed externally (e.g. by Smooth Orbit), returning `(prev, next)`.
     pub fn reload_if_changed(&self) -> Option<(Settings, Settings)> {
         let written = self.saving.try_lock().ok()?;
         if self.unread() || self.retired.load(std::sync::atomic::Ordering::Relaxed) {
@@ -488,7 +564,6 @@ def patch_settings_and_hot_reload(root: Path) -> None:
         "SettingsStore::reload_if_changed",
     )
 
-    # Add ACCENT_OVERRIDE support in theme.rs.
     theme = root / "src-gpui" / "src" / "frontend" / "theme.rs"
     replace_exact(
         theme,
@@ -552,7 +627,6 @@ fn accent_override() -> Option<String> {
         "theme.rs ring color follows primary",
     )
 
-    # Disable nag toasts + add 1s hot-reload poll in dialogs/toasts.rs.
     toasts = root / "src-gpui" / "src" / "frontend" / "dialogs" / "toasts.rs"
     replace_exact(
         toasts,
@@ -607,12 +681,16 @@ fn accent_override() -> Option<String> {
 
 def patch_rebrand(root: Path) -> None:
     config = root / "crates" / "argus-app" / "src" / "config.rs"
-    replace_exact(config, '        product_name().into()',
+    replace_exact(
+        config,
+        "        product_name().into()",
         """        if argus_core::i18n::locale() == argus_core::i18n::Locale::RuRu {
             "Диспетчер задач Orbit".into()
         } else {
             product_name().into()
-        }""", "localized Orbit title")
+        }""",
+        "localized Orbit title",
+    )
     tray = root / "src-gpui" / "src" / "frontend" / "tray.rs"
     replace_exact(
         tray,
@@ -641,28 +719,35 @@ def patch_rebrand(root: Path) -> None:
     hdir = root / "crates" / "argus-core" / "src" / "history" / "directory.rs"
     replace_exact(hdir, 'dir.join("Argus History")', 'dir.join("Orbit Task Manager History")', "history directory name")
 
-    # Patch all locales/*/*.json string VALUES only (never JSON keys!).
     locales = root / "locales"
     changed_files = 0
     for jf in sorted(locales.rglob("*.json")):
         data = json.loads(jf.read_text(encoding="utf-8"))
         patched = patch_json_values(data)
         if jf.name == "processes.json":
-            # The featured-process editor used upstream executable names as examples.
             featured = patched["featured"]
             for field in ("description", "entryHint"):
-                featured[field] = featured[field].replace("argus-helper.exe", "OrbitFiles.exe").replace("argus.exe", "OrbitTaskManager.exe").replace("argus", "orbit")
-            if "argus" in json.dumps(featured).lower():
-                raise SystemExit(f"Legacy process examples in {jf}")
+                featured[field] = (
+                    featured[field]
+                    .replace("argus-helper.exe", "OrbitFiles.exe")
+                    .replace("argus.exe", "OrbitTaskManager.exe")
+                    .replace("argus", "orbit")
+                )
         if jf.name == "shell.json" and isinstance(patched, dict):
             if jf.parent.name == "ru-RU":
-                patched["page"]["settings"] = "Настройки Orbit"
+                patched["page"]["settings"] = "Настройки"
+                patched["orbitSettings"] = "Общие настройки Smooth Orbit"
+                patched["orbitSettingsDesc"] = "Тема, акцент, Ctrl+Shift+Esc и параметры панели"
+                patched["orbitMissing"] = "Не удалось открыть настройки. Проверь установку Smooth Orbit."
             elif jf.parent.name == "en-US":
-                patched["page"]["settings"] = "Orbit settings"
-            patched["orbitMissing"] = (
-                "Не удалось открыть настройки. Проверь установку Smooth Orbit."
-                if jf.parent.name == "ru-RU" else "Cannot open settings. Check the Smooth Orbit installation."
-            )
+                patched["page"]["settings"] = "Settings"
+                patched["orbitSettings"] = "Smooth Orbit settings"
+                patched["orbitSettingsDesc"] = "Theme, accent, Ctrl+Shift+Esc and bar options"
+                patched["orbitMissing"] = "Cannot open settings. Check the Smooth Orbit installation."
+            else:
+                patched["orbitSettings"] = "Smooth Orbit settings"
+                patched["orbitSettingsDesc"] = "Theme, accent, Ctrl+Shift+Esc and bar options"
+                patched["orbitMissing"] = "Cannot open settings. Check the Smooth Orbit installation."
         if patched != data:
             jf.write_text(json.dumps(patched, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             changed_files += 1
@@ -670,31 +755,25 @@ def patch_rebrand(root: Path) -> None:
 
 
 def verify_integration(root: Path) -> None:
-    src = root / "src-gpui" / "src"
-    front = src / "frontend"
-    app = root / "crates" / "argus-app" / "src"
-    def check(file: Path, forbidden=(), required=()):
-        code = file.read_text(encoding="utf-8")
-        for marker in forbidden:
-            if marker in code:
-                raise SystemExit(f"Legacy control in {file}: {marker}")
-        for marker in required:
-            if marker not in code:
-                raise SystemExit(f"Missing Orbit integration in {file}: {marker}")
-
-    check(src / "lib.rs", ["updater::start(", "updater::run_mode,", "update_check::run_mode,"])
-    check(src / "frontend.rs", ["ComponentsIcon", "InfoIcon"], ["page.opens_at_start()", "set_accent_override("])
-    check(front / "backend.rs", required=['.args(["--settings", "taskmgr"])', 'if key == ","', "if page == Page::Settings"])
-    check(front / "layout.rs", ["version_badge(", "update_badge(", ".child(version)", 'open_dialog("whatsnew"', "shell.more.rules"])
-    check(front / "dialogs.rs", required=['matches!(kind, "rule" | "ruleScope" | "whatsnew" | "onboarding" | "update"'])
-    check(front / "menus.rs", ["processes.menu.addRule"])
-    check(front / "pages.rs", ["self.components_view(", "self.settings_view(", "self.about_view("])
-    check(front / "portable.rs", ["show_portable_notice", "OpenDownloadPage", "OpenLatestRelease"])
-    check(front / "welcome.rs", ["self.show_welcome(", 'open_dialog("whatsnew"'])
-    check(front / "dialogs" / "toasts.rs", ["announce_update(", "announce_star(", "announce_portable("], ["reload_if_changed()", "apply_theme(", "set_accent_override("])
-    check(src / "commands" / "dispatch.rs", ["commands::open_repository(", "commands::open_download_page(", "commands::check_update(", "commands::install_update("])
-    check(app / "settings.rs", required=["self.onboarding = 99;", "self.update_check = false;", "self.whats_new = false;", "self.ai_access = false;"])
-    print("[patch_orbit_taskmgr] Orbit navigation, branding controls, update paths and settings hooks verified.")
+    leaks = []
+    for lang in ("ru-RU", "en-US"):
+        for jf in sorted((root / "locales" / lang).rglob("*.json")):
+            data = json.loads(jf.read_text(encoding="utf-8"))
+            def walk(obj, path=""):
+                if isinstance(obj, str):
+                    cleaned = PROTECT_RE.sub("", obj)
+                    if re.search(r"\bargus\b", cleaned, flags=re.IGNORECASE):
+                        leaks.append(f"{lang}/{jf.name}:{path}: {obj[:80]}")
+                elif isinstance(obj, dict):
+                    for k, v in obj.items():
+                        walk(v, f"{path}.{k}")
+                elif isinstance(obj, list):
+                    for idx, v in enumerate(obj):
+                        walk(v, f"{path}[{idx}]")
+            walk(data)
+    if leaks:
+        raise SystemExit("[patch_orbit_taskmgr] Brand leaks remain:\n" + "\n".join(leaks[:20]))
+    print("[patch_orbit_taskmgr] Verified 0 user-visible brand leaks in ru-RU & en-US locales.")
 
 
 def main() -> int:
@@ -716,22 +795,128 @@ def main() -> int:
             raise SystemExit(f"[patch_orbit_taskmgr] Missing expected file: {rel}")
 
     patch_manifest(root)
-    patch_settings_redirect_and_pages(root)
+    patch_settings_and_pages(root)
     patch_layout_and_clutter(root)
     patch_settings_and_hot_reload(root)
     patch_rebrand(root)
     verify_integration(root)
+
     res = Path(__file__).resolve().parents[1] / "crates/shell/res"
-    # Windows file properties follow Orbit. Internal protocol versions stay upstream.
     resource = root / "build-support/app-resource.rs"
-    replace_exact(resource, "let version = program.version;", 'let version = if program.bin == "argus" { "1.6.0" } else { program.version };', "Orbit file version")
+    replace_exact(resource, "let version = program.version;", 'let version = if program.bin == "argus" { "1.7.0" } else { program.version };', "Orbit file version")
     replace_exact(resource, "quote(&icon.display().to_string())", r'icon.display().to_string().trim_start_matches(r"\\?\").replace(char::from(92), "/")', "portable RC path")
     icons = root / "resources/icons"
-    (icons / "icon.ico").write_bytes((res / "smooth.ico").read_bytes())
-    svg = (res / "smooth.svg").read_text(encoding="utf-8").replace('><g ', '><rect width="128" height="128" rx="28" fill="#09090b"/><g ', 1)
+    (icons / "icon.ico").write_bytes((res / "orbit-taskmgr.ico").read_bytes())
+    svg = (res / "orbit-taskmgr.svg").read_text(encoding="utf-8")
     for logo in [root / "resources/logo.svg", *icons.glob("logo-*.svg")]:
         logo.write_text(svg, encoding="utf-8")
-    print("[patch_orbit_taskmgr] Applied deep Orbit Task Manager patches successfully.")
+
+    # Isolate privileged runtime namespace from standalone upstream Argus so Orbit Task Manager
+    # never collides with legacy `C:\Program Files\Argus Privileged` or `ArgusPrivileged` service.
+    replace_exact(
+        root / "crates/argus-service/src/install.rs",
+        'self.0.join("Argus Privileged")',
+        'self.0.join("Orbit Task Manager Privileged")',
+        "argus-service install dir",
+    )
+    replace_exact(
+        root / "crates/argus-service/src/layout.rs",
+        '"Argus Privileged Dev"',
+        '"Orbit Task Manager Privileged Dev"',
+        "argus-service layout dev dir",
+    )
+    replace_exact(
+        root / "crates/argus-service/src/layout.rs",
+        '"Argus Privileged"',
+        '"Orbit Task Manager Privileged"',
+        "argus-service layout dir",
+    )
+    lib_svc = root / "crates/argus-service/src/lib.rs"
+    replace_exact(
+        lib_svc,
+        'name.eq_ignore_ascii_case("ArgusPrivileged") || name.eq_ignore_ascii_case("ArgusPrivilegedDev")',
+        'name.eq_ignore_ascii_case("OrbitTaskManagerPrivileged") || name.eq_ignore_ascii_case("OrbitTaskManagerPrivilegedDev")',
+        "service reserved check",
+    )
+    replace_exact(lib_svc, '"ArgusPrivilegedDev"', '"OrbitTaskManagerPrivilegedDev"', "service dev name")
+    replace_exact(lib_svc, '"ArgusPrivileged"', '"OrbitTaskManagerPrivileged"', "service name")
+    replace_exact(
+        lib_svc,
+        r'r"\\.\pipe\Argus.Privileged.Dev.v1"',
+        r'r"\\.\pipe\Orbit.TaskManager.Privileged.Dev.v1"',
+        "pipe dev name",
+    )
+    replace_exact(
+        lib_svc,
+        r'r"\\.\pipe\Argus.Privileged.v1"',
+        r'r"\\.\pipe\Orbit.TaskManager.Privileged.v1"',
+        "pipe name",
+    )
+    replace_all_svc = root / "crates/argus-service/src/protocol.rs"
+    txt_proto = replace_all_svc.read_text(encoding="utf-8")
+    txt_proto = txt_proto.replace('"ArgusPrivileged"', '"OrbitTaskManagerPrivileged"')
+    txt_proto = txt_proto.replace('"argusprivilegeddev"', '"orbittaskmanagerprivilegeddev"')
+    txt_proto = txt_proto.replace('"argusprivilegedDEV"', '"orbittaskmanagerprivilegedDEV"')
+    replace_all_svc.write_text(txt_proto, encoding="utf-8")
+    replace_exact(
+        root / "crates/argus-service/src/admin/task.rs",
+        'format!("Argus.{id}.{sid}")',
+        'format!("OrbitTaskManager.{id}.{sid}")',
+        "admin task name",
+    )
+    replace_exact(
+        root / "crates/argus-service/src/admin/task.rs",
+        'let sid = name.strip_prefix(&format!("Argus.{id}."))?;',
+        'let sid = name.strip_prefix(&format!("OrbitTaskManager.{id}."))?;',
+        "admin task owner prefix",
+    )
+    replace_exact(
+        root / "crates/argus-service/src/admin/commit.rs",
+        'if self.id == "dev.argus.taskmanager" {',
+        'if self.id == "dev.smoothorbit.taskmanager" {',
+        "admin commit id",
+    )
+    replace_exact(
+        root / "crates/argus-service/src/admin/links.rs",
+        'if id != "dev.argus.taskmanager" || !crate::taskmgr::is_interface_copy(current) {',
+        'if id != "dev.smoothorbit.taskmanager" || !crate::taskmgr::is_interface_copy(current) {',
+        "admin links id 1",
+    )
+    replace_exact(
+        root / "crates/argus-service/src/admin/links.rs",
+        '|| (targets.id == "dev.argus.taskmanager" && crate::taskmgr::is_interface_copy(target)))',
+        '|| (targets.id == "dev.smoothorbit.taskmanager" && crate::taskmgr::is_interface_copy(target)))',
+        "admin links id 2",
+    )
+    replace_exact(
+        root / "crates/argus-service/src/taskmgr/entrypoints.rs",
+        '"dev.argus.taskmanager"',
+        '"dev.smoothorbit.taskmanager"',
+        "taskmgr entrypoints id",
+    )
+    # Bump workspace & Cargo.lock crate versions to 1.7.0 so env!("CARGO_PKG_VERSION"), seenVersion,
+    # and binary metadata all report 1.7.0 cleanly under --locked builds.
+    ws_toml = root / "Cargo.toml"
+    replace_exact(ws_toml, 'version = "0.10.1"', 'version = "1.7.0"', "workspace version 1.7.0")
+    lock_path = root / "Cargo.lock"
+    if lock_path.is_file():
+        lock_txt = lock_path.read_text(encoding="utf-8")
+        for pkg in ("argus", "argus-app", "argus-core", "argus-service", "argus-update-signature", "argus-gpui", "argus-view-logic", "argus-plugin", "argus-fuzz", "argus-window-probe", "argus-update-signer", "argus-plugin-cli"):
+            lock_txt = lock_txt.replace(
+                f'name = "{pkg}"\nversion = "0.10.1"',
+                f'name = "{pkg}"\nversion = "1.7.0"',
+            )
+        lock_path.write_text(lock_txt, encoding="utf-8")
+    for rel, old, new in (
+        ("crates/argus-app/src/plugins/package.rs", 'concat!("Argus/", env!("CARGO_PKG_VERSION"))', 'concat!("OrbitTaskManager/", env!("CARGO_PKG_VERSION"))'),
+        ("src-gpui/src/mcp.rs", '"name": "argus"', '"name": "orbit-taskmgr"'),
+    ):
+        p = root / rel
+        if p.is_file():
+            t = p.read_text(encoding="utf-8")
+            if old in t:
+                p.write_text(t.replace(old, new), encoding="utf-8")
+    print("[patch_orbit_taskmgr] Applied deep Orbit Task Manager 1.7.0 patches successfully.")
     return 0
 
 

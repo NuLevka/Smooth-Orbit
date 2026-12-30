@@ -390,14 +390,15 @@ impl Overlay {
         let floating = |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| grown.is_none() && in_the_middle(&p.what) == sheet);
         let apps_rect = places.iter().find(|i| i.0 == Island::Apps).map(|i| i.1);
         let apps = apps_rect.filter(|_| st.cfg.bar.magnify);
-        let start_anchor = apps_rect.map(|ar| {
-            self.surface(Slot::Bar(Island::Apps))
-                .and_then(|s| s.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(What::Start))).map(|b| b.r.offset(ar.x, ar.y)))
-                .unwrap_or_else(|| views::bar::start_button_rect(st, ar))
-        });
+        let start_center = rect(
+            cx.ctx.w / 2.0,
+            if bottom { cx.ctx.h - layout::MARGIN } else { layout::MARGIN },
+            0.0,
+            0.0,
+        );
         let settings_origin = self.settings_origin;
         let anchor_of = |p: &Panel| match &p.what {
-            What::Start => start_anchor.unwrap_or(p.from),
+            What::Start => start_center,
             _ => p.from,
         };
         let rect_of = |p: &Panel| {
@@ -429,6 +430,7 @@ impl Overlay {
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                     let at = match &p.what {
                         What::Menu(_) => (from.x, from.y),
+                        What::Start => (r.cx(), if bottom { r.bottom() } else { r.y }),
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
                         _ => (from.cx(), if bottom { r.bottom() } else { r.y }),
                     };
@@ -931,8 +933,8 @@ mod tests {
                 let apps_rect = row.iter().find(|p| p.0 == Island::Apps).unwrap().1;
                 let btn = views::bar::start_button_rect(&st, apps_rect);
                 assert!(btn.x >= apps_rect.x && btn.right() <= apps_rect.right());
-                let pop = layout::popover(&st, ctx, btn, (640.0, 560.0));
-                assert!((pop.cx() - btn.cx()).abs() < 0.51, "pop={} btn={} on {w}x{h} {edge:?}", pop.cx(), btn.cx());
+                let pop = layout::popover(&st, ctx, rect(ctx.w / 2.0, if edge == Edge::Bottom { ctx.h - layout::MARGIN } else { layout::MARGIN }, 0.0, 0.0), (640.0, 560.0));
+                assert!((pop.cx() - ctx.w / 2.0).abs() < 0.51, "pop={} center={} on {w}x{h} {edge:?}", pop.cx(), ctx.w / 2.0);
                 for (_, r) in &row {
                     match edge {
                         Edge::Bottom => assert!(pop.bottom() + 9.9 <= r.y),

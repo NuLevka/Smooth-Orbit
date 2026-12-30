@@ -323,9 +323,9 @@ func explain(err error) error {
 	var op *net.OpError
 	if errors.As(err, &op) && op.Op == "dial" {
 		if op.Timeout() {
-			return errors.New("Нет ответа. Открой LocalSend на телефоне")
+			return errors.New("Нет ответа. Открой приёмник на телефоне")
 		}
-		return errors.New("LocalSend недоступен. Повтори поиск")
+		return errors.New("Устройство недоступно. Повтори поиск")
 	}
 	if strings.Contains(err.Error(), "awaiting response headers") {
 		return errors.New("Время ожидания подтверждения истекло")
@@ -337,7 +337,7 @@ func explain(err error) error {
 	if errors.As(err, &ue) {
 		err = ue.Err
 	}
-	return fmt.Errorf("LocalSend · %v", err)
+	return fmt.Errorf("Передача файлов · %v", err)
 }
 
 func upload(c tls.Certificate, me, peer Peer, files []string) error {
@@ -395,13 +395,13 @@ func upload(c tls.Certificate, me, peer Peer, files []string) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 401 {
-		return errors.New("Нужен PIN. Отправьте через LocalSend")
+		return errors.New("Нужен PIN-код на принимающем устройстве")
 	}
 	if resp.StatusCode == 403 {
 		return errors.New("Получатель отклонил запрос")
 	}
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("LocalSend · HTTP %d", resp.StatusCode)
+		return fmt.Errorf("Передача файлов · HTTP %d", resp.StatusCode)
 	}
 	var reply struct {
 		SessionId string
@@ -609,7 +609,7 @@ func (rv *receiver) handler() http.Handler {
 		}
 		sender := strings.TrimSpace(req.Info.Alias)
 		if sender == "" {
-			sender = "LocalSend"
+			sender = "Устройство"
 		}
 		senderKind := req.Info.Kind
 		if senderKind == "" {

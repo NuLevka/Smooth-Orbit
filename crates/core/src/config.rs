@@ -309,6 +309,9 @@ pub struct Bar {
     pub files_git: bool,
     /// Use the optional Task Manager module for Ctrl+Shift+Esc and menus.
     pub replace_taskmgr: bool,
+    /// Launch Orbit Task Manager with administrator privileges (via protected grant or UAC with graceful fallback).
+    #[serde(default = "default_true")]
+    pub taskmgr_admin: bool,
     /// Preload Task Manager in the background via Task Scheduler at sign-in.
     #[serde(default)]
     pub taskmgr_preload: bool,
@@ -650,6 +653,7 @@ impl Default for Bar {
             files_browse_archives: true,
             files_git: true,
             replace_taskmgr: true,
+            taskmgr_admin: true,
             taskmgr_preload: false,
             taskmgr_history: true,
             taskmgr_hw_accel: true,

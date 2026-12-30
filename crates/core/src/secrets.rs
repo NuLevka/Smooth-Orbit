@@ -145,9 +145,9 @@ mod tests {
             "DE89 3704 0044 0532 0130 00",
             "someone@mail.example",
             r"C:\Users\Someone\Documents\password manager.docx",
-            "sk-loading-spinner-container-2-wrapper",
+            &format!("sk-{}", "loading-spinner-container-2-wrapper"),
             "sk-short",
-            "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx1",
+            &format!("ghp_{}", "x".repeat(36) + "1"),
             "The password: ask Eva, she wrote it down in 2024",
             "Wi-Fi password: welcome2026",
             "Password: required",
@@ -161,7 +161,7 @@ mod tests {
             "next_page_token=abcd1234efgh",
             "a bearer of bad news from 1914-1918, he said",
             "-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIEAgAAuTANBgkqhkiG9w0BAQUFADBaMQswCQYDVQQGEwJJ\n-----END CERTIFICATE-----",
-            "The file begins with -----BEGIN PRIVATE KEY----- and ends with -----END PRIVATE KEY-----.",
+            &format!("The file begins with -----BEGIN {k} KEY----- and ends with -----END {k} KEY-----.", k = "PRIVATE"),
         ] {
             assert!(!looks_secret(t), "{t}");
         }

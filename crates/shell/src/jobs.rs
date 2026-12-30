@@ -489,9 +489,6 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
     thread("limits", move || {
         let f = claude_file();
         let mut all: Vec<Plan> = std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?)).into_iter().collect();
-        if cfg.codex {
-            all.extend(codex());
-        }
         let files = t3_files();
         let mut t3: Vec<Plan> = files.iter().flatten().filter_map(|f| usage::t3(&std::fs::read_to_string(f).ok()?)).collect();
         // It reads all accounts together, so one that stayed behind was removed there.
@@ -499,7 +496,9 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         t3.retain(|p| p.seen > newest - 86400);
         let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
         let claude_installed = f.exists() || home.as_ref().is_some_and(|h| h.join(".claude").is_dir());
-        let codex_installed = home.as_ref().is_some_and(|h| h.join(".codex").is_dir());
+        let codex_bin = codex_cli_exe();
+        let has_codex_bridge = cfg.sources.iter().any(|s| is_codex_bridge(s));
+        let codex_installed = codex_bin.is_some() || has_codex_bridge || home.as_ref().is_some_and(|h| h.join(".codex").is_dir());
         let mut found = Found { t3: files.map(|_| t3.len()), claude: claude_installed, codex: codex_installed, own: vec![] };
         if cfg.t3 {
             all.extend(t3);
@@ -509,16 +508,33 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
                 true => usage::own(&fetched(s), s, os::util::now()),
                 false => std::fs::read_to_string(s).map(|t| usage::own(&t, s, age(s.as_ref()).unwrap_or(0))).unwrap_or_default(),
             };
-            if s.to_ascii_lowercase().replace(char::from(92),"/").ends_with("/smoothantigravity/limits.json") {
-                if cfg.antigravity == Some(false) { own.clear(); }
-                for p in &mut own { usage::gravity_label(p); }
+            if is_codex_bridge(s) {
+                if !cfg.codex {
+                    own.clear();
+                } else {
+                    for p in &mut own {
+                        usage::normalize_provider_id(p, s);
+                    }
+                }
+            } else if is_agy_bridge(s) {
+                if cfg.antigravity == Some(false) {
+                    own.clear();
+                } else {
+                    for p in &mut own {
+                        usage::normalize_provider_id(p, s);
+                    }
+                }
             }
             found.own.push(own.len());
             all.extend(own);
         }
-        let agy_on = cfg.antigravity.unwrap_or_else(|| {
-            cfg.sources.iter().any(|s| s.to_ascii_lowercase().replace('\\', "/").ends_with("/smoothantigravity/limits.json"))
-        });
+        if cfg.codex {
+            let fresh_bridge = all.iter().any(|p| p.id == "codex" && os::util::now() - p.seen < 240);
+            if !fresh_bridge {
+                all.extend(codex_live_or_sessions(codex_bin.as_deref()));
+            }
+        }
+        let agy_on = cfg.antigravity.unwrap_or_else(|| cfg.sources.iter().any(|s| is_agy_bridge(s)));
         if agy_on && !all.iter().any(|p| p.maker == "Antigravity" && p.name == "Gemini") {
             all.extend(agy_limits().unwrap_or_default());
         }
@@ -533,6 +549,85 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         let history = if cfg.history { crate::ai_history::collect() } else { Default::default() };
         link.send(Msg::Limits(all, found, history));
     });
+}
+fn is_codex_bridge(s: &str) -> bool {
+    s.to_ascii_lowercase().replace('\\', "/").ends_with("/smoothcodex/limits.json")
+}
+fn is_agy_bridge(s: &str) -> bool {
+    s.to_ascii_lowercase().replace('\\', "/").ends_with("/smoothantigravity/limits.json")
+}
+fn codex_cli_exe() -> Option<PathBuf> {
+    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"OpenAI\Codex\bin");
+    let mut found: Vec<_> = std::fs::read_dir(base)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path().join("codex.exe"))
+        .filter(|p| p.is_file())
+        .filter_map(|p| Some((age(&p)?, p)))
+        .collect();
+    found.sort_by_key(|x| std::cmp::Reverse(x.0));
+    found.into_iter().next().map(|x| x.1)
+}
+fn codex_app_server(cli: &std::path::Path) -> Option<Plan> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    static KEPT: Mutex<Option<(Instant, Option<Plan>)>> = Mutex::new(None);
+    {
+        let kept = KEPT.lock().unwrap();
+        if let Some((at, plan)) = kept.as_ref() {
+            if at.elapsed() < Duration::from_secs(240) {
+                return plan.clone();
+            }
+        }
+    }
+    let mut child = Command::new(cli)
+        .arg("app-server")
+        .creation_flags(0x08000000)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdin = child.stdin.take()?;
+    let stdout = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let _ = writeln!(stdin, r#"{{"method":"initialize","id":1,"params":{{"clientInfo":{{"name":"smooth_limits","version":"1.0.0"}}}}}}"#);
+    let _ = stdin.flush();
+    let deadline = Instant::now() + Duration::from_secs(12);
+    let mut result = None;
+    while Instant::now() < deadline {
+        let wait = deadline.saturating_duration_since(Instant::now());
+        let Ok(line) = rx.recv_timeout(wait) else { break };
+        if line.contains("\"id\":1") || line.contains("\"id\": 1") {
+            let _ = writeln!(stdin, r#"{{"method":"initialized"}}"#);
+            let _ = writeln!(stdin, r#"{{"method":"account/rateLimits/read","id":2,"params":{{}}}}"#);
+            let _ = stdin.flush();
+        } else if line.contains("\"id\":2") || line.contains("\"id\": 2") {
+            result = usage::codex_rpc(&line, os::util::now());
+            break;
+        }
+    }
+    drop(stdin);
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = reader.join();
+    *KEPT.lock().unwrap() = Some((Instant::now(), result.clone()));
+    result
+}
+fn codex_live_or_sessions(cli: Option<&std::path::Path>) -> Option<Plan> {
+    if let Some(p) = cli.and_then(codex_app_server) {
+        return Some(p);
+    }
+    codex()
 }
 /// A page, asked for at most every five minutes.
 fn fetched(url: &str) -> String {
@@ -582,15 +677,24 @@ fn codex() -> Option<Plan> {
     let days = newest(&root).into_iter().take(2).flat_map(|y| newest(&y).into_iter().take(2)).flat_map(|m| newest(&m).into_iter().take(4));
     let mut files: Vec<_> = days.take(6).flat_map(|d| newest(&d)).filter_map(|f| Some((age(&f)?, f))).collect();
     files.sort_by_key(|f| std::cmp::Reverse(f.0));
-    files.iter().take(5).find_map(|(at, f)| {
+    files.truncate(12);
+    type Seen = Vec<(PathBuf, u64)>;
+    static KEPT: Mutex<Option<(Seen, Option<Plan>)>> = Mutex::new(None);
+    let seen: Seen = files.iter().map(|(_, f)| (f.clone(), f.metadata().map_or(0, |m| m.len()))).collect();
+    if let Some((_, plan)) = KEPT.lock().unwrap().as_ref().filter(|k| k.0 == seen) {
+        return plan.clone();
+    }
+    let plan = usage::newest_codex(&files, |f| {
         // The limits are repeated all the time, so the end of the file is enough.
         let mut f = std::fs::File::open(f).ok()?;
         let len = f.metadata().ok()?.len();
         f.seek(SeekFrom::Start(len.saturating_sub(512 << 10))).ok()?;
         let mut b = vec![];
-        f.read_to_end(&mut b).ok()?;
-        usage::codex(&String::from_utf8_lossy(&b), *at)
-    })
+        f.take(512 << 10).read_to_end(&mut b).ok()?;
+        Some(b)
+    });
+    *KEPT.lock().unwrap() = Some((seen, plan.clone()));
+    plan
 }
 
 /// `screens`: the ones that need a blurred picture, as id, x, y, width, height.
