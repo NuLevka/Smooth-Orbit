@@ -40,6 +40,16 @@ pub enum Key {
     Search,
     /// Win+V: what was copied.
     Clips,
+    /// Win+Shift+V: paste current clipboard text without formatting.
+    PastePlain,
+    /// Win+Shift+T: capture screen region and run Windows OCR.
+    Ocr,
+    /// Win+Ctrl+T: toggle always-on-top on the active window.
+    Topmost,
+    /// Win+E: open Smooth Orbit's Files module (RustyFiles) instead of Explorer.
+    Explorer,
+    /// Ctrl+Shift+Esc: open Smooth Orbit's Task Manager module (Argus).
+    TaskManager,
     /// Ctrl+Win+V: the volume of each app, and where the sound goes.
     Sound,
     /// Alt+Tab pressed; true goes backwards.
@@ -65,6 +75,10 @@ pub static ALT_TAB: AtomicBool = AtomicBool::new(false);
 pub static VOLUME: AtomicBool = AtomicBool::new(false);
 pub static CLIPS: AtomicBool = AtomicBool::new(false);
 pub static NOTES: AtomicBool = AtomicBool::new(false);
+pub static OCR_KEY: AtomicBool = AtomicBool::new(false);
+pub static TOPMOST_KEY: AtomicBool = AtomicBool::new(false);
+pub static EXPLORER_KEY: AtomicBool = AtomicBool::new(false);
+pub static TASKMGR_KEY: AtomicBool = AtomicBool::new(false);
 /// Set by the shell while the window switcher is open.
 pub static SWITCHING: AtomicBool = AtomicBool::new(false);
 static THREAD: AtomicU32 = AtomicU32::new(0);
@@ -113,6 +127,10 @@ struct On {
     clips: bool,
     notes: bool,
     switching: bool,
+    ocr: bool,
+    topmost: bool,
+    explorer: bool,
+    taskmgr: bool,
 }
 
 /// The modifiers as Windows sees them.
@@ -220,6 +238,10 @@ impl Machine {
             self.alt_kept = true;
             return Verdict { swallow: true, mask: false, key: down.then_some(Key::Switch(self.shift)) };
         }
+        // Ctrl+Shift+Esc opens Argus when Task Manager replacement is enabled; Ctrl+Esc stays Start.
+        if on.taskmgr && v == VK_ESCAPE && !self.win && !self.alt && self.shift && (self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize]) {
+            return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::TaskManager) };
+        }
         // Ctrl+Esc is the standard Windows fallback for Start; Ctrl+Shift+Esc stays Task Manager.
         if on.win && v == VK_ESCAPE && !self.win && !self.alt && !self.shift && (self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize]) {
             return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Win) };
@@ -234,9 +256,22 @@ impl Machine {
                 self.kept = true;
                 return Verdict { swallow: true, mask: down && !was, key: (down && !was).then_some(Key::Sound) };
             }
+            if !self.alt && ctrl && !self.shift && vk == 0x54 && on.topmost {
+                self.kept = true;
+                return Verdict { swallow: true, mask: down && !was, key: (down && !was).then_some(Key::Topmost) };
+            }
+            if !self.alt && !ctrl && self.shift && vk == 0x54 && on.ocr {
+                self.kept = true;
+                return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Ocr) };
+            }
+            if !self.alt && !ctrl && self.shift && vk == 0x56 && on.clips {
+                self.kept = true;
+                return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::PastePlain) };
+            }
             if !self.alt && !ctrl {
                 let k = match vk {
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
+                    0x45 if on.explorer && !self.shift => Some(Key::Explorer),
                     _ if !on.win => None,
                     0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),
                     0x41 if !self.shift => Some(Key::Quick),
@@ -293,7 +328,18 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             if k.dwExtraInfo != OURS {
                 let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
                 let game=GAME_MONITOR.load(Relaxed);
-                let on = On { win: win_enabled(WIN.load(Relaxed),game,VIRTUAL_KEY(k.vkCode as u16),down), alt_tab: ALT_TAB.load(Relaxed), volume: VOLUME.load(Relaxed), clips: CLIPS.load(Relaxed), notes: NOTES.load(Relaxed), switching: SWITCHING.load(Relaxed) };
+                let on = On {
+                    win: win_enabled(WIN.load(Relaxed),game,VIRTUAL_KEY(k.vkCode as u16),down),
+                    alt_tab: ALT_TAB.load(Relaxed),
+                    volume: VOLUME.load(Relaxed),
+                    clips: CLIPS.load(Relaxed),
+                    notes: NOTES.load(Relaxed),
+                    switching: SWITCHING.load(Relaxed),
+                    ocr: game == 0 && OCR_KEY.load(Relaxed),
+                    topmost: game == 0 && TOPMOST_KEY.load(Relaxed),
+                    explorer: game == 0 && EXPLORER_KEY.load(Relaxed),
+                    taskmgr: game == 0 && TASKMGR_KEY.load(Relaxed),
+                };
                 let v = STATE.with_borrow_mut(|(m, post)| {
                     let held = |v: VIRTUAL_KEY| GetAsyncKeyState(v.0 as i32) < 0;
                     let v = VIRTUAL_KEY(k.vkCode as u16);
@@ -384,7 +430,7 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On = On { win: true, alt_tab: true, volume: true, clips: true, notes: true, switching: false };
+    const ALL: On = On { win: true, alt_tab: true, volume: true, clips: true, notes: true, switching: false, ocr: false, topmost: false, explorer: false, taskmgr: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on)).collect()
     }
@@ -415,7 +461,7 @@ mod tests {
         for vk in [VK_E,VK_D,VK_S,VK_A,VK_R,VK_V]{
             let mut m=Machine::default();
             for (key,down) in [(VK_LWIN,true),(vk,true),(vk,false),(VK_LWIN,false)]{
-                let on=On{win:win_enabled(true,1,key,down),alt_tab:false,volume:false,clips:false,notes:false,switching:false};
+                let on=On{win:win_enabled(true,1,key,down),alt_tab:false,volume:false,clips:false,notes:false,switching:false,ocr:false,topmost:false,explorer:false,taskmgr:false};
                 assert_eq!(m.step(key.0,down,&on),Verdict::default());
             }
         }
@@ -445,10 +491,13 @@ mod tests {
             assert_eq!((v[2].key, v[2].swallow, v[3].swallow), (None, true, true));
             assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None });
         }
-        // Otherwise the list of Windows opens, and Win+Shift+V is somebody else's.
-        for (on, keys) in [(On { clips: false, ..ALL }, &press[..]), (ALL, &[(LWIN, true), (VK_LSHIFT.0, true), (V, true), (V, false)])] {
-            assert!(run(&mut Machine::default(), &on, keys).iter().all(|v| *v == Verdict::default()));
-        }
+        // Otherwise the list of Windows opens.
+        assert!(run(&mut Machine::default(), &On { clips: false, ..ALL }, &press).iter().all(|v| *v == Verdict::default()));
+        // Win+Shift+V pastes plain text when clips are enabled.
+        let plain = run(&mut Machine::default(), &ALL, &[(LWIN, true), (VK_LSHIFT.0, true), (V, true), (V, false), (VK_LSHIFT.0, false), (LWIN, false)]);
+        assert_eq!(plain[2], Verdict { swallow: true, mask: false, key: Some(Key::PastePlain) });
+        assert!(plain[3].swallow);
+        assert_eq!(plain[5], Verdict { swallow: false, mask: true, key: None });
         // Nothing else is touched when only this is on.
         let v = run(&mut Machine::default(), &On { win: false, ..ALL }, &[(LWIN, true), (0x33, true), (0x33, false), (LWIN, false)]);
         assert!(v.iter().all(|v| *v == Verdict::default()));
@@ -530,8 +579,35 @@ mod tests {
     }
     #[test]
     fn everything_off_changes_nothing() {
-        let off = On { win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false };
+        let off = On { win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false, ocr: false, topmost: false, explorer: false, taskmgr: false };
         let v = run(&mut Machine::default(), &off, &[(LWIN, true), (0x31, true), (0x56, true), (LWIN, false), (ALT, true), (TAB, true), (ALT, false), (VK_VOLUME_UP.0, true)]);
         assert!(v.iter().all(|v| *v == Verdict::default()));
+    }
+    #[test]
+    fn new_orbit_shortcuts_gate_cleanly() {
+        const CTRL: u16 = VK_LCONTROL.0;
+        const ESC: u16 = VK_ESCAPE.0;
+        const T: u16 = 0x54;
+        const E: u16 = 0x45;
+        let full = On { ocr: true, topmost: true, explorer: true, taskmgr: true, ..ALL };
+        let ocr = run(&mut Machine::default(), &full, &[(LWIN, true), (VK_LSHIFT.0, true), (T, true), (T, false), (VK_LSHIFT.0, false), (LWIN, false)]);
+        assert_eq!(ocr[2], Verdict { swallow: true, mask: false, key: Some(Key::Ocr) });
+        assert_eq!(ocr[5], Verdict { swallow: false, mask: true, key: None });
+
+        let top = run(&mut Machine::default(), &full, &[(LWIN, true), (CTRL, true), (T, true), (T, false), (CTRL, false), (LWIN, false)]);
+        assert_eq!(top[2], Verdict { swallow: true, mask: true, key: Some(Key::Topmost) });
+        assert_eq!(top[5], Verdict { swallow: false, mask: false, key: None });
+
+        let exp = run(&mut Machine::default(), &full, &[(LWIN, true), (E, true), (E, false), (LWIN, false)]);
+        assert_eq!(exp[1], Verdict { swallow: true, mask: false, key: Some(Key::Explorer) });
+        assert_eq!(exp[3], Verdict { swallow: false, mask: true, key: None });
+
+        let tm = run(&mut Machine::default(), &full, &[(CTRL, true), (VK_LSHIFT.0, true), (ESC, true), (ESC, false), (VK_LSHIFT.0, false), (CTRL, false)]);
+        assert_eq!(tm[2], Verdict { swallow: true, mask: false, key: Some(Key::TaskManager) });
+        assert!(tm[3].swallow);
+
+        // When disabled, every shortcut passes straight through to Windows.
+        assert!(run(&mut Machine::default(), &ALL, &[(LWIN, true), (VK_LSHIFT.0, true), (T, true), (T, false), (VK_LSHIFT.0, false), (LWIN, false)]).iter().all(|v| *v == Verdict::default()));
+        assert!(run(&mut Machine::default(), &ALL, &[(LWIN, true), (CTRL, true), (T, true), (T, false), (CTRL, false), (LWIN, false)]).iter().all(|v| *v == Verdict::default()));
     }
 }

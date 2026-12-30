@@ -181,6 +181,20 @@ fn dib(b: &[u8]) -> Option<Pixels> {
     }
 }
 
+/// Rewrite the current clipboard text as plain Unicode text only (stripping RTF/HTML).
+pub fn strip_to_plain_text(owner: isize) -> bool {
+    let text = unsafe {
+        let Some(_open) = Open::new(owner) else { return false };
+        if IsClipboardFormatAvailable(CF_UNICODETEXT.0 as u32).is_err() {
+            return false;
+        }
+        let Ok(h) = GetClipboardData(CF_UNICODETEXT.0 as u32) else { return false };
+        text_in(HGLOBAL(h.0))
+    };
+    let Some(t) = text else { return false };
+    write(owner, &Clip::Text(t))
+}
+
 /// The picture on white paper, from the bottom row up.
 fn as_dib(p: &Pixels) -> Vec<u8> {
     let h = BITMAPINFOHEADER { biSize: 40, biWidth: p.w as i32, biHeight: p.h as i32, biPlanes: 1, biBitCount: 32, ..Default::default() };

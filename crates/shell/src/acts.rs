@@ -60,7 +60,7 @@ impl App {
             Act::OrbitTool(action) => {
                 use std::os::windows::process::CommandExt;
                 let exe = std::env::current_exe().unwrap_or_default().with_file_name("OrbitTools.exe");
-                if matches!(action, "install" | "choose" | "unlink-vpn" | "subscription") {
+                if matches!(action, "install" | "choose" | "unlink-vpn" | "subscription" | "files-default-on" | "files-default-off" | "search-service" | "search-unservice") {
                     let link = self.link.clone();
                     util::thread("orbit-tool", move || {
                         if let Ok(mut child) = std::process::Command::new(exe)
@@ -525,10 +525,30 @@ impl App {
                 self.expect();
                 if crate::extras::run(&p,true) {self.close(false);} else {self.say("Smooth Orbit", "Не удалось открыть диалог сохранения");}
             }
+            Act::Ocr => {
+                self.close(false);
+                self.start_ocr();
+            }
+            Act::OpenTaskManager => {
+                self.expect();
+                self.close(false);
+                let cfg = self.st.cfg.clone();
+                util::thread("taskmgr-open", move || crate::modules::open_task_manager(&cfg));
+            }
+            Act::OpenFolder(p) => {
+                self.expect();
+                self.close(false);
+                let cfg = self.st.cfg.clone();
+                util::thread("folder-open", move || {
+                    let path = (!p.is_empty()).then(|| std::path::PathBuf::from(&p));
+                    crate::modules::open_folder(path.as_deref(), &cfg);
+                });
+            }
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);
-                util::thread("open", move || util::reveal(&p));
+                let cfg = self.st.cfg.clone();
+                util::thread("open", move || crate::modules::reveal_in_files(&p, &cfg));
             }
             Act::Copy(t) => {
                 if self.copy(&t) {

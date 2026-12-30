@@ -85,11 +85,11 @@ pub enum Page {
     Ai,
     Feeds,
     Privacy,
-    Modules, Battery, Transfer, Convert, Index, Vpn, Sync, Clipboard, Sensors,
+    Modules, Battery, Transfer, Convert, Index, Vpn, Sync, Clipboard, Sensors, Files, TaskManager,
     About,
 }
 impl Page {
-    pub const TOOLS: [Page; 8] = [Page::Battery,Page::Transfer,Page::Convert,Page::Index,Page::Vpn,Page::Sync,Page::Clipboard,Page::Sensors];
+    pub const TOOLS: [Page; 10] = [Page::Battery,Page::Transfer,Page::Convert,Page::Index,Page::Vpn,Page::Sync,Page::Clipboard,Page::Sensors,Page::Files,Page::TaskManager];
     pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Meters, Page::Ai, Page::Feeds, Page::Search, Page::Modules, Page::Privacy, Page::About];
 }
 
@@ -258,6 +258,9 @@ pub enum Act {
     Reveal(String),
     Peek(String),
     PasteFile(String),
+    Ocr,
+    OpenTaskManager,
+    OpenFolder(String),
     Copy(String),
     Town(Town),
     Set(Change),
@@ -422,6 +425,8 @@ pub struct State {
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
+    /// Windows pinned always-on-top via Win+Ctrl+T.
+    pub topmost: HashSet<isize>,
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
@@ -526,6 +531,7 @@ impl State {
             shot: None,
             volume_until: None,
             tray: vec![],
+            topmost: HashSet::new(),
             weather: None,
             towns: vec![],
             events: vec![],

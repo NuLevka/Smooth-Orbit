@@ -37,6 +37,8 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Sync => (g::GLOBE, tr("Folder sync")),
         Page::Clipboard => (g::COPY, tr("Clipboard")),
         Page::Sensors => (g::SPEED, tr("Sensors and temperature")),
+        Page::Files => (g::FOLDER, tr("File manager")),
+        Page::TaskManager => (g::SPEED, tr("Task Manager")),
         Page::About => (g::INFO, tr("About")),
     }
 }
@@ -693,6 +695,38 @@ fn rows(l: &mut List, p: Page) {
                 Some(Page::Sync),
             );
 
+            let fm_sub = if !ModulePack::Files.installed() {
+                tr("RustyFiles · tabs, dual panes, archives and preview").to_string()
+            } else if cfg.bar.replace_explorer {
+                "RustyFiles · Win + E".to_string()
+            } else {
+                tr("Off").to_string()
+            };
+            l.pack_card(
+                ModulePack::Files,
+                tr("File manager (RustyFiles)"),
+                &fm_sub,
+                cfg.bar.replace_explorer,
+                Some(Act::Set(Rc::new(|c| c.bar.replace_explorer ^= true))),
+                Some(Page::Files),
+            );
+
+            let tm_sub = if !ModulePack::TaskManager.installed() {
+                tr("Argus · processes, GPU, SMART, ports and file locks").to_string()
+            } else if cfg.bar.replace_taskmgr {
+                "Argus · Ctrl + Shift + Esc".to_string()
+            } else {
+                tr("Off").to_string()
+            };
+            l.pack_card(
+                ModulePack::TaskManager,
+                tr("Task Manager (Argus)"),
+                &tm_sub,
+                cfg.bar.replace_taskmgr,
+                Some(Act::Set(Rc::new(|c| c.bar.replace_taskmgr ^= true))),
+                Some(Page::TaskManager),
+            );
+
             l.section(tr("Built-in and external"));
             let clip_sub = match (cfg.feeds.clipboard, cfg.bar.paste_file) {
                 (true, true) => "Win + V · PNG · TXT".to_string(),
@@ -821,10 +855,13 @@ fn rows(l: &mut List, p: Page) {
             use crate::modules::ModulePack;
             l.toggle(tr("Find files"),tr("Search from Start"),cfg.search.files,|c|c.search.files^=true);
             if ModulePack::Search.installed() {
-                l.toggle(tr("Search and preview"),tr("Use Windows Search when Everything is unavailable"),cfg.search.everything,|c|c.search.everything^=true);
+                let ev_up = smooth_platform::everything::running();
+                let ev_sub = if ev_up { tr("Index is running") } else { tr("Index is not running yet") };
+                l.toggle(tr("Search and preview"),ev_sub,cfg.search.everything,|c|c.search.everything^=true);
                 if cfg.search.everything {
                     l.button("Everything 1.4",tr("Open the index and its settings"),tr("Open"),Act::OrbitTool("search"));
                     l.button(tr("Start index in background"),tr("Silent startup without opening a window"),tr("Open"),Act::OrbitTool("search-bg"));
+                    l.button(tr("NTFS index service"),tr("Install built-in service to avoid UAC prompts"),tr("Configure"),Act::OrbitTool("search-service"));
                 }
             } else {
                 l.pack_card(ModulePack::Search, tr("Accelerated file search"), tr("Everything 1.4.1 · silent background indexing"), false, None, Some(Page::Index));
@@ -850,6 +887,7 @@ fn rows(l: &mut List, p: Page) {
                 |c| c.general.clips_key ^= true,
             );
             l.toggle(tr("Paste clipboard into a file"),"PNG · TXT",cfg.bar.paste_file,|c|c.bar.paste_file^=true);
+            l.button(tr("Text Extractor"),"Win + Shift + T",tr("Capture"),Act::Ocr);
             l.button(tr("Open history"),"",tr("Open"),Act::Toggle(What::Clips));
             if !st.stash.items.is_empty() {
                 l.button(tr("Clear history"),"",tr("Delete"),Act::StashClear);
@@ -866,6 +904,22 @@ fn rows(l: &mut List, p: Page) {
             };
             let gpu_now = st.stats.gpu_temp.map_or_else(|| "—".into(), |t| format!("{t}°C"));
             l.kv_pair(("CPU", &cpu_now), ("GPU", &gpu_now));
+            if st.stats.cpu_temp.is_none() {
+                if let Some(status) = st.stats.cpu_status.as_deref() {
+                    let msg = if status == "reboot_required" {
+                        tr("Restart Windows to finish PawnIO driver setup.")
+                    } else if status.starts_with("driver_stopped") {
+                        tr("PawnIO driver is stopped. Click Open below to start it or restart your PC.")
+                    } else if status.starts_with("no_sensors") {
+                        tr("PawnIO is running, but no supported CPU temperature sensors were detected.")
+                    } else {
+                        ""
+                    };
+                    if !msg.is_empty() {
+                        l.note(msg);
+                    }
+                }
+            }
             l.pick(tr("CPU temperature"),"",picks!(m.cpu_temp, meters.cpu_temp; tr("Off") => TempShow::Off, tr("Panel") => TempShow::Panel, tr("Everywhere") => TempShow::Both));
             l.pick(tr("GPU temperature"),"",picks!(m.gpu_temp, meters.gpu_temp; tr("Off") => TempShow::Off, tr("Panel") => TempShow::Panel, tr("Everywhere") => TempShow::Both));
             if ModulePack::CpuTemp.installed() {
@@ -915,6 +969,31 @@ fn rows(l: &mut List, p: Page) {
                 l.pack_card(ModulePack::Sync, tr("Folder sync"), tr("Sync folders across devices with Syncthing 2.2.0"), false, None, Some(Page::Sync));
             }
         }
+        Page::Files => {
+            use crate::modules::ModulePack;
+            if !ModulePack::Files.installed() {
+                l.note(tr("Module is not installed yet"));
+                l.pack_card(ModulePack::Files, tr("File manager (RustyFiles)"), tr("RustyFiles · tabs, dual panes, archives and preview"), false, None, Some(Page::Files));
+                return;
+            }
+            l.toggle(tr("Use for Win + E and folders"), tr("Opens RustyFiles instead of Explorer inside Orbit"), cfg.bar.replace_explorer, |c| c.bar.replace_explorer ^= true);
+            l.toggle(tr("Default folder handler"), tr("Reversible per-user Windows association (HKCU)"), cfg.bar.files_default, |c| c.bar.files_default ^= true);
+            l.button(tr("Open RustyFiles"), tr("Tabs, dual panes, archives as folders and Space preview"), tr("Open"), Act::OpenFolder(String::new()));
+            l.note(tr("Removing this module restores Windows Explorer automatically."));
+            l.pack_manage(ModulePack::Files);
+        }
+        Page::TaskManager => {
+            use crate::modules::ModulePack;
+            if !ModulePack::TaskManager.installed() {
+                l.note(tr("Module is not installed yet"));
+                l.pack_card(ModulePack::TaskManager, tr("Task Manager (Argus)"), tr("Argus · processes, GPU, SMART, ports and file locks"), false, None, Some(Page::TaskManager));
+                return;
+            }
+            l.toggle(tr("Use for Ctrl + Shift + Esc"), tr("Opens Argus from shortcuts and system widget"), cfg.bar.replace_taskmgr, |c| c.bar.replace_taskmgr ^= true);
+            l.button(tr("Open Argus"), tr("Processes, performance, SMART, ports and file locks"), tr("Open"), Act::OpenTaskManager);
+            l.note(tr("Removing this module restores Windows Task Manager automatically."));
+            l.pack_manage(ModulePack::TaskManager);
+        }
         Page::General => {
             l.section(tr("Basics"));
             l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "English" => Lang::En, "Русский" => Lang::Ru));
@@ -950,6 +1029,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
             l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
             l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);
+            l.toggle(tr("Invisible window borders"), tr("Hides 1 px DWM window borders while keeping rounded corners"), cfg.look.borderless_windows, |c| c.look.borderless_windows ^= true);
             if !st.look.animations {
                 l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
             }
@@ -1211,6 +1291,14 @@ fn rows(l: &mut List, p: Page) {
                 cfg.general.clips_key,
                 |c| c.general.clips_key ^= true,
             );
+            l.toggle("Win+Shift+T", tr("Text Extractor (Windows OCR to clipboard)"), cfg.general.ocr_key, |c| c.general.ocr_key ^= true);
+            l.toggle("Win+Ctrl+T", tr("Pin active window always on top"), cfg.general.topmost_key, |c| c.general.topmost_key ^= true);
+            if crate::modules::ModulePack::Files.installed() {
+                l.toggle("Win+E", tr("Open RustyFiles instead of Explorer"), cfg.bar.replace_explorer, |c| c.bar.replace_explorer ^= true);
+            }
+            if crate::modules::ModulePack::TaskManager.installed() {
+                l.toggle("Ctrl+Shift+Esc", tr("Open Argus Task Manager"), cfg.bar.replace_taskmgr, |c| c.bar.replace_taskmgr ^= true);
+            }
             l.section(tr("All shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),
@@ -1220,7 +1308,12 @@ fn rows(l: &mut List, p: Page) {
                 ("Win + N", tr("Notifications")),
                 ("Win + B", tr("Apps in the background")),
                 ("Win + V", tr("What you copied")),
+                ("Win + Shift + V", tr("Paste as plain text")),
+                ("Win + Shift + T", tr("Text Extractor (OCR)")),
+                ("Win + Ctrl + T", tr("Pin active window always on top")),
                 ("Win + Ctrl + V", tr("Sound")),
+                ("Win + E", tr("File manager")),
+                ("Ctrl + Shift + Esc", tr("Task Manager")),
                 ("Ctrl + Esc", tr("Start and search")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),

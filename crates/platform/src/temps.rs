@@ -407,6 +407,16 @@ fn orbit_sample(value: &str, now: u64) -> Option<u32> {
     (age <= 8 && is_valid_temp(temp as f64)).then_some(temp)
 }
 
+pub fn cpu_status() -> Option<String> {
+    crate::util::reg_text(
+        windows::Win32::System::Registry::HKEY_CURRENT_USER,
+        r"Software\SmoothOrbit\CpuTemp",
+        "Status",
+    )
+    .map(|s| s.trim().to_string())
+    .filter(|s| !s.is_empty())
+}
+
 #[test]
 fn orbit_sample_rejects_stale_future_and_invalid_data() {
     assert_eq!(orbit_sample("92:62", 100), Some(62));

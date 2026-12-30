@@ -246,6 +246,7 @@ fn draw_meters_panel(ui: &mut Ui, focus: Island) {
     let mut h = a.cut_top(head_h);
     let grip = h.cut_right(26.0).center(24.0, 24.0);
     let gear = h.cut_right(30.0).center(28.0, 28.0);
+    let tm = h.cut_right(30.0).center(28.0, 28.0);
     if mc.panel_width > 0.0 || mc.panel_height > 0.0 {
         let aw = (ui.p.measure(tr("Auto"), 11.5, 600) + 14.0).max(40.0);
         let ar = h.cut_right(aw).center(aw, 22.0);
@@ -257,6 +258,7 @@ fn draw_meters_panel(ui: &mut Ui, focus: Island) {
         }))).tip = Some(tr("Reset size").into());
         h.cut_right(6.0);
     }
+    ui.icon_button(tm, g::SPEED, tr("Task Manager"), Act::OpenTaskManager).tip = Some(tr("Task Manager").into());
     ui.icon_button(gear, g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Meters))).tip = Some(tr("Widget settings").into());
     ui.p.icon('\u{E740}', grip, 12.5, c.faint);
     ui.spot(grip, tr("Drag to resize"), 7.0, Act::ResizeMeters).tip = Some(tr("Drag to resize").into());

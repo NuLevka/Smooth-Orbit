@@ -205,6 +205,10 @@ pub struct General {
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
+    /// Win+Shift+T captures a screen region and runs Windows OCR.
+    pub ocr_key: bool,
+    /// Win+Ctrl+T pins/unpins the active window on top.
+    pub topmost_key: bool,
     pub clock: Clock,
     pub week_starts_monday: bool,
     pub welcomed: bool,
@@ -225,6 +229,8 @@ pub struct Look {
     pub speed: MotionSpeed,
     pub marquee: bool,
     pub album_colour: bool,
+    /// Hide standard 1px DWM window borders while preserving rounded corners.
+    pub borderless_windows: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -275,6 +281,12 @@ pub struct Bar {
     pub conversion_pdf: bool,
     pub conversion_media: bool,
     pub conversion_open_folder: bool,
+    /// Use the optional Files module (RustyFiles) for Win+E and folder links.
+    pub replace_explorer: bool,
+    /// Register Files module as default folder handler in HKCU.
+    pub files_default: bool,
+    /// Use the optional Task Manager module (Argus) for Ctrl+Shift+Esc and menus.
+    pub replace_taskmgr: bool,
     pub hide_idle_pill: bool,
     pub compact_meters: bool,
     pub start_hides_meters: bool,
@@ -534,6 +546,8 @@ impl Default for General {
             alt_tab: true,
             media_keys: true,
             clips_key: true,
+            ocr_key: true,
+            topmost_key: true,
             clock: Clock::Auto,
             week_starts_monday: true,
             welcomed: false,
@@ -553,6 +567,7 @@ impl Default for Look {
             speed: MotionSpeed::Normal,
             marquee: true,
             album_colour: true,
+            borderless_windows: false,
         }
     }
 }
@@ -590,6 +605,9 @@ impl Default for Bar {
             conversion_pdf: true,
             conversion_media: true,
             conversion_open_folder: false,
+            replace_explorer: true,
+            files_default: false,
+            replace_taskmgr: true,
             hide_idle_pill: true,
             compact_meters: true,
             start_hides_meters: true,

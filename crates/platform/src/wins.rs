@@ -304,6 +304,75 @@ pub fn close(h: isize) {
         let _ = PostMessageW(Some(hwnd(h)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0));
     }
 }
+pub const DWM_BORDER_NONE: u32 = 0xFFFF_FFFE;
+pub const DWM_BORDER_DEFAULT: u32 = 0xFFFF_FFFF;
+
+pub fn rgb_to_colorref(rgb: u32) -> u32 {
+    ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff)
+}
+
+pub fn set_window_border(h: isize, color_attr: u32) {
+    let w = hwnd(h);
+    if w.is_invalid() || h == 0 {
+        return;
+    }
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            w,
+            DWMWINDOWATTRIBUTE(34), // DWMWA_BORDER_COLOR
+            &color_attr as *const u32 as _,
+            size_of::<u32>() as u32,
+        );
+    }
+}
+
+pub fn toggle_topmost(h: isize, accent_rgb: u32, restore_invisible: bool) -> Option<bool> {
+    let w = hwnd(h);
+    if w.is_invalid() || h == 0 {
+        return None;
+    }
+    let p = pid(w);
+    if p == 0 || p == std::process::id() || is_shell(p) {
+        return None;
+    }
+    unsafe {
+        let ex = GetWindowLongPtrW(w, GWL_EXSTYLE) as u32;
+        let now_top = ex & WS_EX_TOPMOST.0 == 0;
+        let insert = if now_top { HWND_TOPMOST } else { HWND_NOTOPMOST };
+        if SetWindowPos(w, Some(insert), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE).is_err() {
+            return None;
+        }
+        let border = if now_top {
+            rgb_to_colorref(accent_rgb)
+        } else if restore_invisible {
+            DWM_BORDER_NONE
+        } else {
+            DWM_BORDER_DEFAULT
+        };
+        set_window_border(h, border);
+        Some(now_top)
+    }
+}
+
+pub fn apply_borderless_all(invisible: bool, pinned: &std::collections::HashSet<isize>) {
+    let attr = if invisible { DWM_BORDER_NONE } else { DWM_BORDER_DEFAULT };
+    unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> BOOL {
+        let (attr, pinned) = &*(l.0 as *const (u32, &std::collections::HashSet<isize>));
+        let id = id_of_hwnd(h);
+        if IsWindowVisible(h).as_bool() && !pinned.contains(&id) {
+            let p = pid(h);
+            if p != 0 && p != std::process::id() && !is_shell(p) {
+                set_window_border(id, *attr);
+            }
+        }
+        TRUE
+    }
+    fn id_of_hwnd(h: HWND) -> isize { h.0 as isize }
+    let ctx = (attr, pinned);
+    unsafe {
+        let _ = EnumWindows(Some(cb), LPARAM(&ctx as *const _ as isize));
+    }
+}
 pub fn hung(h: isize) -> bool {
     unsafe { IsHungAppWindow(hwnd(h)).as_bool() }
 }

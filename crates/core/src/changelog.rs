@@ -34,6 +34,44 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.4.0",
+        build: "1.4.0",
+        date: "2026-12-30",
+        kind: "Minor",
+        title_ru: "Встроенный OCR, Поверх окон, невидимые рамки, автономный Everything, RustyFiles и Argus",
+        title_en: "Built-in OCR, Always on Top, borderless DWM, standalone Everything, RustyFiles and Argus",
+        added_ru: &[
+            "Извлечение текста с экрана (Windows.Media.Ocr) по Win + Shift + T — локальное распознавание (RU/EN) прямо в буфер обмена.",
+            "Закрепление активного окна поверх остальных (Win + Ctrl + T) с подсветкой рамки акцентным цветом Orbit и вставка без форматирования (Win + Shift + V).",
+            "Безопасная опция «Невидимые рамки окон» через DWMWA_BORDER_COLOR без DLL-инъекций.",
+            "Опциональный модуль «Файловый менеджер (RustyFiles)» (MIT, Orbit-Files.zip): вкладки, две панели, архивы как папки, Space-просмотр и перехват Win + E.",
+            "Опциональный модуль «Диспетчер задач (Argus)» (AGPL-3.0, Orbit-TaskManager.zip): процессы, GPU, SMART, порты, блокировки файлов и перехват Ctrl + Shift + Esc.",
+        ],
+        added_en: &[
+            "Built-in screen Text Extractor (Windows.Media.Ocr) on Win + Shift + T — local RU/EN recognition directly to clipboard.",
+            "Always on Top window pin (Win + Ctrl + T) with accent border highlight and plain-text paste (Win + Shift + V).",
+            "Safe DWM invisible window borders toggle (DWMWA_BORDER_COLOR) with zero DLL injection.",
+            "Optional File manager module (RustyFiles v1.3.5, MIT, Orbit-Files.zip): tabs, dual panes, archives as folders, Space preview and Win + E hook.",
+            "Optional Task Manager module (Argus v0.10.1, AGPL-3.0, Orbit-TaskManager.zip): processes, GPU, SMART, ports, file locks and Ctrl + Shift + Esc hook.",
+        ],
+        improved_ru: &[
+            "Ускоренный поиск Everything теперь полностью автономен внутри профиля Orbit (без зависимости от C:\\Program Files\\Everything), запускается автоматически в фоне и умеет ставить встроенную службу NTFS-индекса.",
+            "Установщик расширен до 8 независимых загружаемых модулей; при удалении RustyFiles и Argus стандартные Проводник и Диспетчер задач Windows возвращаются автоматически.",
+            "Добавлена диагностика статуса PawnIO (требуется перезагрузка / служба остановлена / нет датчиков) прямо на странице «Датчики и температура».",
+        ],
+        improved_en: &[
+            "Everything search is now fully self-contained inside Orbit's profile (no longer relies on C:\\Program Files\\Everything), auto-starts silently, and can install its built-in NTFS index service.",
+            "Installer expanded to 8 independent modules; removing RustyFiles or Argus restores Windows Explorer and Task Manager automatically.",
+            "Added clear PawnIO diagnostics (reboot required / driver stopped / no sensors) directly on the Sensors and temperature page.",
+        ],
+        fixed_ru: &[
+            "CPU Temp теперь автоматически обновляет старую задачу Планировщика до актуального бинарника, удаляет старую папку SmoothOrbitCpu-* и пробует резервные сенсоры Core Max / Core Average и материнскую плату.",
+        ],
+        fixed_en: &[
+            "CPU Temp now upgrades older scheduled tasks to the current binary, cleans up stale SmoothOrbitCpu-* folders, and falls back to Core Max / Core Average and Motherboard CPU sensors.",
+        ],
+    },
+    Note {
         version: "1.3.6",
         build: "1.3.6",
         date: "2026-12-30",

@@ -12,6 +12,10 @@ from urllib.request import urlopen
 SYNC_URL = 'https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-windows-amd64-v2.2.0.zip'
 SYNC_SHA = 'b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315'
 SYNC_DIR = 'syncthing-windows-amd64-v2.2.0'
+RF_URL = 'https://github.com/gelenmedya/rustyfiles/releases/download/v1.3.5/rustyfiles-win-Portable.zip'
+RF_SHA = '36dd7a4bacb038250134dc4ae70440381e5509d9f772e8ca731f799dfd6b97da'
+ARGUS_URL = 'https://github.com/Ray-lea/Argus/releases/download/v0.10.1/Argus_0.10.1_x64.exe'
+ARGUS_SHA = '812d1f60254ccd0c14a24a18b55605aa0f109dde2b6a08b99feb15e0d8238a54'
 
 ROOT = Path(__file__).resolve().parent
 COMMON = [
@@ -105,6 +109,44 @@ def build_packs(binaries, base, out):
             for doc in EXTRA:
                 z.write(ROOT / doc, doc)
     packs['Orbit-Sync.zip'] = sync_pack
+
+    rf_src = base / 'rustyfiles-win-Portable.zip'
+    with urlopen(RF_URL, timeout=180) as response, rf_src.open('wb') as target:
+        shutil.copyfileobj(response, target)
+    if digest(rf_src) != RF_SHA:
+        raise RuntimeError('RustyFiles checksum mismatch')
+    rf_pack = out / 'Orbit-Files.zip'
+    with tempfile.TemporaryDirectory() as work:
+        tmp = Path(work)
+        with ZipFile(rf_src) as z:
+            z.extractall(tmp)
+        with ZipFile(rf_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
+            for file in sorted(tmp.rglob('*')):
+                if not file.is_file():
+                    continue
+                rel = file.relative_to(tmp).as_posix()
+                if rel.lower() == 'update.exe':
+                    continue
+                z.write(file, 'Files/' + rel)
+    packs['Orbit-Files.zip'] = rf_pack
+
+    argus_src = base / 'Argus_0.10.1_x64.exe'
+    with urlopen(ARGUS_URL, timeout=180) as response, argus_src.open('wb') as target:
+        shutil.copyfileobj(response, target)
+    if digest(argus_src) != ARGUS_SHA:
+        raise RuntimeError('Argus checksum mismatch')
+    argus_pack = out / 'Orbit-TaskManager.zip'
+    argus_notice = (
+        'Argus v0.10.1\n'
+        'License: AGPL-3.0-or-later\n'
+        'Upstream source: https://github.com/Ray-lea/Argus/tree/v0.10.1\n'
+        'Official binary: https://github.com/Ray-lea/Argus/releases/tag/v0.10.1\n'
+        'Packaged unmodified for Smooth Orbit.\n'
+    ).encode('utf-8')
+    with ZipFile(argus_pack, 'w', ZIP_DEFLATED, compresslevel=6) as z:
+        z.write(argus_src, 'TaskManager/Argus.exe')
+        z.writestr('TaskManager/LICENSE-AGPL-3.0.txt', argus_notice)
+    packs['Orbit-TaskManager.zip'] = argus_pack
 
     for name, path in packs.items():
         with ZipFile(path) as z:

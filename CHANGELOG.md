@@ -1,3 +1,13 @@
+## Smooth Orbit 1.4.0 · Windows 11 x64
+
+[**Скачать установщик (~3.2 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.4.0/Smooth-Orbit-Setup.exe) · [Суммы SHA-256](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.4.0/SHA256SUMS.txt)
+
+- **Встроенные замены PowerToys и рамок окон (+0 МБ).** Нативное извлечение текста с экрана (`Windows.Media.Ocr`, `Win + Shift + T`), закрепление окна поверх остальных (`Win + Ctrl + T`), вставка без форматирования (`Win + Shift + V`) и безопасная опция «Невидимые рамки окон» через `DWMWA_BORDER_COLOR` без DLL-инъекций.
+- **Полностью автономный Everything.** Поиск всегда разворачивается и работает внутри профиля Orbit (без зависимости от `C:\Program Files\Everything`), запускается автоматически в фоне и умеет ставить встроенную службу NTFS-индекса.
+- **Опциональный файловый менеджер RustyFiles (`Orbit-Files.zip`, MIT).** Вкладки, две панели, архивы как папки, просмотр по `Space`, перехват `Win + E` и обратимая ассоциация папок (`HKCU`).
+- **Опциональный диспетчер задач Argus (`Orbit-TaskManager.zip`, AGPL-3.0).** Процессы, графики, SMART, сетевые порты, блокировки файлов и перехват `Ctrl + Shift + Esc`.
+- **Диагностика и резервные датчики CPU Temp.** Обновление старой задачи Планировщика при запуске нового `CPU-Temp.exe`, удаление устаревшей папки `SmoothOrbitCpu-*`, резервный опрос `Core Max` / `Core Average` и материнской платы, а также понятные подсказки статуса `PawnIO` в разделе «Датчики и температура».
+
 ## Smooth Orbit 1.3.6 · Windows 11 x64
 
 [**Скачать установщик (~3.1 МБ)**](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.6/Smooth-Orbit-Setup.exe) · [Суммы SHA-256](https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.6/SHA256SUMS.txt)

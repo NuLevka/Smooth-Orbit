@@ -87,7 +87,7 @@ if(!$Update -and !$TestFolder -and !$Configured){
 
 # Determine which modular packs to install or carry forward.
 $selected=@{}
-$knownPacks=@('Transfer','Search','Battery','Converter','CpuTemp','Sync')
+$knownPacks=@('Transfer','Search','Battery','Converter','CpuTemp','Sync','Files','TaskManager')
 if($PSBoundParameters.ContainsKey('Packs')){
     foreach($p in ($Packs -split ',')){
         $name=$p.Trim()
@@ -101,6 +101,8 @@ if($PSBoundParameters.ContainsKey('Packs')){
     if($hasLegacy -or (Test-Path (Join-Path $installDir 'Silky\Convert\OrbitConvert.exe'))){$selected['Converter']=$true}
     if(Test-Path (Join-Path $installDir 'CPU-Temp.exe')){$selected['CpuTemp']=$true}
     if(Test-Path (Join-Path $installDir 'Syncthing.md')){$selected['Sync']=$true}
+    if((Test-Path (Join-Path $installDir 'Files\current\rustyfiles.exe')) -or (Test-Path (Join-Path $installDir 'Files\rustyfiles.exe'))){$selected['Files']=$true}
+    if(Test-Path (Join-Path $installDir 'TaskManager\Argus.exe')){$selected['TaskManager']=$true}
 } else {
     foreach($name in $knownPacks){
         if($name -eq 'Sync' -and $Basic){continue}
@@ -164,7 +166,7 @@ function Set-OrbitShortcut($path,$target,$minimized){
 }
 function Get-OrbitDirProcesses($dir){
     $prefix=(Resolve-OrbitPath $dir).TrimEnd('\')+'\'
-    @(Get-Process -Name 'smooth','send','HaloBattery','HaloBattery.Settings','Silky','OrbitBattery','OrbitConvert','ffmpeg','Everything' -ErrorAction SilentlyContinue | Where-Object {
+    @(Get-Process -Name 'smooth','send','HaloBattery','HaloBattery.Settings','Silky','OrbitBattery','OrbitConvert','ffmpeg','Everything','rustyfiles','rustyfiles-shellguard','directlook','Argus' -ErrorAction SilentlyContinue | Where-Object {
         $p=$null
         try{$p=$_.Path}catch{}
         $p -and (Resolve-OrbitPath $p).StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)
@@ -224,7 +226,7 @@ function Expand-OrbitPack($packName,$destination) {
     $download=!(Test-Path -LiteralPath $file)
     if($download){
         $file=Join-Path $stage $zipName
-        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.3.6/$zipName"
+        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.4.0/$zipName"
         Write-Output "Downloading $zipName for Smooth Orbit"
         $client=New-Object Net.WebClient
         try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}
@@ -270,7 +272,7 @@ function Expand-OrbitPack($packName,$destination) {
 }
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    foreach($packName in @('Transfer','Search','Battery','Converter','CpuTemp','Sync')){
+    foreach($packName in @('Transfer','Search','Battery','Converter','CpuTemp','Sync','Files','TaskManager')){
         if($selected[$packName]){Expand-OrbitPack $packName $stage}
     }
 } catch {
@@ -297,6 +299,8 @@ if(!$Update -or !$hadConfig){
     $settings=Set-SectionSetting $settings 'bar' 'show_converter' ([bool]$selected['Converter'])
     $settings=Set-SectionSetting $settings 'bar' 'conversion_media' ([bool]$selected['Converter'])
     $settings=Set-SectionSetting $settings 'search' 'everything' ([bool]$selected['Search'])
+    $settings=Set-SectionSetting $settings 'bar' 'replace_explorer' ([bool]$selected['Files'])
+    $settings=Set-SectionSetting $settings 'bar' 'replace_taskmgr' ([bool]$selected['TaskManager'])
     if($selectedWidgets -ne $null){
         $wMeters=[bool]$selectedWidgets['Meters']
         $settings=Set-SectionSetting $settings 'meters' 'memory' $wMeters

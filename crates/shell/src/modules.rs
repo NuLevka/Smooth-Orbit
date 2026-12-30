@@ -45,6 +45,69 @@ pub fn tools_exe() -> Option<PathBuf> {
     exe.is_file().then_some(exe)
 }
 
+/// Resolve the optional Files module executable (`Files/current/rustyfiles.exe` or `Files/rustyfiles.exe`).
+pub fn files_exe() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let nested = exe.with_file_name("Files").join("current").join("rustyfiles.exe");
+    if nested.is_file() {
+        return Some(nested);
+    }
+    let flat = exe.with_file_name("Files").join("rustyfiles.exe");
+    flat.is_file().then_some(flat)
+}
+
+/// Resolve the optional Task Manager module executable (`TaskManager/Argus.exe`).
+pub fn taskmgr_exe() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?.with_file_name("TaskManager").join("Argus.exe");
+    exe.is_file().then_some(exe)
+}
+
+/// Open a folder using the Files module (RustyFiles) when enabled, or Windows Explorer otherwise.
+pub fn open_folder(path: Option<&Path>, cfg: &smooth_core::config::Config) {
+    if cfg.bar.replace_explorer {
+        if let Some(exe) = files_exe() {
+            let mut cmd = Command::new(exe);
+            if let Some(p) = path {
+                cmd.arg(p);
+            }
+            if cmd.spawn().is_ok() {
+                return;
+            }
+        }
+    }
+    if let Some(p) = path {
+        util::open(&p.to_string_lossy());
+    } else {
+        util::run("explorer.exe", "", false);
+    }
+}
+
+/// Reveal a file inside RustyFiles when enabled (opening its parent folder), or Explorer `/select`.
+pub fn reveal_in_files(path: &str, cfg: &smooth_core::config::Config) {
+    if cfg.bar.replace_explorer {
+        if let Some(exe) = files_exe() {
+            let p = Path::new(path);
+            let target = if p.is_dir() { p } else { p.parent().unwrap_or(p) };
+            if Command::new(exe).arg(target).spawn().is_ok() {
+                return;
+            }
+        }
+    }
+    util::reveal(path);
+}
+
+/// Open Task Manager using Argus when enabled, or Windows `taskmgr.exe` otherwise.
+pub fn open_task_manager(cfg: &smooth_core::config::Config) {
+    if cfg.bar.replace_taskmgr {
+        if let Some(exe) = taskmgr_exe() {
+            if Command::new(exe).spawn().is_ok() {
+                return;
+            }
+        }
+    }
+    util::open("taskmgr.exe");
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ModulePack {
     Transfer,
@@ -53,6 +116,8 @@ pub enum ModulePack {
     Converter,
     CpuTemp,
     Sync,
+    Files,
+    TaskManager,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -66,13 +131,15 @@ pub enum PackState {
 }
 
 impl ModulePack {
-    pub const ALL: [ModulePack; 6] = [
+    pub const ALL: [ModulePack; 8] = [
         ModulePack::Transfer,
         ModulePack::Search,
         ModulePack::Battery,
         ModulePack::Converter,
         ModulePack::CpuTemp,
         ModulePack::Sync,
+        ModulePack::Files,
+        ModulePack::TaskManager,
     ];
 
     pub fn asset_name(self) -> &'static str {
@@ -83,6 +150,8 @@ impl ModulePack {
             ModulePack::Converter => "Orbit-Converter.zip",
             ModulePack::CpuTemp => "Orbit-CpuTemp.zip",
             ModulePack::Sync => "Orbit-Sync.zip",
+            ModulePack::Files => "Orbit-Files.zip",
+            ModulePack::TaskManager => "Orbit-TaskManager.zip",
         }
     }
 
@@ -94,6 +163,8 @@ impl ModulePack {
             ModulePack::Converter => 95,
             ModulePack::CpuTemp => 26,
             ModulePack::Sync => 15,
+            ModulePack::Files => 45,
+            ModulePack::TaskManager => 42,
         }
     }
 
@@ -105,6 +176,8 @@ impl ModulePack {
             ModulePack::Converter => 220,
             ModulePack::CpuTemp => 55,
             ModulePack::Sync => 28,
+            ModulePack::Files => 110,
+            ModulePack::TaskManager => 45,
         }
     }
 
@@ -116,6 +189,8 @@ impl ModulePack {
             ModulePack::Converter => smooth_core::module("Silky/Convert/OrbitConvert.exe") || smooth_core::module("Silky/Silky.exe"),
             ModulePack::CpuTemp => smooth_core::module("CPU-Temp.exe"),
             ModulePack::Sync => smooth_core::module("Syncthing.md") || smooth_core::edition() == "Source",
+            ModulePack::Files => files_exe().is_some(),
+            ModulePack::TaskManager => taskmgr_exe().is_some(),
         }
     }
 
@@ -127,6 +202,8 @@ impl ModulePack {
             ModulePack::Converter => "Converter",
             ModulePack::CpuTemp => "CPU temperature sensor",
             ModulePack::Sync => "Folder sync",
+            ModulePack::Files => "File manager (RustyFiles)",
+            ModulePack::TaskManager => "Task Manager (Argus)",
         }
     }
 }
@@ -268,6 +345,26 @@ fn place_extracted(pack: ModulePack, extracted: &Path, install_dir: &Path, data_
                 }
             }
         }
+        ModulePack::Files => {
+            let src_dir = extracted.join("Files");
+            let has_exe = src_dir.join("current").join("rustyfiles.exe").is_file()
+                || src_dir.join("rustyfiles.exe").is_file();
+            if !has_exe {
+                return Err("rustyfiles.exe not found in archive".into());
+            }
+            let dst_dir = install_dir.join("Files");
+            stop_processes_in(&dst_dir, &["rustyfiles", "directlook", "rustyfiles-shellguard"]);
+            copy_dir_recursive(&src_dir, &dst_dir)?;
+        }
+        ModulePack::TaskManager => {
+            let src_dir = extracted.join("TaskManager");
+            if !src_dir.join("Argus.exe").is_file() {
+                return Err("Argus.exe not found in archive".into());
+            }
+            let dst_dir = install_dir.join("TaskManager");
+            stop_processes_in(&dst_dir, &["Argus"]);
+            copy_dir_recursive(&src_dir, &dst_dir)?;
+        }
     }
     Ok(())
 }
@@ -408,6 +505,26 @@ pub fn uninstall(pack: ModulePack, link: Link) {
                     std::fs::remove_dir_all(&sync_dir).map_err(|e| e.to_string())?;
                 }
             }
+            ModulePack::Files => {
+                if let Some(tools) = tools_exe() {
+                    let _ = Command::new(tools)
+                        .arg("files-default-off")
+                        .creation_flags(CREATE_NO_WINDOW.0)
+                        .status();
+                }
+                let files_dir = inst_dir.join("Files");
+                stop_processes_in(&files_dir, &["rustyfiles", "directlook", "rustyfiles-shellguard"]);
+                if files_dir.is_dir() {
+                    std::fs::remove_dir_all(&files_dir).map_err(|e| e.to_string())?;
+                }
+            }
+            ModulePack::TaskManager => {
+                let tm_dir = inst_dir.join("TaskManager");
+                stop_processes_in(&tm_dir, &["Argus"]);
+                if tm_dir.is_dir() {
+                    std::fs::remove_dir_all(&tm_dir).map_err(|e| e.to_string())?;
+                }
+            }
         }
         Ok(())
     })();
@@ -429,6 +546,8 @@ mod tests {
         }
         assert!(names.contains("Orbit-Battery.zip"));
         assert!(names.contains("Orbit-Converter.zip"));
+        assert!(names.contains("Orbit-Files.zip"));
+        assert!(names.contains("Orbit-TaskManager.zip"));
     }
 
     #[test]

@@ -249,6 +249,24 @@ impl App {
         if !crate::modules::ModulePack::Search.installed() {
             cfg.search.everything = false;
         }
+        if !crate::modules::ModulePack::Files.installed() {
+            cfg.bar.replace_explorer = false;
+            cfg.bar.files_default = false;
+        }
+        if !crate::modules::ModulePack::TaskManager.installed() {
+            cfg.bar.replace_taskmgr = false;
+        }
+        if cfg.search.everything && crate::modules::ModulePack::Search.installed() && !os::everything::running() {
+            if let Some(tools) = crate::modules::tools_exe() {
+                util::thread("everything-start", move || {
+                    use std::os::windows::process::CommandExt;
+                    let _ = std::process::Command::new(tools)
+                        .arg("search-bg")
+                        .creation_flags(0x08000000)
+                        .spawn();
+                });
+            }
+        }
         crate::incy::configure(&cfg.bar);
         configure_sensors(&cfg.meters);
         if cfg.bar.show_halo { crate::devices::enable_halo(true); }
@@ -907,6 +925,9 @@ impl App {
             self.screen_time();
             self.st.active = h;
             self.st.attention.remove(&h);
+            if self.st.cfg.look.borderless_windows && !self.st.topmost.contains(&h) {
+                wins::set_window_border(h, wins::DWM_BORDER_NONE);
+            }
             self.dirty |= topic::APPS;
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
@@ -1254,6 +1275,12 @@ impl App {
                                 crate::modules::ModulePack::Sync => {
                                     c.bar.show_sync = true;
                                 }
+                                crate::modules::ModulePack::Files => {
+                                    c.bar.replace_explorer = true;
+                                }
+                                crate::modules::ModulePack::TaskManager => {
+                                    c.bar.replace_taskmgr = true;
+                                }
                             });
                             if pack == crate::modules::ModulePack::Battery && self.st.cfg.bar.show_halo {
                                 crate::devices::enable_halo(true);
@@ -1291,6 +1318,13 @@ impl App {
                                 crate::modules::ModulePack::Sync => {
                                     c.bar.show_sync = false;
                                 }
+                                crate::modules::ModulePack::Files => {
+                                    c.bar.replace_explorer = false;
+                                    c.bar.files_default = false;
+                                }
+                                crate::modules::ModulePack::TaskManager => {
+                                    c.bar.replace_taskmgr = false;
+                                }
                             });
                             self.say(tr("Module removed"), tr(pack.label_key()));
                         }
@@ -1308,6 +1342,10 @@ impl App {
                     self.say("Smooth Orbit", "OrbitTools.exe недоступен");
                     return;
                 }
+                if matches!(action, "files-default-on" | "files-default-off" | "search-service" | "search-unservice") {
+                    self.dirty |= topic::VIEW;
+                    return;
+                }
                 let avail = crate::incy::available();
                 self.set(|c| {
                     c.bar.show_incy = if action == "unlink-vpn" {
@@ -1321,6 +1359,18 @@ impl App {
                 crate::incy::configure(&self.st.cfg.bar);
                 self.dirty |= topic::ALL;
             }
+            Msg::OcrDone(res) => match res {
+                Ok(text) => {
+                    if text.trim().is_empty() {
+                        self.say(tr("Text Extractor"), tr("No text found in selected area"));
+                    } else if self.copy(&text) {
+                        self.say(tr("Text Extractor"), &text);
+                    }
+                }
+                Err(err) => {
+                    self.say(tr("Text Extractor"), &err);
+                }
+            },
             Msg::Agents(now) => {
                 if now != st.agents {
                     self.agents(now);
@@ -1471,6 +1521,21 @@ impl App {
         self.configure_keys();
         self.taskbar_mode();
     }
+    pub fn start_ocr(&mut self) {
+        let accent = self.st.pal.accent.hex();
+        let rgb = u32::from_str_radix(accent.trim_start_matches('#'), 16).unwrap_or(0xFF791A);
+        let link = self.link.clone();
+        self.close(false);
+        util::thread("ocr-capture", move || {
+            std::thread::sleep(Duration::from_millis(120));
+            match os::ocr::capture_region_and_ocr(rgb) {
+                Ok(Some(text)) => link.send(Msg::OcrDone(Ok(text))),
+                Ok(None) => {}
+                Err(e) => link.send(Msg::OcrDone(Err(e))),
+            }
+        });
+    }
+
     fn configure_keys(&self){
         let g=&self.st.cfg.general;
         let on=!self.run.trial;
@@ -1482,7 +1547,15 @@ impl App {
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(shortcuts && clips, Relaxed);
         keys::NOTES.store(shortcuts && self.st.cfg.home.notifications, Relaxed);
-        if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips || self.st.cfg.home.notifications)) {
+        let ocr = shortcuts && g.ocr_key;
+        let topmost = shortcuts && g.topmost_key;
+        let explorer = shortcuts && self.st.cfg.bar.replace_explorer && crate::modules::ModulePack::Files.installed();
+        let taskmgr = shortcuts && self.st.cfg.bar.replace_taskmgr && crate::modules::ModulePack::TaskManager.installed();
+        keys::OCR_KEY.store(ocr, Relaxed);
+        keys::TOPMOST_KEY.store(topmost, Relaxed);
+        keys::EXPLORER_KEY.store(explorer, Relaxed);
+        keys::TASKMGR_KEY.store(taskmgr, Relaxed);
+        if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips || self.st.cfg.home.notifications || ocr || topmost || explorer || taskmgr)) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -2217,9 +2290,23 @@ impl App {
                 self.open(p.what, Some(p.monitor), None);
             }
         }
+        if was.look.borderless_windows != now.look.borderless_windows {
+            let inv = now.look.borderless_windows;
+            let pinned = self.st.topmost.clone();
+            util::thread("dwm-borders", move || wins::apply_borderless_all(inv, &pinned));
+        }
+        if was.bar.files_default != now.bar.files_default && crate::modules::ModulePack::Files.installed() {
+            if let Some(tools) = crate::modules::tools_exe() {
+                let arg = if now.bar.files_default { "files-default-on" } else { "files-default-off" };
+                util::thread("files-default", move || {
+                    use std::os::windows::process::CommandExt;
+                    let _ = std::process::Command::new(tools).arg(arg).creation_flags(0x08000000).spawn();
+                });
+            }
+        }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, g.ocr_key, g.topmost_key, c.bar.replace_explorer, c.bar.replace_taskmgr, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -2302,6 +2389,9 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        if self.st.cfg.look.borderless_windows || !self.st.topmost.is_empty() {
+            wins::apply_borderless_all(false, &std::collections::HashSet::new());
+        }
         crate::devices::enable_halo(false);
         crate::receive::enable(false, "");
         self.screen_time();

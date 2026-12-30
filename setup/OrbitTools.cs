@@ -15,16 +15,21 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nulevka (GPL-3.0)")]
-[assembly: AssemblyVersion("1.3.6.0")]
-[assembly: AssemblyFileVersion("1.3.6.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 class OrbitTools {
     const string Hash="DE0515C330459CE791E0E2B0AAE92F608192DDE6E4C570EDDA244C777F3CB23D";
     const string Url="https://github.com/INCY-DEV/incy-platforms/releases/download/desktop-v3.9.12/incy-windows-portable.zip";
     static readonly string Local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    static readonly string Root=Path.Combine(Local,"SmoothOrbit");
+    static readonly string Root=DetectProfileRoot();
     static readonly string Pref=Path.Combine(Root,"incy-path.txt");
     static readonly string Tools=Path.Combine(Root,"Tools");
+    static string DetectProfileRoot(){
+        string dir=AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+        if(dir.EndsWith(@"\Programs\Smooth",StringComparison.OrdinalIgnoreCase))return Path.Combine(Local,"Smooth");
+        return Path.Combine(Local,"SmoothOrbit");
+    }
     static string Client(){return File.Exists(Pref)?File.ReadAllText(Pref).Trim():Path.Combine(Local,@"Programs\INCY\incy.exe");}
     static void Choose(string exe){
         if(!Path.IsPathRooted(exe)||!File.Exists(exe)||!String.Equals(Path.GetFileName(exe),"incy.exe",StringComparison.OrdinalIgnoreCase))throw new IOException("Выбери incy.exe");
@@ -45,7 +50,7 @@ class OrbitTools {
             string zip=offline??Path.Combine(tmp,"incy.zip");
             if(offline==null){
                 using(var web=new WebClient()){
-                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.3.6";
+                    web.Headers[HttpRequestHeader.UserAgent]="Smooth-Orbit/1.4.0";
                     web.DownloadFile(Url,zip);
                 }
             }
@@ -89,9 +94,8 @@ class OrbitTools {
         win.ShowDialog();
     }
     static string EnsureSearch(){
-        var existing=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Everything","Everything.exe");
-        if(File.Exists(existing))return existing;
         var bundled=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"Search\Everything.exe");
+        if(!File.Exists(bundled))throw new IOException("Модуль ускоренного поиска не установлен.");
         string dir=Path.Combine(Tools,"Everything-1.4.1.1032");
         Directory.CreateDirectory(dir);
         foreach(var file in new[]{"Everything.exe","Everything.lng","License.txt"}){
@@ -99,7 +103,8 @@ class OrbitTools {
             string src=Path.Combine(Path.GetDirectoryName(bundled),file);
             if(!File.Exists(dst))File.Copy(src,dst);
             using(var hash=SHA256.Create()){
-                if(!System.Linq.Enumerable.SequenceEqual(hash.ComputeHash(File.ReadAllBytes(src)),hash.ComputeHash(File.ReadAllBytes(dst))))throw new IOException("Повреждён файл встроенного поиска.");
+                if(!System.Linq.Enumerable.SequenceEqual(hash.ComputeHash(File.ReadAllBytes(src)),hash.ComputeHash(File.ReadAllBytes(dst))))
+                    File.Copy(src,dst,true);
             }
         }
         string ini=Path.Combine(dir,"Everything.ini");
@@ -111,9 +116,44 @@ class OrbitTools {
                 "start_menu_shortcuts=0\r\n" +
                 "desktop_shortcut=0\r\n" +
                 "quick_launch_shortcut=0\r\n" +
-                "run_in_background=1\r\n");
+                "run_in_background=1\r\n" +
+                "show_tray_icon=0\r\n");
         }
         return Path.Combine(dir,"Everything.exe");
+    }
+    static string FindFilesExe(){
+        string baseDir=AppDomain.CurrentDomain.BaseDirectory;
+        string p1=Path.Combine(baseDir,@"Files\current\rustyfiles.exe");
+        if(File.Exists(p1))return p1;
+        string p2=Path.Combine(baseDir,@"Files\rustyfiles.exe");
+        if(File.Exists(p2))return p2;
+        return null;
+    }
+    static void SetFilesDefault(bool enable){
+        string[] keys=new[]{
+            @"Software\Classes\Directory\shell\open\command",
+            @"Software\Classes\Folder\shell\open\command"
+        };
+        if(enable){
+            string exe=FindFilesExe();
+            if(exe==null)throw new IOException("Модуль RustyFiles не установлен.");
+            string cmd="\""+exe+"\" \"%1\"";
+            foreach(var k in keys){
+                using(var key=Registry.CurrentUser.CreateSubKey(k,true))
+                    key.SetValue("",cmd);
+            }
+        } else {
+            string marker=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Files")).ToLowerInvariant();
+            foreach(var k in keys){
+                using(var key=Registry.CurrentUser.OpenSubKey(k,true)){
+                    if(key==null)continue;
+                    string val=key.GetValue("") as string;
+                    if(val!=null && val.ToLowerInvariant().Contains(marker)){
+                        Registry.CurrentUser.DeleteSubKeyTree(k,false);
+                    }
+                }
+            }
+        }
     }
     static void PasteFile(string directory){
         if(!Path.IsPathRooted(directory)||!Directory.Exists(directory))throw new IOException("Выбери папку.");
@@ -229,6 +269,27 @@ class OrbitTools {
                     break;
                 case "search-bg":
                     Launch(EnsureSearch(),"-startup");
+                    break;
+                case "search-service":{
+                    string ev=EnsureSearch();
+                    using(var p=Process.Start(new ProcessStartInfo(ev,"-install-service"){UseShellExecute=true,Verb="runas",WorkingDirectory=Path.GetDirectoryName(ev)}))
+                        if(p!=null)p.WaitForExit();
+                    Launch(ev,"-startup");
+                    break;
+                }
+                case "search-unservice":{
+                    string ev=Path.Combine(Tools,@"Everything-1.4.1.1032\Everything.exe");
+                    if(File.Exists(ev)){
+                        using(var p=Process.Start(new ProcessStartInfo(ev,"-uninstall-service"){UseShellExecute=true,Verb="runas",WorkingDirectory=Path.GetDirectoryName(ev)}))
+                            if(p!=null)p.WaitForExit();
+                    }
+                    break;
+                }
+                case "files-default-on":
+                    SetFilesDefault(true);
+                    break;
+                case "files-default-off":
+                    SetFilesDefault(false);
                     break;
                 case "unlink-vpn":
                     try {

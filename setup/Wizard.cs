@@ -12,8 +12,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Markup;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.3.6.0")]
-[assembly: AssemblyFileVersion("1.3.6.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyTitle("Smooth Orbit Setup")]
@@ -106,6 +106,8 @@ class Wizard {
             var modSearch=Get<CheckBox>("ModSearch");
             var modCpu=Get<CheckBox>("ModCpu");
             var modSync=Get<CheckBox>("ModSync");
+            var modFiles=Get<CheckBox>("ModFiles");
+            var modTaskMgr=Get<CheckBox>("ModTaskMgr");
             var vpn=Get<CheckBox>("Vpn");
             var widMeters=Get<CheckBox>("WidMeters");
             var widClipboard=Get<CheckBox>("WidClipboard");
@@ -142,6 +144,8 @@ class Wizard {
                 modSearch.IsChecked=File.Exists(Path.Combine(installed,@"Search\Everything.exe"));
                 modCpu.IsChecked=File.Exists(Path.Combine(installed,"CPU-Temp.exe"));
                 modSync.IsChecked=File.Exists(Path.Combine(installed,"Syncthing.md"));
+                modFiles.IsChecked=File.Exists(Path.Combine(installed,@"Files\current\rustyfiles.exe")) || File.Exists(Path.Combine(installed,@"Files\rustyfiles.exe"));
+                modTaskMgr.IsChecked=File.Exists(Path.Combine(installed,@"TaskManager\Argus.exe"));
             }
 
             bool syncing=false;
@@ -155,6 +159,8 @@ class Wizard {
                 if(modSearch.IsChecked==true){mb+=2;picked.Add("Search");if(!HasLocalPack("Search"))needsNet=true;}
                 if(modCpu.IsChecked==true){mb+=26;picked.Add("CpuTemp");if(!HasLocalPack("CpuTemp"))needsNet=true;}
                 if(modSync.IsChecked==true){mb+=15;picked.Add("Sync");if(!HasLocalPack("Sync"))needsNet=true;}
+                if(modFiles.IsChecked==true){mb+=45;picked.Add("Files");if(!HasLocalPack("Files"))needsNet=true;}
+                if(modTaskMgr.IsChecked==true){mb+=42;picked.Add("TaskManager");if(!HasLocalPack("TaskManager"))needsNet=true;}
                 if(vpn.IsChecked==true && !vpnExists){mb+=150;needsNet=true;}
                 go.Content="Установить Orbit (~"+mb+" МБ)";
                 if(picked.Count==0 && vpn.IsChecked!=true)
@@ -167,14 +173,14 @@ class Wizard {
             lite.Checked+=delegate{
                 if(syncing)return;
                 syncing=true;
-                modBattery.IsChecked=false;modConverter.IsChecked=false;modTransfer.IsChecked=false;modSearch.IsChecked=false;modCpu.IsChecked=false;modSync.IsChecked=false;
+                modBattery.IsChecked=false;modConverter.IsChecked=false;modTransfer.IsChecked=false;modSearch.IsChecked=false;modCpu.IsChecked=false;modSync.IsChecked=false;modFiles.IsChecked=false;modTaskMgr.IsChecked=false;
                 syncing=false;
                 refresh();
             };
             full.Checked+=delegate{
                 if(syncing)return;
                 syncing=true;
-                modBattery.IsChecked=true;modConverter.IsChecked=true;modTransfer.IsChecked=true;modSearch.IsChecked=true;modCpu.IsChecked=true;modSync.IsChecked=true;
+                modBattery.IsChecked=true;modConverter.IsChecked=true;modTransfer.IsChecked=true;modSearch.IsChecked=true;modCpu.IsChecked=true;modSync.IsChecked=true;modFiles.IsChecked=true;modTaskMgr.IsChecked=true;
                 widMeters.IsChecked=true;widClipboard.IsChecked=true;widAi.IsChecked=true;widHome.IsChecked=true;widPreview.IsChecked=true;
                 syncing=false;
                 refresh();
@@ -183,7 +189,7 @@ class Wizard {
                 if(syncing)return;
                 refresh();
             };
-            modBattery.Click+=onToggle;modConverter.Click+=onToggle;modTransfer.Click+=onToggle;modSearch.Click+=onToggle;modCpu.Click+=onToggle;modSync.Click+=onToggle;vpn.Click+=onToggle;
+            modBattery.Click+=onToggle;modConverter.Click+=onToggle;modTransfer.Click+=onToggle;modSearch.Click+=onToggle;modCpu.Click+=onToggle;modSync.Click+=onToggle;modFiles.Click+=onToggle;modTaskMgr.Click+=onToggle;vpn.Click+=onToggle;
             refresh();
 
             bool busy=false;
@@ -200,6 +206,8 @@ class Wizard {
                 if(modSearch.IsChecked==true)packs.Add("Search");
                 if(modCpu.IsChecked==true)packs.Add("CpuTemp");
                 if(modSync.IsChecked==true)packs.Add("Sync");
+                if(modFiles.IsChecked==true)packs.Add("Files");
+                if(modTaskMgr.IsChecked==true)packs.Add("TaskManager");
                 var widgets=new List<string>();
                 if(widMeters.IsChecked==true)widgets.Add("Meters");
                 if(widClipboard.IsChecked==true)widgets.Add("Clipboard");

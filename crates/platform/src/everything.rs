@@ -121,6 +121,9 @@ fn rank(hits:&mut Vec<Hit>,q:&str,max:usize){
     });
     hits.truncate(max)
 }
+pub fn running() -> bool {
+    unsafe { FindWindowW(w!("EVERYTHING_TASKBAR_NOTIFICATION"), None).is_ok() }
+}
 pub fn search(q:&str,max:usize)->Option<Vec<Hit>>{
     let q=q.trim();
     if q.is_empty() || q.len()>512 || q.contains('\0'){return None}

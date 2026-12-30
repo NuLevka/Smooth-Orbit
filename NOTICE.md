@@ -1,12 +1,12 @@
-# Smooth Orbit 1.3.6
+# Smooth Orbit 1.4.0
 
 Smooth Orbit is an independent, modified fork of [Smooth](https://github.com/fursonek/smooth) by fursonek and the Smooth contributors. It is not an official release of the upstream project.
 
 Modifications by Nulevka, 2026-12-30. Distributed under GPL-3.0-only. See [LICENSE](LICENSE). Existing author and component notices are preserved in the source tree. The `compose`, `motion` and `shapes` crates retain their own license files where present.
 
-Smooth Orbit operates as a lightweight modular Windows hub: the base installer (~2.5 MB) ships only the core shell, and optional feature packs (`Orbit-Transfer.zip`, `Orbit-Search.zip`, `Orbit-Battery.zip`, `Orbit-Converter.zip`, `Orbit-CpuTemp.zip`, `Orbit-Sync.zip`) can be selected at install time, downloaded on demand with SHA-256 verification, or removed from **Settings → Modules and features**. Built-in modules run inside Orbit's own isolated profile with upstream auto-updaters disabled. Original third-party projects are not affiliated with or endorsing Smooth Orbit, and all required licenses remain preserved.
+Smooth Orbit operates as a lightweight modular Windows hub: the base installer (~3.2 MB) ships only the core shell, and optional feature packs (`Orbit-Transfer.zip`, `Orbit-Search.zip`, `Orbit-Battery.zip`, `Orbit-Converter.zip`, `Orbit-CpuTemp.zip`, `Orbit-Sync.zip`, `Orbit-Files.zip`, `Orbit-TaskManager.zip`) can be selected at install time, downloaded on demand with SHA-256 verification, or removed from **Settings → Modules and features**. Built-in modules run inside Orbit's own isolated profile with upstream auto-updaters disabled. Original third-party projects are not affiliated with or endorsing Smooth Orbit, and all required licenses remain preserved.
 
-Corresponding source and build instructions are available in the [v1.3.6 source tree](https://github.com/NuLevka/Smooth-Orbit/tree/v1.3.6) and on GitHub Releases. Obsidian and Incy VPN are not bundled. No warranty is provided.
+Corresponding source and build instructions are available in the [v1.4.0 source tree](https://github.com/NuLevka/Smooth-Orbit/tree/v1.4.0) and on GitHub Releases. Obsidian and Incy VPN are not bundled. No warranty is provided.
 
 ## Third-Party Components
 
@@ -22,4 +22,6 @@ Corresponding source and build instructions are available in the [v1.3.6 source 
 - **Syncthing 2.2.0** (`Orbit-Sync.zip`) — unmodified [syncthing/syncthing](https://github.com/syncthing/syncthing/tree/v2.2.0) (MPL-2.0, license and authors included).
 - **Everything 1.4.1.1032 x64** (`Orbit-Search.zip`) — © 2026 voidtools. Unmodified portable binary and language file bundled with `Search/License.txt`.
 - **LocalSend v2 protocol** (`Orbit-Transfer.zip`) — standalone Go helper (`send/`); compatible with LocalSend on Windows, macOS, Android and iOS.
+- **RustyFiles 1.3.5** (`Orbit-Files.zip`) — unmodified portable build (excluding `Update.exe`) by [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles/tree/v1.3.5) (MIT License, included in `Files/current/LICENSE`).
+- **Argus 0.10.1** (`Orbit-TaskManager.zip`) — unmodified portable binary by [Ray-lea/Argus](https://github.com/Ray-lea/Argus/tree/v0.10.1) (AGPL-3.0-or-later; source code and license notice referenced in `TaskManager/LICENSE-AGPL-3.0.txt`).
 - **Incy VPN** — optional external download from `INCY-DEV` on explicit user request, verified by SHA-256; not bundled in any archive.

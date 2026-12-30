@@ -1106,6 +1106,43 @@ impl App {
             }
             Key::Search => toggle(self, What::Start),
             Key::Clips => toggle(self, What::Clips),
+            Key::PastePlain => {
+                let host = self.link_host();
+                let link = self.link.clone();
+                util::thread("paste-plain", move || {
+                    if smooth_platform::clipboard::strip_to_plain_text(host) {
+                        std::thread::sleep(std::time::Duration::from_millis(40));
+                        smooth_platform::keys::paste();
+                    } else {
+                        link.send(crate::jobs::Msg::OcrDone(Err("No plain text in clipboard".into())));
+                    }
+                });
+            }
+            Key::Ocr => self.start_ocr(),
+            Key::Topmost => {
+                let target = smooth_platform::wins::root_owner(smooth_platform::wins::foreground());
+                if target != 0 && !self.screens.iter().any(|s| s.input == target) {
+                    let accent = self.st.pal.accent.hex();
+                    let rgb = u32::from_str_radix(accent.trim_start_matches('#'), 16).unwrap_or(0xFF791A);
+                    if let Some(pinned) = smooth_platform::wins::toggle_topmost(target, rgb, self.st.cfg.look.borderless_windows) {
+                        if pinned {
+                            self.st.topmost.insert(target);
+                            self.say(tr("Always on top"), tr("Window pinned"));
+                        } else {
+                            self.st.topmost.remove(&target);
+                            self.say(tr("Always on top"), tr("Window unpinned"));
+                        }
+                    }
+                }
+            }
+            Key::Explorer => {
+                let cfg = self.st.cfg.clone();
+                util::thread("files-open", move || crate::modules::open_folder(None, &cfg));
+            }
+            Key::TaskManager => {
+                let cfg = self.st.cfg.clone();
+                util::thread("taskmgr-open", move || crate::modules::open_task_manager(&cfg));
+            }
             Key::Sound => toggle(self, What::Quick(Quick::Sound)),
             Key::Quick => toggle(self, What::Quick(Quick::Main)),
             Key::Notifications => {

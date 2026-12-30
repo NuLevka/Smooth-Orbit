@@ -30,6 +30,7 @@ pub struct Stats {
     pub cpu: f32,
     pub cpu_temp: Option<u32>,
     pub cpu_temp_source: Option<&'static str>,
+    pub cpu_status: Option<String>,
     pub mem_used: u64,
     pub mem_total: u64,
     pub disks: Vec<Disk>,
@@ -98,7 +99,7 @@ impl Sampler {
         self.activity(&mut disks);
         let sensors = SENSORS.load(Relaxed);
         let tr = self.temps.sample(sensors & 1 != 0, sensors & 2 != 0);
-        Stats { link_load:link_load(down,up,rx_rate,tx_rate),gpu_top: None, gpu_error: None, gpu: crate::gpu::usage(), gpu_temp: tr.gpu, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, cpu_temp: tr.cpu, cpu_temp_source: tr.cpu_source, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
+        Stats { link_load:link_load(down,up,rx_rate,tx_rate),gpu_top: None, gpu_error: None, gpu: crate::gpu::usage(), gpu_temp: tr.gpu, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, cpu_temp: tr.cpu, cpu_temp_source: tr.cpu_source, cpu_status: if sensors & 1 != 0 && tr.cpu.is_none() { crate::temps::cpu_status() } else { None }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.

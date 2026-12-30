@@ -24,8 +24,14 @@ static class Program
             var user = WindowsIdentity.GetCurrent();
             if (test)
             {
+                var p1 = new (string, float?)[] { ("CPU Core #1", 58f), ("Core Max", 66f), ("CPU Core #1 Distance to TjMax", 42f) };
+                var p2 = new (string, float?)[] { ("Core Max", 63f), ("CPU Core #1 Distance to TjMax", 37f) };
+                var p3 = new (string, float?)[] { ("CPU Core #1 Distance to TjMax", 40f), ("Bad", float.NaN) };
                 if (!Valid(65) || Valid(float.NaN) || Valid(200) || !Actual("CPU Core #1")
                     || Actual("CPU Core #1 Distance to TjMax") || Actual("Core Max")
+                    || PickCpuTemp(p1) != 58f
+                    || PickCpuTemp(p2) != 63f
+                    || PickCpuTemp(p3) != 0f
                     || !IsServiceRunning("STATE              : 4  RUNNING")
                     || IsServiceRunning("STATE              : 1  STOPPED")
                     || IsServiceRunning("")
@@ -72,23 +78,30 @@ static class Program
         if (test) return task.Actions[1].Path == Target && task.Triggers.Count == 1 && task.Settings.MultipleInstances == 3 ? 0 : 1;
         if (automatic && old != null)
         {
+            string oldPath = "";
+            try { oldPath = old.Definition.Actions[1].Path ?? ""; } catch { }
+            bool sameBinary = string.Equals(oldPath, Target, StringComparison.OrdinalIgnoreCase);
             EnsureDriver();
-            if (!HasFreshSample())
+            if (sameBinary)
             {
-                if (old.State == 4)
+                if (!HasFreshSample())
                 {
-                    old.Stop(0);
-                    for (int i = 0; i < 20 && old.State == 4; i++) Thread.Sleep(200);
+                    if (old.State == 4)
+                    {
+                        old.Stop(0);
+                        for (int i = 0; i < 20 && old.State == 4; i++) Thread.Sleep(200);
+                    }
+                    Registry.CurrentUser.DeleteSubKeyTree(Key, false);
+                    old.Run(null);
+                    for (int i = 0; i < 30; i++)
+                    {
+                        Thread.Sleep(500);
+                        if (HasFreshSample()) break;
+                    }
                 }
-                Registry.CurrentUser.DeleteSubKeyTree(Key, false);
-                old.Run(null);
-                for (int i = 0; i < 30; i++)
-                {
-                    Thread.Sleep(500);
-                    if (HasFreshSample()) break;
-                }
+                return 2; // Keep existing task folder and let Setup.cs clean up this temp unpack dir.
             }
-            return 2; // Keep existing task folder and let Setup.cs clean up this temp unpack dir.
+            // Fall through to upgrade the scheduled task to this newer binary.
         }
         var result = automatic ? DialogResult.OK : MessageBox.Show("Установить CPU Temp для текущего пользователя? Модуль будет читать датчики каждые 2 секунды с повышенными правами. Если нет драйвера PawnIO, он будет установлен из комплекта Orbit." +
             (old == null ? "" : "\n\nДа — обновить. Нет — удалить модуль. Драйвер останется в системе."), Title,
@@ -127,12 +140,43 @@ static class Program
             Thread.Sleep(500);
             if (HasFreshSample())
             {
+                TryDeleteOldFolder(previous);
                 if (!automatic) MessageBox.Show("Датчик работает. В Smooth Orbit выбери «Температура ЦП» → «Везде» или «В плашке»." + cleanup, Title);
                 return 0;
             }
         }
-        MessageBox.Show("Модуль установлен, но данных пока нет. Проверь PawnIO, перезагрузку и поддержку процессора. Для удаления снова запусти CPU Temp.", Title);
+        TryDeleteOldFolder(previous);
+        if (!automatic) MessageBox.Show("Модуль установлен, но данных пока нет. Проверь PawnIO, перезагрузку и поддержку процессора. Для удаления снова запусти CPU Temp.", Title);
         return 0;
+    }
+
+    static void TryDeleteOldFolder(string previousExe)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(previousExe)) return;
+            string oldDir = Path.GetDirectoryName(previousExe);
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            if (string.IsNullOrEmpty(oldDir) || string.Equals(oldDir.TrimEnd('\\'), Folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+            string name = Path.GetFileName(oldDir.TrimEnd('\\'));
+            if (name.StartsWith("SmoothOrbitCpu-", StringComparison.OrdinalIgnoreCase) &&
+                oldDir.StartsWith(pf.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) &&
+                Directory.Exists(oldDir))
+            {
+                Directory.Delete(oldDir, true);
+            }
+        }
+        catch { }
+    }
+
+    static void WriteStatus(string status)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(Key, true, RegistryOptions.Volatile);
+            key.SetValue("Status", status);
+        }
+        catch { }
     }
 
     static bool HasFreshSample() =>
@@ -215,12 +259,17 @@ static class Program
         setup.WaitForExit();
         if (setup.ExitCode == 3010)
         {
-            MessageBox.Show("Для завершения установки PawnIO перезагрузи компьютер.", Title);
             EnsureDriverRunning(throwOnFail: false);
+            var q = RunSc("query", "PawnIO");
+            if (q.ExitCode != 0 || !IsServiceRunning(q.Output)) WriteStatus("reboot_required");
+            MessageBox.Show("Для завершения установки PawnIO перезагрузи компьютер.", Title);
             return;
         }
         if (setup.ExitCode != 0 || Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\PawnIO") == null)
+        {
+            WriteStatus("driver_stopped:" + setup.ExitCode);
             throw new Exception($"Ошибка установки PawnIO ({setup.ExitCode}). После перезагрузки повтори установку из настроек Orbit.");
+        }
         EnsureDriverRunning(throwOnFail: true);
     }
 
@@ -229,12 +278,94 @@ static class Program
         !name.Contains("TjMax", StringComparison.OrdinalIgnoreCase) &&
         name is not ("Core Max" or "Core Average");
 
+    static bool CpuFallbackName(string name) =>
+        !name.Contains("Distance", StringComparison.OrdinalIgnoreCase) &&
+        !name.Contains("TjMax", StringComparison.OrdinalIgnoreCase);
+
+    static bool MotherboardCpuName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        string l = name.ToLowerInvariant();
+        string[] bad = ["vrm", "mos", "pch", "chipset", "system", "ambient", "aux", "socket", "distance", "tjmax"];
+        if (bad.Any(l.Contains)) return false;
+        return l.Contains("cpu") || l.Contains("package") || l.Contains("tctl") || l.Contains("tdie");
+    }
+
+    static float PickCpuTemp(IEnumerable<(string Name, float? Value)> sensors)
+    {
+        float preferred = 0;
+        float fallback = 0;
+        foreach (var (name, val) in sensors)
+        {
+            if (val is not float t || !Valid(t)) continue;
+            if (Actual(name)) preferred = Math.Max(preferred, t);
+            else if (CpuFallbackName(name)) fallback = Math.Max(fallback, t);
+        }
+        return preferred > 0 ? preferred : fallback;
+    }
+
+    static float SelectCpuTemp(Computer computer, ref Computer mobo, out string summary)
+    {
+        var seen = new List<string>();
+        var list = new List<(string Name, float? Value)>();
+        foreach (var cpu in computer.Hardware.Where(h => h.HardwareType == HardwareType.Cpu))
+        {
+            cpu.Update();
+            foreach (var sensor in cpu.Sensors)
+            {
+                if (sensor.SensorType == SensorType.Temperature)
+                {
+                    list.Add((sensor.Name, sensor.Value));
+                    if (seen.Count < 4) seen.Add($"{sensor.Name}={sensor.Value?.ToString("0.#") ?? "null"}");
+                }
+            }
+        }
+        float peak = PickCpuTemp(list);
+        if (peak > 0)
+        {
+            summary = "ok";
+            return peak;
+        }
+        // Pass 3: lazy Motherboard fallback for CPUs/boards that expose CPU temp only via SuperIO.
+        if (mobo == null)
+        {
+            try
+            {
+                mobo = new Computer { IsMotherboardEnabled = true };
+                mobo.Open();
+            }
+            catch (Exception e)
+            {
+                summary = "mobo_err:" + e.Message;
+                return 0;
+            }
+        }
+        float mbPeak = 0;
+        foreach (var mb in mobo.Hardware.Where(h => h.HardwareType == HardwareType.Motherboard))
+        {
+            mb.Update();
+            foreach (var sensor in mb.Sensors)
+                if (sensor.SensorType == SensorType.Temperature && MotherboardCpuName(sensor.Name) && sensor.Value is float t && Valid(t))
+                    mbPeak = Math.Max(mbPeak, t);
+            foreach (var sub in mb.SubHardware)
+            {
+                sub.Update();
+                foreach (var sensor in sub.Sensors)
+                    if (sensor.SensorType == SensorType.Temperature && MotherboardCpuName(sensor.Name) && sensor.Value is float t && Valid(t))
+                        mbPeak = Math.Max(mbPeak, t);
+            }
+        }
+        summary = mbPeak > 0 ? "ok" : (seen.Count > 0 ? string.Join(",", seen) : "none");
+        return mbPeak;
+    }
+
     static bool Valid(float t) => t is >= 15 and <= 115;
 
     static int Sample()
     {
-        try { EnsureDriverRunning(throwOnFail: false); } catch { }
+        try { EnsureDriverRunning(throwOnFail: false); } catch (Exception e) { WriteStatus("error:" + e.Message); }
         var computer = new Computer { IsCpuEnabled = true };
+        Computer mobo = null;
         try
         {
             computer.Open();
@@ -242,28 +373,37 @@ static class Program
             int empty = 0;
             while (true)
             {
-                float peak = 0;
-                foreach (var cpu in computer.Hardware.Where(h => h.HardwareType == HardwareType.Cpu))
-                {
-                    cpu.Update();
-                    foreach (var sensor in cpu.Sensors)
-                        if (sensor.SensorType == SensorType.Temperature && Actual(sensor.Name) && sensor.Value is float t && Valid(t))
-                            peak = Math.Max(peak, t);
-                }
+                float peak = SelectCpuTemp(computer, ref mobo, out var summary);
                 if (peak > 0)
                 {
                     empty = 0;
                     key.SetValue("Sample", FormattableString.Invariant($"{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}:{Math.Round(peak)}"));
+                    key.SetValue("Status", "ok");
                 }
                 else if (++empty >= 15)
                 {
                     empty = 0;
                     try { EnsureDriverRunning(throwOnFail: false); } catch { }
+                    var q = RunSc("query", "PawnIO");
+                    if (q.ExitCode != 0 || !IsServiceRunning(q.Output))
+                        key.SetValue("Status", "driver_stopped:" + q.ExitCode);
+                    else
+                        key.SetValue("Status", "no_sensors:" + summary);
                     try { computer.Close(); computer.Open(); } catch { }
+                    if (mobo != null) { try { mobo.Close(); mobo.Open(); } catch { } }
                 }
                 Thread.Sleep(2000);
             }
         }
-        finally { computer.Close(); }
+        catch (Exception e)
+        {
+            WriteStatus("error:" + e.Message);
+            return 1;
+        }
+        finally
+        {
+            try { computer.Close(); } catch { }
+            try { mobo?.Close(); } catch { }
+        }
     }
 }
