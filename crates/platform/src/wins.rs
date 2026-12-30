@@ -603,6 +603,7 @@ pub enum Change {
     Taskbar,
     /// A top-level Explorer (`CabinetWClass`) window appeared or became foreground.
     ExplorerWindow(isize),
+    Shown(isize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -873,6 +874,8 @@ pub fn watch(post: Post<Change>) {
                     }
                     SHOWN.set(Some(now));
                     Change::Taskbar
+                } else if unsafe { GetAncestor(h, GA_ROOT) } == h {
+                    Change::Shown(id(h))
                 } else {
                     return;
                 }

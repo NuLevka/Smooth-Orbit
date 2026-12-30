@@ -227,7 +227,7 @@ function Expand-OrbitPack($packName,$destination) {
     $download=!(Test-Path -LiteralPath $file)
     if($download){
         $file=Join-Path $stage $zipName
-        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.7.4/$zipName"
+        $url="https://github.com/NuLevka/Smooth-Orbit/releases/download/v1.7.5/$zipName"
         Write-Output "Downloading $zipName for Smooth Orbit"
         $client=New-Object Net.WebClient
         try{$client.DownloadFile($url,$file)}finally{$client.Dispose()}
@@ -475,7 +475,7 @@ try {
         $uninstExe=Join-Path $installDir 'Smooth-Orbit-Uninstall.exe'
         $sizeKb=[int][math]::Floor(((Get-ChildItem -LiteralPath $installDir -File -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum)/1KB)
         Set-ItemProperty -Path $uninstKey -Name 'DisplayName' -Value 'Smooth Orbit'
-        Set-ItemProperty -Path $uninstKey -Name 'DisplayVersion' -Value '1.7.4'
+        Set-ItemProperty -Path $uninstKey -Name 'DisplayVersion' -Value '1.7.5'
         Set-ItemProperty -Path $uninstKey -Name 'Publisher' -Value 'Nulevka'
         Set-ItemProperty -Path $uninstKey -Name 'DisplayIcon' -Value $live
         Set-ItemProperty -Path $uninstKey -Name 'InstallLocation' -Value $installDir

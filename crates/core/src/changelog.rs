@@ -34,12 +34,12 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
-        version: "1.7.4",
-        build: "1.7.4",
+        version: "1.7.5",
+        build: "1.7.5",
         date: "2026-12-31",
         kind: "Patch",
-        title_ru: "Перехват Проводника и горячих клавиш поверх окон администратора",
-        title_en: "Explorer redirection and hotkeys over elevated windows",
+        title_ru: "Сжатие файлов, изменение размера и оформление окон",
+        title_en: "File compression, resizing and window styling",
         added_ru: &[
             "Мост горячих клавиш через UIPI внутри повышенного Диспетчера задач Orbit: Win + E, Win, Win + V, Win + A, Win + N, Win + B, Alt + Tab и Ctrl + Shift + Esc продолжают работать, даже когда активное окно запущено от имени администратора.",
             "Нативный перехват окон Проводника Windows (CabinetWClass) в ядре Smooth Orbit через IShellWindows: папки и «Этот компьютер» открываются в Orbit Files, а «Панель управления», «Корзина» и «Сеть» не затрагиваются.",

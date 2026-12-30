@@ -74,6 +74,7 @@ pub enum Tick {
     UpdateCheck,
     Save,
     Restyle,
+    RefreshBorder,
     Display,
     Trim,
     /// The second click of a double click on a tray icon did not come.
@@ -757,6 +758,7 @@ impl App {
             }
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
+            Tick::RefreshBorder => self.refresh_border(wins::foreground()),
             Tick::Display => self.rebuild(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
@@ -953,6 +955,14 @@ impl App {
             self.after(Tick::Hop, time.as_millis() as u64 + 40);
         }
     }
+    fn refresh_border(&self, h: isize) {
+        if self.run.trial || !self.st.cfg.look.borderless_windows { return; }
+        if h == 0 || self.st.topmost.contains(&h) { return; }
+        let pid = wins::pid(util::hwnd(h));
+        if pid != std::process::id() && !wins::is_shell(pid) {
+            wins::set_window_border(h, wins::DWM_BORDER_NONE);
+        }
+    }
     /// Another window came to the front.
     fn activated(&mut self) {
         let h = wins::root_owner(wins::foreground());
@@ -1078,7 +1088,15 @@ impl App {
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
-            Msg::Windows(wins::Change::Foreground) => self.tray_foreground(false),
+            Msg::Windows(wins::Change::Shown(h)) => self.refresh_border(h),
+            Msg::Windows(wins::Change::Foreground) => {
+                self.tray_foreground(false);
+                if self.st.cfg.look.borderless_windows && !self.run.trial {
+                    self.refresh_border(wins::foreground());
+                    // Custom title bars may reset DWM attributes just after activation.
+                    self.later(Tick::RefreshBorder, 240);
+                }
+            }
             Msg::Windows(wins::Change::ExplorerWindow(h)) => self.catch_explorer_window(h),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
             Msg::Windows(wins::Change::Taskbar) => {
@@ -1492,6 +1510,9 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        if cfg.look.borderless_windows {
+            self.st.pal.rim = self.st.pal.rim.alpha(0.0);
+        }
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {

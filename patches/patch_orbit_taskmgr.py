@@ -827,7 +827,7 @@ def main() -> int:
 
     res = Path(__file__).resolve().parents[1] / "crates/shell/res"
     resource = root / "build-support/app-resource.rs"
-    replace_exact(resource, "let version = program.version;", 'let version = if program.bin == "argus" { "1.7.4" } else { program.version };', "Orbit file version")
+    replace_exact(resource, "let version = program.version;", 'let version = if program.bin == "argus" { "1.7.5" } else { program.version };', "Orbit file version")
     replace_exact(resource, "quote(&icon.display().to_string())", r'icon.display().to_string().trim_start_matches(r"\\?\").replace(char::from(92), "/")', "portable RC path")
     icons = root / "resources/icons"
     (icons / "icon.ico").write_bytes((res / "orbit-taskmgr.ico").read_bytes())
@@ -921,14 +921,14 @@ def main() -> int:
     # Bump workspace & Cargo.lock crate versions to 1.7.0 so env!("CARGO_PKG_VERSION"), seenVersion,
     # and binary metadata all report 1.7.0 cleanly under --locked builds.
     ws_toml = root / "Cargo.toml"
-    replace_exact(ws_toml, 'version = "0.10.1"', 'version = "1.7.4"', "workspace version 1.7.4")
+    replace_exact(ws_toml, 'version = "0.10.1"', 'version = "1.7.5"', "workspace version 1.7.5")
     lock_path = root / "Cargo.lock"
     if lock_path.is_file():
         lock_txt = lock_path.read_text(encoding="utf-8")
         for pkg in ("argus", "argus-app", "argus-core", "argus-service", "argus-update-signature", "argus-gpui", "argus-view-logic", "argus-plugin", "argus-fuzz", "argus-window-probe", "argus-update-signer", "argus-plugin-cli"):
             lock_txt = lock_txt.replace(
                 f'name = "{pkg}"\nversion = "0.10.1"',
-                f'name = "{pkg}"\nversion = "1.7.4"',
+                f'name = "{pkg}"\nversion = "1.7.5"',
             )
         lock_path.write_text(lock_txt, encoding="utf-8")
     for rel, old, new in (
