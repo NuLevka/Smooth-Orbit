@@ -3,7 +3,7 @@
 <p align="center">Независимый модульный форк <a href="https://github.com/fursonek/smooth"><strong>fursonek/smooth</strong></a> для Windows 11: плавающая панель задач, меню «Пуск», буфер обмена, проводник, диспетчер задач и системные инструменты в едином дизайне.</p>
 <p align="center">
   <a href="https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe"><strong>Скачать установщик (~3 МБ)</strong></a> ·
-  <a href="RELEASE_NOTES.md">Что нового в 1.7.2</a> ·
+  <a href="RELEASE_NOTES.md">Что нового в 1.7.3</a> ·
   <a href="https://github.com/NuLevka/Smooth-Orbit/releases">Все релизы</a> ·
   <a href="https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml">Сообщить об ошибке</a>
 </p>

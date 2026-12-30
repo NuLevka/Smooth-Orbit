@@ -34,6 +34,34 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.7.3",
+        build: "1.7.3",
+        date: "2026-12-31",
+        kind: "Patch",
+        title_ru: "Перехват Проводника и горячих клавиш поверх окон администратора",
+        title_en: "Explorer redirection and hotkeys over elevated windows",
+        added_ru: &[
+            "Мост горячих клавиш через UIPI внутри повышенного Диспетчера задач Orbit: Win + E, Win, Win + V, Win + A, Win + N, Win + B, Alt + Tab и Ctrl + Shift + Esc продолжают работать, даже когда активное окно запущено от имени администратора.",
+            "Нативный перехват окон Проводника Windows (CabinetWClass) в ядре Smooth Orbit через IShellWindows: папки и «Этот компьютер» открываются в Orbit Files, а «Панель управления», «Корзина» и «Сеть» не затрагиваются.",
+        ],
+        added_en: &[
+            "UIPI hotkey bridge inside elevated Orbit Task Manager keeps Win + E, Win, Win + V, Win + A, Win + N, Win + B, Alt + Tab and Ctrl + Shift + Esc working while elevated windows are focused.",
+            "Native Explorer window redirection (CabinetWClass via IShellWindows) inside Smooth Orbit core opens folders and This PC in Orbit Files while leaving Control Panel, Recycle Bin and Network untouched.",
+        ],
+        improved_ru: &[
+            "Настройка «Перехватывать окна Проводника» теперь реально работает в обеих редакциях без отдельного резидентного помощника.",
+        ],
+        improved_en: &[
+            "Catch Explorer windows now works natively in both editions without an extra resident helper.",
+        ],
+        fixed_ru: &[
+            "Устранён возврат Win + E к стандартному Проводнику Windows при открытом Диспетчере задач Orbit.",
+        ],
+        fixed_en: &[
+            "Fixed Win + E falling back to native Windows Explorer when Orbit Task Manager was open.",
+        ],
+    },
+    Note {
         version: "1.7.2",
         build: "1.7.2",
         date: "2026-12-31",

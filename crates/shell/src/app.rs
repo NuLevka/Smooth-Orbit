@@ -201,6 +201,7 @@ pub struct App {
     pub tray_click: Option<(usize, Instant)>,
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
+    caught_explorers: HashMap<isize, Instant>,
     pub switch_all: Vec<isize>,
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
@@ -352,6 +353,7 @@ impl App {
             failed: 0,
             tray_click: None,
             starting: vec![],
+            caught_explorers: HashMap::new(),
             switch_all: vec![],
             pasting: None,
             flight: None,
@@ -850,6 +852,19 @@ impl App {
             Ev::Call(Call::SettingsFiles) => self.open(What::Settings(Page::Files), None, None),
             Ev::Call(Call::SettingsTaskManager) => self.open(What::Settings(Page::TaskManager), None, None),
             Ev::Call(Call::SettingsModules) => self.open(What::Settings(Page::Modules), None, None),
+            Ev::KeyBridge(code, arg) => {
+                if let Some(mut k) = decode_key_bridge(code, arg) {
+                    if k == keys::Key::Win {
+                        let (x, y) = util::cursor();
+                        k = keys::Key::WinAt(util::monitor_at(x, y));
+                    }
+                    if matches!(k, keys::Key::Switch(_)) {
+                        keys::SWITCHING.store(true, Relaxed);
+                        self.publish_keys_mask();
+                    }
+                    self.key(k);
+                }
+            }
             Ev::Incoming(f)=>self.st.incoming=f,
             Ev::Drop(h, files, text, xy) => self.dropped(h, files, text, xy),
             Ev::Drag(h, at) => self.dragged(h, at),
@@ -1064,6 +1079,7 @@ impl App {
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Foreground) => self.tray_foreground(false),
+            Msg::Windows(wins::Change::ExplorerWindow(h)) => self.catch_explorer_window(h),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {
@@ -1583,6 +1599,46 @@ impl App {
         });
     }
 
+    pub fn publish_keys_mask(&self) {
+        use crate::win::key_bridge::*;
+        let on = !self.run.trial;
+        let shortcuts = on && !self.game;
+        let g = &self.st.cfg.general;
+        let mut mask = 0usize;
+        if on && g.win_key { mask |= MASK_WIN; }
+        if shortcuts && g.alt_tab { mask |= MASK_ALT_TAB; }
+        if shortcuts && g.clips_key && self.st.cfg.feeds.clipboard { mask |= MASK_CLIPS; }
+        if shortcuts && self.st.cfg.home.notifications { mask |= MASK_NOTES; }
+        if shortcuts && g.ocr_key { mask |= MASK_OCR; }
+        if shortcuts && g.topmost_key { mask |= MASK_TOPMOST; }
+        if shortcuts && self.st.cfg.bar.replace_explorer && crate::modules::ModulePack::Files.installed() { mask |= MASK_EXPLORER; }
+        if shortcuts && self.st.cfg.bar.replace_taskmgr && crate::modules::ModulePack::TaskManager.installed() { mask |= MASK_TASKMGR; }
+        if shortcuts && g.media_keys { mask |= MASK_VOLUME; }
+        if keys::SWITCHING.load(Relaxed) { mask |= MASK_SWITCHING; }
+        crate::win::set_host_keys_mask(self.host, mask);
+    }
+    fn catch_explorer_window(&mut self, h: isize) {
+        if !(self.st.cfg.bar.replace_explorer && self.st.cfg.bar.files_catch_explorer && crate::modules::ModulePack::Files.installed()) {
+            return;
+        }
+        let now = Instant::now();
+        self.caught_explorers.retain(|_, t| now.duration_since(*t) < Duration::from_secs(4));
+        if self.caught_explorers.contains_key(&h) {
+            return;
+        }
+        self.caught_explorers.insert(h, now);
+        let cfg = self.st.cfg.clone();
+        let accent_hex = self.st.pal.accent.hex();
+        util::thread("catch-explorer", move || {
+            let Some(target) = wins::explorer_window_target(h) else { return };
+            let path = match target {
+                wins::ExplorerRedirect::Home => None,
+                wins::ExplorerRedirect::Path(p) => Some(p),
+            };
+            wins::close_window(h);
+            crate::modules::open_folder(path.as_deref().map(std::path::Path::new), &cfg, &accent_hex);
+        });
+    }
     fn configure_keys(&self){
         let g=&self.st.cfg.general;
         let on=!self.run.trial;
@@ -1602,6 +1658,7 @@ impl App {
         keys::TOPMOST_KEY.store(topmost, Relaxed);
         keys::EXPLORER_KEY.store(explorer, Relaxed);
         keys::TASKMGR_KEY.store(taskmgr, Relaxed);
+        self.publish_keys_mask();
         if on && (g.win_key || !self.game && (g.alt_tab || g.media_keys || clips || self.st.cfg.home.notifications || ocr || topmost || explorer || taskmgr)) {
             keys::start(self.link.post(Msg::Key));
         } else {
@@ -2495,6 +2552,7 @@ impl App {
         self.screen_time();
         self.save();
         audio::stop_listening();
+        crate::win::set_host_keys_mask(self.host, 0);
         keys::stop();
         tray::stop();
         self.screens.clear();
@@ -2526,6 +2584,33 @@ pub fn start(run: Run) -> Result<()> {
     Ok(())
 }
 
+fn decode_key_bridge(code: u32, arg: isize) -> Option<keys::Key> {
+    use crate::win::key_bridge::*;
+    use keys::Key;
+    Some(match code {
+        WIN => Key::Win,
+        EXPLORER => Key::Explorer,
+        TASKMGR => Key::TaskManager,
+        CLIPS => Key::Clips,
+        PASTE_PLAIN => Key::PastePlain,
+        QUICK => Key::Quick,
+        TRAY => Key::Tray,
+        NOTIFICATIONS => Key::Notifications,
+        SEARCH => Key::Search,
+        OCR => Key::Ocr,
+        TOPMOST => Key::Topmost,
+        SOUND => Key::Sound,
+        APP => Key::App((arg & 0xff) as usize, (arg >> 8) != 0),
+        SWITCH => Key::Switch(arg != 0),
+        SWITCH_DONE => Key::SwitchDone,
+        SWITCH_KEY => Key::SwitchKey(arg as u16),
+        VOLUME_UP => Key::VolumeUp,
+        VOLUME_DOWN => Key::VolumeDown,
+        MUTE => Key::Mute,
+        _ => return None,
+    })
+}
+
 fn active_bar_visible(visible: bool, game: bool, gaming_monitor: isize, screens: &[(isize, Side)]) -> bool {
     visible && screens.iter().any(|&(id, side)| side == Side::Here && !(game && id == gaming_monitor))
 }
@@ -2540,6 +2625,32 @@ fn should_dance_wave(visible: bool, playing: bool, reduced_motion: bool, game: b
 mod tests {
     use super::*;
 
+    #[test]
+    fn key_bridge_decodes_all_forwarded_hotkeys() {
+        use crate::win::key_bridge::*;
+        use keys::Key;
+        assert_eq!(decode_key_bridge(WIN, 0), Some(Key::Win));
+        assert_eq!(decode_key_bridge(EXPLORER, 0), Some(Key::Explorer));
+        assert_eq!(decode_key_bridge(TASKMGR, 0), Some(Key::TaskManager));
+        assert_eq!(decode_key_bridge(CLIPS, 0), Some(Key::Clips));
+        assert_eq!(decode_key_bridge(PASTE_PLAIN, 0), Some(Key::PastePlain));
+        assert_eq!(decode_key_bridge(QUICK, 0), Some(Key::Quick));
+        assert_eq!(decode_key_bridge(TRAY, 0), Some(Key::Tray));
+        assert_eq!(decode_key_bridge(NOTIFICATIONS, 0), Some(Key::Notifications));
+        assert_eq!(decode_key_bridge(SEARCH, 0), Some(Key::Search));
+        assert_eq!(decode_key_bridge(OCR, 0), Some(Key::Ocr));
+        assert_eq!(decode_key_bridge(TOPMOST, 0), Some(Key::Topmost));
+        assert_eq!(decode_key_bridge(SOUND, 0), Some(Key::Sound));
+        assert_eq!(decode_key_bridge(APP, 2 | (1 << 8)), Some(Key::App(2, true)));
+        assert_eq!(decode_key_bridge(APP, 0), Some(Key::App(0, false)));
+        assert_eq!(decode_key_bridge(SWITCH, 1), Some(Key::Switch(true)));
+        assert_eq!(decode_key_bridge(SWITCH_DONE, 0), Some(Key::SwitchDone));
+        assert_eq!(decode_key_bridge(SWITCH_KEY, 0x20), Some(Key::SwitchKey(0x20)));
+        assert_eq!(decode_key_bridge(VOLUME_UP, 0), Some(Key::VolumeUp));
+        assert_eq!(decode_key_bridge(VOLUME_DOWN, 0), Some(Key::VolumeDown));
+        assert_eq!(decode_key_bridge(MUTE, 0), Some(Key::Mute));
+        assert_eq!(decode_key_bridge(999, 0), None);
+    }
     #[test]
     fn multimonitor_stats_and_wave_keep_running_off_game_screen() {
         // Single monitor with fullscreen game: both stats and audio wave pause.

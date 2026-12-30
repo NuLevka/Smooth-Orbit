@@ -1194,6 +1194,7 @@ impl App {
             }
             Key::Switch(back) => {
                 if self.st.switch.is_empty() {
+                    self.publish_keys_mask();
                     self.windows();
                     self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
                     self.st.switch = self.switch_all.clone();
@@ -1229,6 +1230,7 @@ impl App {
     pub fn end_switch(&mut self) {
         self.cancel(Tick::Switcher);
         keys::SWITCHING.store(false, Relaxed);
+        self.publish_keys_mask();
         self.st.switch.clear();
         self.switch_all.clear();
         if self.panel() == Some(&What::Switcher) {

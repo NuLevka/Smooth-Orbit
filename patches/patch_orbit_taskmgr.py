@@ -776,6 +776,29 @@ def verify_integration(root: Path) -> None:
     print("[patch_orbit_taskmgr] Verified 0 user-visible brand leaks in ru-RU & en-US locales.")
 
 
+def patch_uipi_hotkey_bridge(root: Path) -> None:
+    """Install an elevated-only low-level keyboard bridge inside Orbit Task Manager
+    so Win+E, Win, Win+V, Win+A, Alt+Tab, etc. keep routing to Smooth Orbit even
+    when an elevated window has focus (UIPI blocks Medium smooth.exe's hook)."""
+    src = Path(__file__).resolve().parent / "orbit_uipi_keys.rs"
+    dst = root / "src-gpui" / "src" / "frontend" / "orbit_uipi_keys.rs"
+    dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    frontend = root / "src-gpui" / "src" / "frontend.rs"
+    replace_exact(
+        frontend,
+        "const PAGES: [(Page, &str); 7] = [",
+        "mod orbit_uipi_keys;\n\nconst PAGES: [(Page, &str); 7] = [",
+        "declare orbit_uipi_keys module",
+    )
+    replace_exact(
+        frontend,
+        "                theme::set_accent_override(saved.accent_color.clone());",
+        "                orbit_uipi_keys::start_if_elevated();\n                theme::set_accent_override(saved.accent_color.clone());",
+        "start elevated UIPI hotkey bridge",
+    )
+    print("[patch_orbit_taskmgr] Installed elevated UIPI hotkey bridge.")
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         raise SystemExit("Usage: patch_orbit_taskmgr.py <argus-src-root>")
@@ -798,12 +821,13 @@ def main() -> int:
     patch_settings_and_pages(root)
     patch_layout_and_clutter(root)
     patch_settings_and_hot_reload(root)
+    patch_uipi_hotkey_bridge(root)
     patch_rebrand(root)
     verify_integration(root)
 
     res = Path(__file__).resolve().parents[1] / "crates/shell/res"
     resource = root / "build-support/app-resource.rs"
-    replace_exact(resource, "let version = program.version;", 'let version = if program.bin == "argus" { "1.7.2" } else { program.version };', "Orbit file version")
+    replace_exact(resource, "let version = program.version;", 'let version = if program.bin == "argus" { "1.7.3" } else { program.version };', "Orbit file version")
     replace_exact(resource, "quote(&icon.display().to_string())", r'icon.display().to_string().trim_start_matches(r"\\?\").replace(char::from(92), "/")', "portable RC path")
     icons = root / "resources/icons"
     (icons / "icon.ico").write_bytes((res / "orbit-taskmgr.ico").read_bytes())
@@ -897,14 +921,14 @@ def main() -> int:
     # Bump workspace & Cargo.lock crate versions to 1.7.0 so env!("CARGO_PKG_VERSION"), seenVersion,
     # and binary metadata all report 1.7.0 cleanly under --locked builds.
     ws_toml = root / "Cargo.toml"
-    replace_exact(ws_toml, 'version = "0.10.1"', 'version = "1.7.2"', "workspace version 1.7.2")
+    replace_exact(ws_toml, 'version = "0.10.1"', 'version = "1.7.3"', "workspace version 1.7.3")
     lock_path = root / "Cargo.lock"
     if lock_path.is_file():
         lock_txt = lock_path.read_text(encoding="utf-8")
         for pkg in ("argus", "argus-app", "argus-core", "argus-service", "argus-update-signature", "argus-gpui", "argus-view-logic", "argus-plugin", "argus-fuzz", "argus-window-probe", "argus-update-signer", "argus-plugin-cli"):
             lock_txt = lock_txt.replace(
                 f'name = "{pkg}"\nversion = "0.10.1"',
-                f'name = "{pkg}"\nversion = "1.7.2"',
+                f'name = "{pkg}"\nversion = "1.7.3"',
             )
         lock_path.write_text(lock_txt, encoding="utf-8")
     for rel, old, new in (

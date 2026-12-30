@@ -48,12 +48,47 @@ pub enum Ev {
     Ending,
     /// Another instance was started with this request.
     Call(Call),
+    /// A key combination forwarded across UIPI from an elevated Orbit module.
+    KeyBridge(u32, isize),
     /// Files or text dragged over a window; `None` when it leaves.
     Drag(isize, Option<(i32, i32)>),
     Incoming(Vec<String>),
     Drop(isize, Vec<String>, Option<String>, (i32,i32)),
     /// A screen reader or another tool wants something from the place with this number.
     Ask(isize, usize, crate::uia::Ask),
+}
+
+pub mod key_bridge {
+    pub const MASK_WIN: usize = 1 << 0;
+    pub const MASK_ALT_TAB: usize = 1 << 1;
+    pub const MASK_CLIPS: usize = 1 << 2;
+    pub const MASK_NOTES: usize = 1 << 3;
+    pub const MASK_OCR: usize = 1 << 4;
+    pub const MASK_TOPMOST: usize = 1 << 5;
+    pub const MASK_EXPLORER: usize = 1 << 6;
+    pub const MASK_TASKMGR: usize = 1 << 7;
+    pub const MASK_VOLUME: usize = 1 << 8;
+    pub const MASK_SWITCHING: usize = 1 << 9;
+
+    pub const WIN: u32 = 1;
+    pub const EXPLORER: u32 = 2;
+    pub const TASKMGR: u32 = 3;
+    pub const CLIPS: u32 = 4;
+    pub const PASTE_PLAIN: u32 = 5;
+    pub const QUICK: u32 = 6;
+    pub const TRAY: u32 = 7;
+    pub const NOTIFICATIONS: u32 = 8;
+    pub const SEARCH: u32 = 9;
+    pub const OCR: u32 = 10;
+    pub const TOPMOST: u32 = 11;
+    pub const SOUND: u32 = 12;
+    pub const APP: u32 = 13;
+    pub const SWITCH: u32 = 14;
+    pub const SWITCH_DONE: u32 = 15;
+    pub const SWITCH_KEY: u32 = 16;
+    pub const VOLUME_UP: u32 = 17;
+    pub const VOLUME_DOWN: u32 = 18;
+    pub const MUTE: u32 = 19;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,7 +106,7 @@ thread_local! {
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
-    static IDS: Cell<[u32; 3]> = const { Cell::new([0; 3]) };
+    static IDS: Cell<[u32; 4]> = const { Cell::new([0; 4]) };
 }
 
 pub const WAKE: u32 = WM_APP + 1;
@@ -116,12 +151,22 @@ pub fn text_cursor(on: bool) {
 fn call_message() -> u32 {
     unsafe { RegisterWindowMessageW(w!("SmoothShellCall")) }
 }
+fn key_message() -> u32 {
+    unsafe { RegisterWindowMessageW(w!("SmoothOrbitKey")) }
+}
+pub fn set_host_keys_mask(host_hwnd: isize, mask: usize) {
+    if host_hwnd != 0 {
+        unsafe {
+            let _ = SetWindowLongPtrW(hwnd(host_hwnd), GWLP_USERDATA, mask as isize);
+        }
+    }
+}
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         let me = id(h);
         let (x, y) = ((l.0 & 0xffff) as i16 as i32, (l.0 >> 16 & 0xffff) as i16 as i32);
-        let [shell, explorer, call] = IDS.get();
+        let [shell, explorer, call, key_msg] = IDS.get();
         match m {
             WM_MOUSEMOVE => {
                 if WATCHED.replace(me) != me {
@@ -212,6 +257,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             STRIP => push(Ev::Shell(4, 0)),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
+            _ if m == key_msg && key_msg != 0 => push(Ev::KeyBridge(w.0 as u32, l.0)),
             _ if m == call && call != 0 => {
                 let c = match w.0 {
                     x if x == Call::Quit as usize => Call::Quit,
@@ -234,7 +280,7 @@ const HOST: PCWSTR = w!("SmoothShellHost");
 pub fn register() -> Result<()> {
     unsafe {
         let hi = GetModuleHandleW(None)?;
-        IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message()]);
+        IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message(), key_message()]);
         for name in [CLASS, HOST] {
             let wc = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
             if RegisterClassW(&wc) == 0 {
@@ -257,8 +303,9 @@ pub fn host() -> Result<isize> {
         let _ = RegisterShellHookWindow(h);
         let _ = RegisterPowerSettingNotification(h.into(), &windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
-        // Another instance may run without our rights, or with more.
+        // Another instance or elevated Orbit module may run with different integrity level.
         let _ = ChangeWindowMessageFilterEx(h, call_message(), MSGFLT_ALLOW, None);
+        let _ = ChangeWindowMessageFilterEx(h, key_message(), MSGFLT_ALLOW, None);
         smooth_platform::clipboard::watch(id(h));
         Ok(id(h))
     }

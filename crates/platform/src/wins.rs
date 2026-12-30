@@ -13,8 +13,10 @@ use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Storage::EnhancedStorage::*;
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IDispatch, CLSCTX_ALL, COINIT_APARTMENTTHREADED, DISPATCH_PROPERTYGET, DISPPARAMS};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::System::Threading::*;
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Shell::PropertiesSystem::*;
@@ -599,6 +601,222 @@ pub enum Change {
     Moved,
     /// A taskbar window of Explorer was shown.
     Taskbar,
+    /// A top-level Explorer (`CabinetWClass`) window appeared or became foreground.
+    ExplorerWindow(isize),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExplorerRedirect {
+    Home,
+    Path(String),
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Decides whether an Explorer `CabinetWClass` window should be redirected to Orbit Files.
+/// Returns `None` for Control Panel, Recycle Bin, Network, Printers, Fonts, and unknown CLSIDs.
+pub fn classify_explorer_location(url: &str, title: &str) -> Option<ExplorerRedirect> {
+    let u = url.trim();
+    let t = title.trim().to_lowercase();
+    let u_low = u.to_ascii_lowercase();
+
+    if u_low.starts_with("file:///") {
+        let rest = &u["file:///".len()..];
+        let decoded = percent_decode(rest).replace('/', "\\");
+        let path = decoded.trim_end_matches('\\');
+        if path.len() >= 2 && path.as_bytes()[1] == b':' {
+            let final_path = if path.len() == 2 { format!("{path}\\") } else { path.to_string() };
+            return Some(ExplorerRedirect::Path(final_path));
+        }
+        if !path.is_empty() {
+            return Some(ExplorerRedirect::Path(decoded));
+        }
+        return Some(ExplorerRedirect::Home);
+    }
+    if u_low.starts_with("file://") {
+        let rest = &u["file://".len()..];
+        let decoded = percent_decode(rest).replace('/', "\\");
+        if !decoded.is_empty() {
+            return Some(ExplorerRedirect::Path(format!(r"\\{decoded}")));
+        }
+    }
+
+    // Explicit CLSID checks.
+    if u_low.contains("::{20d04fe0-3aea-1069-a2d8-08002b30309d}")
+        || u_low.contains("::{f874310e-b6b7-47dc-bc84-b9e6b38f5903}")
+    {
+        return Some(ExplorerRedirect::Home);
+    }
+    if u_low.contains("::{") || u_low.starts_with("shell:") {
+        return None;
+    }
+
+    // Never hijack system applets / virtual folders when URL is empty.
+    const BLOCKED_TITLES: &[&str] = &[
+        "панель управления",
+        "control panel",
+        "корзина",
+        "recycle bin",
+        "сеть",
+        "network",
+        "шрифты",
+        "fonts",
+        "принтеры",
+        "устройства и принтеры",
+        "devices and printers",
+        "программы и компоненты",
+        "programs and features",
+        "администрирование",
+        "administrative tools",
+        "система",
+        "system",
+    ];
+    if BLOCKED_TITLES.iter().any(|b| t == *b || t.contains(b)) {
+        return None;
+    }
+
+    const HOME_TITLES: &[&str] = &[
+        "главная",
+        "home",
+        "проводник",
+        "file explorer",
+        "этот компьютер",
+        "this pc",
+        "быстрый доступ",
+        "quick access",
+        "галерея",
+        "gallery",
+    ];
+    if u.is_empty() && HOME_TITLES.iter().any(|h| t == *h) {
+        return Some(ExplorerRedirect::Home);
+    }
+    None
+}
+
+unsafe fn dispatch_get(disp: &IDispatch, name: &str) -> Option<VARIANT> {
+    let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let ptr = PCWSTR(wide.as_ptr());
+    let mut dispid = 0i32;
+    if disp.GetIDsOfNames(&GUID::zeroed(), &ptr, 1, 0, &mut dispid).is_err() {
+        return None;
+    }
+    let params = DISPPARAMS::default();
+    let mut out = VARIANT::default();
+    disp.Invoke(dispid, &GUID::zeroed(), 0, DISPATCH_PROPERTYGET, &params, Some(&mut out), None, None).ok()?;
+    Some(out)
+}
+
+unsafe fn variant_i64(v: &VARIANT) -> Option<i64> {
+    use windows::Win32::System::Variant::{VariantChangeType, VAR_CHANGE_FLAGS, VT_I8};
+    let mut dst = VARIANT::default();
+    VariantChangeType(&mut dst, v, VAR_CHANGE_FLAGS(0), VT_I8).ok()?;
+    let raw = i64::try_from(&dst).ok()?;
+    Some(raw)
+}
+
+unsafe fn variant_string(v: &VARIANT) -> String {
+    BSTR::try_from(v).map(|b| b.to_string()).unwrap_or_default()
+}
+
+fn is_explorer_process(h: HWND) -> bool {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    if pid == 0 {
+        return false;
+    }
+    process_path(pid).is_some_and(|p| p.to_ascii_lowercase().ends_with(r"\explorer.exe"))
+}
+
+/// Resolves an open `CabinetWClass` window owned by `explorer.exe` via `IShellWindows`.
+/// Must be called on a worker thread (handles its own COM STA init/uninit).
+pub fn explorer_window_target(hwnd_id: isize) -> Option<ExplorerRedirect> {
+    let h = hwnd(hwnd_id);
+    if !unsafe { IsWindow(Some(h)).as_bool() } {
+        return None;
+    }
+    if class(h) != "CabinetWClass" || !is_explorer_process(h) {
+        return None;
+    }
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let _guard = ComGuard(hr.is_ok());
+
+    let shell_windows: IShellWindows = match unsafe { CoCreateInstance(&ShellWindows, None, CLSCTX_ALL) } {
+        Ok(sw) => sw,
+        Err(_) => return None,
+    };
+
+    for attempt in 0..25 {
+        if !unsafe { IsWindow(Some(h)).as_bool() } {
+            return None;
+        }
+        if !unsafe { IsWindowVisible(h).as_bool() } {
+            std::thread::sleep(Duration::from_millis(40));
+            continue;
+        }
+        let count = unsafe { shell_windows.Count().unwrap_or(0) };
+        for i in 0..count {
+            let item = match unsafe { shell_windows.Item(&VARIANT::from(i)) } {
+                Ok(it) => it,
+                Err(_) => continue,
+            };
+            let Some(hwnd_var) = (unsafe { dispatch_get(&item, "HWND") }) else { continue };
+            let Some(item_hwnd) = (unsafe { variant_i64(&hwnd_var) }) else { continue };
+            if item_hwnd as isize != hwnd_id {
+                continue;
+            }
+            let url = unsafe { dispatch_get(&item, "LocationURL").map(|v| variant_string(&v)).unwrap_or_default() };
+            let title = unsafe { dispatch_get(&item, "LocationName").map(|v| variant_string(&v)).unwrap_or_default() };
+            if let Some(target) = classify_explorer_location(&url, &title) {
+                return Some(target);
+            }
+            // If it already has a non-empty URL or non-empty title that we explicitly rejected, stop retrying immediately.
+            if !url.trim().is_empty() || !title.trim().is_empty() {
+                return None;
+            }
+        }
+        if attempt < 24 {
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    }
+    None
+}
+
+pub fn close_window(hwnd_id: isize) {
+    unsafe {
+        let _ = PostMessageW(Some(hwnd(hwnd_id)), WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
 }
 
 /// Report `Change::Moved` as well.
@@ -619,9 +837,13 @@ pub fn watch(post: Post<Change>) {
         if obj != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
             return;
         }
+        let mut explorer_hwnd: Option<isize> = None;
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => {
                 follow(h);
+                if class(h) == "CabinetWClass" {
+                    explorer_hwnd = Some(id(h));
+                }
                 Change::Foreground
             }
             // It may be on another screen now, which changes the list.
@@ -635,22 +857,29 @@ pub fn watch(post: Post<Change>) {
                 Change::Moved
             }
             EVENT_OBJECT_SHOW => {
-                if !matches!(class(h).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+                let cls = class(h);
+                if cls == "CabinetWClass" && unsafe { GetAncestor(h, GA_ROOT) } == h {
+                    Change::ExplorerWindow(id(h))
+                } else if matches!(cls.as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+                    // Explorer may show it as often as we hide it. Whoever hears of it looks again a little later.
+                    let now = Instant::now();
+                    if SHOWN.get().is_some_and(|t| now - t < MOVES) {
+                        return;
+                    }
+                    SHOWN.set(Some(now));
+                    Change::Taskbar
+                } else {
                     return;
                 }
-                // Explorer may show it as often as we hide it. Whoever hears of it looks again a little later.
-                let now = Instant::now();
-                if SHOWN.get().is_some_and(|t| now - t < MOVES) {
-                    return;
-                }
-                SHOWN.set(Some(now));
-                Change::Taskbar
             }
             _ => Change::List,
         };
         POST.with_borrow(|p| {
             if let Some(p) = p {
-                p(what)
+                p(what);
+                if let Some(eh) = explorer_hwnd {
+                    p(Change::ExplorerWindow(eh));
+                }
             }
         });
     }
@@ -763,6 +992,44 @@ mod tests {
         for other in [r"C:\Discord\Discord.exe", r"C:\Games\FakeLosslessScaling.exe", ""] {
             assert!(!is_scaler(other), "{other}");
         }
+    }
+    #[test]
+    fn explorer_location_classifier_handles_paths_home_and_skips_system_applets() {
+        assert_eq!(
+            classify_explorer_location("file:///C:/Users/Public/Test%20Dir", "Test Dir"),
+            Some(ExplorerRedirect::Path(r"C:\Users\Public\Test Dir".into()))
+        );
+        assert_eq!(
+            classify_explorer_location("file:///C:/", "Local Disk (C:)"),
+            Some(ExplorerRedirect::Path(r"C:\".into()))
+        );
+        assert_eq!(
+            classify_explorer_location("file:///D:/%D0%9F%D0%B0%D0%BF%D0%BA%D0%B0", "Папка"),
+            Some(ExplorerRedirect::Path(r"D:\Папка".into()))
+        );
+        assert_eq!(
+            classify_explorer_location("file://server/share/docs", "docs"),
+            Some(ExplorerRedirect::Path(r"\\server\share\docs".into()))
+        );
+        assert_eq!(classify_explorer_location("", "Главная"), Some(ExplorerRedirect::Home));
+        assert_eq!(classify_explorer_location("", "Home"), Some(ExplorerRedirect::Home));
+        assert_eq!(classify_explorer_location("", "Этот компьютер"), Some(ExplorerRedirect::Home));
+        assert_eq!(classify_explorer_location("", "This PC"), Some(ExplorerRedirect::Home));
+        assert_eq!(classify_explorer_location("", "Проводник"), Some(ExplorerRedirect::Home));
+        assert_eq!(classify_explorer_location("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", ""), Some(ExplorerRedirect::Home));
+        assert_eq!(classify_explorer_location("::{F874310E-B6B7-47DC-BC84-B9E6B38F5903}", ""), Some(ExplorerRedirect::Home));
+
+        // Must NOT hijack system applets or virtual folders.
+        assert_eq!(classify_explorer_location("", "Панель управления"), None);
+        assert_eq!(classify_explorer_location("", "Control Panel"), None);
+        assert_eq!(classify_explorer_location("", "Корзина"), None);
+        assert_eq!(classify_explorer_location("", "Recycle Bin"), None);
+        assert_eq!(classify_explorer_location("", "Сеть"), None);
+        assert_eq!(classify_explorer_location("", "Network"), None);
+        assert_eq!(classify_explorer_location("", "Шрифты"), None);
+        assert_eq!(classify_explorer_location("::{26EE0668-A00A-44D7-9371-BEB064C98683}", "Control Panel"), None);
+        assert_eq!(classify_explorer_location("::{645FF040-5081-101B-9F08-00AA002F954E}", "Recycle Bin"), None);
+        assert_eq!(classify_explorer_location("shell:ControlPanelFolder", "Control Panel"), None);
     }
     #[test]
     fn click_through_and_overlay_styles() {
