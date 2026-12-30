@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to upload assets to (optional, e.g. v1.7.1)'
+        description: 'Release tag to upload assets to (optional, e.g. v1.7.2)'
         required: false
         type: string
 
@@ -111,6 +111,7 @@ jobs:
           path: |
             out/bin/smooth.exe
             out/bin/OrbitTools.exe
+            out/bin/Smooth-Orbit-Uninstall.exe
             out/CPU-Temp.exe
             out/bin/Silky/send.exe
             out/battery/OrbitBattery.dll
@@ -135,6 +136,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if (Test-Path out\signed-bin\smooth.exe) { Copy-Item -Force out\signed-bin\smooth.exe out\bin\smooth.exe }
           if (Test-Path out\signed-bin\OrbitTools.exe) { Copy-Item -Force out\signed-bin\OrbitTools.exe out\bin\OrbitTools.exe }
+          if (Test-Path out\signed-bin\Smooth-Orbit-Uninstall.exe) { Copy-Item -Force out\signed-bin\Smooth-Orbit-Uninstall.exe out\bin\Smooth-Orbit-Uninstall.exe }
           if (Test-Path out\signed-bin\CPU-Temp.exe) { Copy-Item -Force out\signed-bin\CPU-Temp.exe out\CPU-Temp.exe }
           if (Test-Path out\signed-bin\Silky\send.exe) { Copy-Item -Force out\signed-bin\Silky\send.exe out\bin\Silky\send.exe }
           if (Test-Path out\signed-bin\battery\OrbitBattery.dll) { Copy-Item -Force out\signed-bin\battery\OrbitBattery.dll out\battery\OrbitBattery.dll }
@@ -340,6 +342,35 @@ jobs:
           python -X utf8 setup/verify.py out/release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+          # Smoke-test standalone voluntary cleaner and uninstaller on isolated temp dirs.
+          $uninstExe = (Resolve-Path 'out/release/Smooth-Orbit-Uninstall.exe').Path
+          foreach ($mode in '--test-clean','--test-uninstall','--test-uninstall-full') {
+            $tRoot = Join-Path $env:RUNNER_TEMP ("uninst-smoke-" + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Force -Path "$tRoot\Programs\SmoothOrbit\Silky","$tRoot\Programs\SmoothOrbit\TaskManager","$tRoot\Programs\SmoothOrbit\Files\current","$tRoot\Programs\Orbit-backup-old","$tRoot\Programs\UnrelatedApp","$tRoot\Profile\Tools\Everything-1.4.1.1032","$tRoot\Temp\OrbitSetup-old" | Out-Null
+            Set-Content "$tRoot\Programs\SmoothOrbit\smooth.exe" 'ok'
+            Set-Content "$tRoot\Programs\SmoothOrbit\Silky\Silky.exe" 'old'
+            Set-Content "$tRoot\Programs\SmoothOrbit\TaskManager\Argus.exe" 'old'
+            Set-Content "$tRoot\Programs\SmoothOrbit\Files\current\rustyfiles.exe" 'old'
+            Set-Content "$tRoot\Programs\SmoothOrbit\Files\current\OrbitFiles.exe" 'ok'
+            Set-Content "$tRoot\Programs\UnrelatedApp\keep.txt" 'keep'
+            Set-Content "$tRoot\Profile\config.toml" 'keep=true'
+            Set-Content "$tRoot\Profile\Tools\Everything-1.4.1.1032\Everything.exe" 'ev'
+            $tp = Start-Process $uninstExe -ArgumentList ($mode + ' "' + $tRoot + '"') -Wait -PassThru -WindowStyle Hidden
+            if ($tp.ExitCode -ne 0) { throw "Uninstaller $mode failed with $($tp.ExitCode)" }
+            if (!(Test-Path "$tRoot\Programs\UnrelatedApp\keep.txt")) { throw "Uninstaller $mode touched unrelated dir" }
+            if ((Test-Path "$tRoot\Programs\Orbit-backup-old") -or (Test-Path "$tRoot\Temp\OrbitSetup-old")) { throw "Uninstaller $mode left legacy dirs" }
+            if ($mode -eq '--test-clean') {
+              if ((Test-Path "$tRoot\Programs\SmoothOrbit\Silky\Silky.exe") -or (Test-Path "$tRoot\Programs\SmoothOrbit\TaskManager\Argus.exe") -or (Test-Path "$tRoot\Programs\SmoothOrbit\Files\current\rustyfiles.exe")) { throw 'Clean left legacy files' }
+              if (!(Test-Path "$tRoot\Programs\SmoothOrbit\smooth.exe") -or !(Test-Path "$tRoot\Profile\config.toml")) { throw 'Clean removed live app or profile' }
+            } elseif ($mode -eq '--test-uninstall') {
+              if ((Test-Path "$tRoot\Programs\SmoothOrbit") -or (Test-Path "$tRoot\Profile\Tools\Everything-1.4.1.1032")) { throw 'Uninstall left program or tools' }
+              if (!(Test-Path "$tRoot\Profile\config.toml")) { throw 'Uninstall removed profile unexpectedly' }
+            } else {
+              if (Test-Path "$tRoot\Profile\config.toml") { throw 'Full uninstall left profile' }
+            }
+            Remove-Item -LiteralPath $tRoot -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
           # Exercise the default execution policy on a fresh Windows client.
           $oldPolicy = $env:PSExecutionPolicyPreference
           $oldTestPacks = $env:ORBIT_TEST_PACKS
@@ -461,6 +492,7 @@ jobs:
           name: smooth-orbit-msvc-release
           path: |
             out/release/Smooth-Orbit-Setup.exe
+            out/release/Smooth-Orbit-Uninstall.exe
             out/release/Smooth-Orbit-Core.zip
             out/release/Orbit-Transfer.zip
             out/release/Orbit-Search.zip
@@ -480,6 +512,7 @@ jobs:
         with:
           subject-path: |
             out/release/Smooth-Orbit-Setup.exe
+            out/release/Smooth-Orbit-Uninstall.exe
             out/release/Smooth-Orbit-Core.zip
             out/release/Orbit-Transfer.zip
             out/release/Orbit-Search.zip
@@ -503,6 +536,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $assets = @(
             'out/release/Smooth-Orbit-Setup.exe',
+            'out/release/Smooth-Orbit-Uninstall.exe',
             'out/release/Smooth-Orbit-Core.zip',
             'out/release/Orbit-Transfer.zip',
             'out/release/Orbit-Search.zip',

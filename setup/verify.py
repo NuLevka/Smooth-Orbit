@@ -13,7 +13,7 @@ PRIVATE_FILES = {
 }
 MARKERS = (
     'sync_now.py', 'Smooth-QuickStart-S-1-5',
-    '1.1.0-source', '1.2.0-source', '1.3.0-source', '1.3.1-source', '1.3.2-source', '1.3.3-source', '1.3.4-source', '1.3.5-source', '1.3.6-source', '1.4.0-source', '1.5.0-source', '1.6.0-source', '1.6.1-source', '1.7.0-source', '1.7.1-source',
+    '1.1.0-source', '1.2.0-source', '1.3.0-source', '1.3.1-source', '1.3.2-source', '1.3.3-source', '1.3.4-source', '1.3.5-source', '1.3.6-source', '1.4.0-source', '1.5.0-source', '1.6.0-source', '1.6.1-source', '1.7.0-source', '1.7.1-source', '1.7.2-source',
     str(Path.home()) + chr(92),
 )
 PACKS = (
@@ -97,6 +97,12 @@ def check(root):
             raise ValueError(f'Missing bundle checksum: {bundle}')
         with ZipFile(root / bundle) as z:
             audit(z)
+            if bundle == 'Smooth-Orbit-Core.zip':
+                core_names = {e.filename.replace(chr(92), '/').lower() for e in z.infolist()}
+                if 'smooth-orbit-core/bin/smooth-orbit-uninstall.exe' not in core_names:
+                    raise ValueError('Missing Smooth-Orbit-Uninstall.exe inside Smooth-Orbit-Core.zip')
+    if 'Smooth-Orbit-Uninstall.exe' not in sums:
+        raise ValueError('Missing Smooth-Orbit-Uninstall.exe checksum')
     if (root / 'Smooth-Orbit-Core.zip').read_bytes() not in (root / 'Smooth-Orbit-Setup.exe').read_bytes():
         raise ValueError('Unexpected bootstrap payload')
 

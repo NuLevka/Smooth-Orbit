@@ -184,13 +184,19 @@ pub fn install() -> Done {
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     let ver = format!("{} (build {})", smooth_core::VERSION, smooth_core::BUILD);
+    let uninstaller = home().join("Smooth-Orbit-Uninstall.exe");
+    let uninstall_cmd = if uninstaller.is_file() {
+        format!("\"{}\"", uninstaller.to_string_lossy())
+    } else {
+        format!("\"{path}\" --uninstall")
+    };
     for (k, v) in [
         ("DisplayName", APP),
         ("DisplayVersion", &ver),
         ("Publisher", smooth_core::BRAND),
         ("DisplayIcon", &path),
         ("InstallLocation", &home().to_string_lossy()),
-        ("UninstallString", &format!("\"{path}\" --uninstall")),
+        ("UninstallString", &uninstall_cmd),
     ] {
         util::reg_set_text(HKEY_CURRENT_USER, REMOVE, k, v)?;
     }
@@ -207,8 +213,21 @@ pub fn install() -> Done {
     Ok(())
 }
 
-/// Undo all of it. Settings and lists are deleted only when the user says so.
+/// Undo all of it. Prefer the dedicated graphical uninstaller/cleaner when bundled.
 pub fn uninstall() -> Done {
+    let sibling = exe().with_file_name("Smooth-Orbit-Uninstall.exe");
+    let installed_uninst = home().join("Smooth-Orbit-Uninstall.exe");
+    let target = if installed_uninst.is_file() {
+        Some(installed_uninst)
+    } else if sibling.is_file() {
+        Some(sibling)
+    } else {
+        None
+    };
+    if let Some(uninst) = target {
+        Command::new(uninst).spawn().map_err(wrong)?;
+        return Ok(());
+    }
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
     if ask(tr("Remove Smooth from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
@@ -220,6 +239,9 @@ pub fn uninstall() -> Done {
     let _ = claude_undo();
     if crate::modules::tools_exe().is_some() || crate::modules::files_exe().is_some() {
         crate::modules::set_files_default(false).map_err(wrong)?;
+    }
+    if crate::modules::taskmgr_system_integrated() {
+        let _ = crate::modules::set_taskmgr_system(false);
     }
     set_warmup_task(crate::module_sync::FILES_TASK, Path::new(""), "", false).map_err(wrong)?;
     set_warmup_task(crate::module_sync::TASKMGR_TASK, Path::new(""), "", false).map_err(wrong)?;

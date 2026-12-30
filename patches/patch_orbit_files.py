@@ -1232,7 +1232,7 @@ def main() -> int:
     for kind in ("FILEVERSION", "PRODUCTVERSION"):
         replace_exact(rc, f"{kind} 0,1,0,0", f"{kind} 1,7,1,0", kind)
     for kind in ("FileVersion", "ProductVersion"):
-        replace_exact(rc, f'VALUE "{kind}", "0.1.0"', f'VALUE "{kind}", "1.7.1"', kind)
+        replace_exact(rc, f'VALUE "{kind}", "0.1.0"', f'VALUE "{kind}", "1.7.2"', kind)
     files_ico = (res / "orbit-files.ico").read_bytes()
     (root / "crates/rf-app/assets/rustyfiles.ico").write_bytes(files_ico)
     (root / "crates/rf-app/assets/directlook.ico").write_bytes(files_ico)
@@ -1246,7 +1246,7 @@ def main() -> int:
     # Bump workspace & Cargo.lock crate versions to 1.7.0 so all Orbit Files binaries/DLLs
     # report 1.7.0 cleanly under --locked builds.
     ws_toml = root / "Cargo.toml"
-    replace_exact(ws_toml, 'version = "1.3.5"', 'version = "1.7.1"', "workspace version 1.7.1")
+    replace_exact(ws_toml, 'version = "1.3.5"', 'version = "1.7.2"', "workspace version 1.7.2")
     lock_path = root / "Cargo.lock"
     if lock_path.is_file():
         lock_txt = lock_path.read_text(encoding="utf-8")
@@ -1258,7 +1258,7 @@ def main() -> int:
         ):
             lock_txt = lock_txt.replace(
                 f'name = "{pkg}"\nversion = "1.3.5"',
-                f'name = "{pkg}"\nversion = "1.7.1"',
+                f'name = "{pkg}"\nversion = "1.7.2"',
             )
         lock_path.write_text(lock_txt, encoding="utf-8")
     print("[patch_orbit_files] Applied deep Orbit Files 1.7.0 patches successfully.")

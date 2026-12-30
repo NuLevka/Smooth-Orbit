@@ -46,7 +46,7 @@
    <DockPanel Name="Heading" Background="Transparent" Margin="0,0,0,10">
     <Button Name="Dismiss" DockPanel.Dock="Right" Width="32" Height="32" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12" AutomationProperties.Name="Закрыть"/>
     <Image Name="Mark" Width="34" Height="34" Margin="0,0,11,0"/>
-    <TextBlock FontSize="16.5" VerticalAlignment="Center" FontWeight="SemiBold">Smooth Orbit <Run Foreground="#ABAAB9" FontSize="13" FontWeight="Normal">  1.7.1</Run></TextBlock>
+    <TextBlock FontSize="16.5" VerticalAlignment="Center" FontWeight="SemiBold">Smooth Orbit <Run Foreground="#ABAAB9" FontSize="13" FontWeight="Normal">  1.7.2</Run></TextBlock>
    </DockPanel>
    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Name="Body" Margin="1,2,4,4">
@@ -61,6 +61,7 @@
       </RadioButton>
      </UniformGrid>
      <CheckBox Name="Login" Margin="0,8,0,0" AutomationProperties.Name="Автозапуск"><TextBlock>Запускать Orbit при входе в Windows</TextBlock></CheckBox>
+     <CheckBox Name="CleanLegacy" IsChecked="True" AutomationProperties.Name="Очистка старых версий"><StackPanel><TextBlock>Очистить остатки старых версий Orbit</TextBlock><TextBlock Style="{StaticResource Hint}">Удалит устаревшие модули, временные папки и лишние задачи старых сборок (1.0–1.7). Настройки сохранятся.</TextBlock></StackPanel></CheckBox>
      <TextBlock FontSize="14" FontWeight="SemiBold" Margin="1,12,0,3">Загружаемые модули</TextBlock>
      <CheckBox Name="ModBattery" AutomationProperties.Name="Заряд устройств"><StackPanel><TextBlock>Заряд устройств · ~52 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Беспроводные мыши, гарнитуры и геймпады с прогнозом времени и защитой от скачков.</TextBlock></StackPanel></CheckBox>
      <CheckBox Name="ModConverter" AutomationProperties.Name="Конвертер файлов"><StackPanel><TextBlock>Конвертер файлов · ~100 МБ</TextBlock><TextBlock Style="{StaticResource Hint}">Фото, PDF, Office, аудио и видео (FFmpeg) + предпросмотр обложек PDF.</TextBlock></StackPanel></CheckBox>

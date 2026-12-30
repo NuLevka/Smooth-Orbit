@@ -4,7 +4,7 @@ from hashlib import sha256
 from zipfile import ZipFile, ZIP_DEFLATED
 import argparse
 import os
-from setup.build import wizard, compile_app, compile_launcher
+from setup.build import wizard, uninstaller, compile_app, compile_launcher
 import subprocess
 import tempfile
 import shutil
@@ -27,7 +27,7 @@ RES = [
     'docs/home.png', 'docs/start.png', 'docs/clips.png',
 ]
 EXTRA = ['Syncthing.md', 'LAN.txt', 'Server.txt']
-CORE_BINS = ['smooth.exe', 'OrbitTools.exe']
+CORE_BINS = ['smooth.exe', 'OrbitTools.exe', 'Smooth-Orbit-Uninstall.exe']
 
 
 def digest(file):
@@ -38,6 +38,7 @@ def prepare_tools(binaries):
     search = binaries / 'Search'
     search.mkdir(parents=True, exist_ok=True)
     compile_app('OrbitTools', binaries / 'OrbitTools.exe', {})
+    uninstaller(binaries / 'Smooth-Orbit-Uninstall.exe')
     wizard(binaries.parent / 'Wizard.exe')
     with tempfile.TemporaryDirectory() as work:
         archive = Path(work) / 'everything.zip'
@@ -218,6 +219,9 @@ if __name__ == '__main__':
     wizard(exe, core_zip)
     if exe.stat().st_size >= 15 << 20:
         raise RuntimeError(f'Setup executable too large: {exe.stat().st_size}')
+    uninst_exe = args.out / 'Smooth-Orbit-Uninstall.exe'
+    shutil.copyfile(args.bin / 'Smooth-Orbit-Uninstall.exe', uninst_exe)
     text += digest(exe) + '  ' + exe.name + '\n'
+    text += digest(uninst_exe) + '  ' + uninst_exe.name + '\n'
     (args.out / 'SHA256SUMS.txt').write_bytes(text.encode())
     print(text)

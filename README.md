@@ -3,7 +3,7 @@
 <p align="center">Независимый модульный форк <a href="https://github.com/fursonek/smooth"><strong>fursonek/smooth</strong></a> для Windows 11: плавающая панель задач, меню «Пуск», буфер обмена, проводник, диспетчер задач и системные инструменты в едином дизайне.</p>
 <p align="center">
   <a href="https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Setup.exe"><strong>Скачать установщик (~3 МБ)</strong></a> ·
-  <a href="RELEASE_NOTES.md">Что нового в 1.7.1</a> ·
+  <a href="RELEASE_NOTES.md">Что нового в 1.7.2</a> ·
   <a href="https://github.com/NuLevka/Smooth-Orbit/releases">Все релизы</a> ·
   <a href="https://github.com/NuLevka/Smooth-Orbit/issues/new?template=bug.yml">Сообщить об ошибке</a>
 </p>
@@ -145,11 +145,16 @@
 
 ## Установщик и настройки
 
-Единый центр управления: ставь только нужные модули, меняй оформление и проверяй обновления в одном окне.
+Единый центр управления: ставь только нужные модули, меняй оформление, очищай остатки старых версий и проверяй обновления в одном окне.
 
-| Установщик | Модули и функции | Оформление | О программе и обновления |
-| --- | --- | --- | --- |
-| ![Установщик Smooth Orbit](docs/installer.png) | ![Модули и фичи Smooth Orbit](docs/modules.png) | ![Настройки оформления Smooth Orbit](docs/settings-look.png) | ![О программе Smooth Orbit](docs/about.png) |
+| Установщик | Очистка и удаление | Модули и функции | Оформление | О программе |
+| --- | --- | --- | --- | --- |
+| ![Установщик Smooth Orbit](docs/installer.png) | ![Удаление и очистка Smooth Orbit](docs/uninstaller.png) | ![Модули и фичи Smooth Orbit](docs/modules.png) | ![Настройки оформления Smooth Orbit](docs/settings-look.png) | ![О программе Smooth Orbit](docs/about.png) |
+
+### Добровольная очистка старых версий и отдельный деинсталлятор
+
+- **В установщике и при обновлениях:** переключатель **«Очистить остатки старых версий Orbit»** (можно снять вручную) безопасно убирает устаревшие обёртки (`Silky.exe`, `Argus.exe`, `rustyfiles*.exe`), временные папки `Orbit-stage-*`/`Orbit-backup-*`/`OrbitSetup-*` и лишние задачи старых сборок (1.0–1.7). Личные файлы и `config.toml` не затрагиваются.
+- **Отдельный [Smooth-Orbit-Uninstall.exe](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Uninstall.exe):** два режима работы — **«Очистить старый мусор»** (не трогая установленный Orbit и настройки) и **«Полностью удалить Orbit»** с полным откатом интеграций (`Orbit Files`, Диспетчер задач, `Everything`, `CPU Temp`, автозапуск, панель задач Windows) и добровольным выбором, удалять ли загруженные инструменты и `config.toml`. Удобно и для чистой переустановки!
 
 ---
 
@@ -191,6 +196,7 @@
 - Перед скрытием стандартной панели задач сохраняется её исходное состояние; отдельный сторожевой процесс возвращает её при выходе или сбое.
 - Для обычной работы ядра права администратора не требуются. Повышение прав Диспетчера задач происходит через штатный UAC (или защищённую задачу Планировщика) с проверкой пути и блокировкой файла от подмены.
 - Встраивание Диспетчера задач в `Ctrl + Alt + Del` и `Win + X` полностью обратимо и автоматически снимается при удалении модуля.
+- Полное удаление или очистка остатков старых версий доступны через [Smooth-Orbit-Uninstall.exe](https://github.com/NuLevka/Smooth-Orbit/releases/latest/download/Smooth-Orbit-Uninstall.exe) и стандартный список «Приложения Windows».
 - Ручное восстановление стандартной панели задач Windows в любой момент: `smooth.exe --restore`.
 
 ---

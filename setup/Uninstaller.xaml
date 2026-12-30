@@ -1,0 +1,105 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Smooth Orbit · Удаление и очистка" Width="680" Height="710" MinHeight="460" MinWidth="460" WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True" ResizeMode="CanResizeWithGrip" Background="Transparent" Foreground="#F6F5F8" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <Style TargetType="ScrollBar">
+   <Setter Property="Width" Value="8"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+    <Track Name="PART_Track" IsDirectionReversed="True">
+     <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0"/></Track.DecreaseRepeatButton>
+     <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="#646371" Margin="3,0,0,0" CornerRadius="3"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+     <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0"/></Track.IncreaseRepeatButton>
+    </Track>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ResizeGrip"><Setter Property="Opacity" Value="0"/></Style>
+  <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="#BEBCC9"/><Setter Property="FontSize" Value="12"/><Setter Property="LineHeight" Value="16"/></Style>
+  <Style TargetType="RadioButton">
+   <Setter Property="Foreground" Value="#F6F5F8"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border Name="tile" CornerRadius="16" Background="#302F3A" Padding="15,12" BorderThickness="1.5" BorderBrush="#41404C">
+     <Grid><ContentPresenter/><Border Name="radio" Background="Transparent" BorderThickness="1.5" BorderBrush="#86848F" Height="18" Width="18" CornerRadius="9" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,2,0,0"><Ellipse Name="dot" Fill="Transparent" Margin="3"/></Border></Grid>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Background" Value="#383742"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="tile" Property="BorderBrush" Value="#FF872D"/><Setter TargetName="tile" Property="Background" Value="#3D302C"/><Setter TargetName="radio" Property="BorderBrush" Value="#FF872D"/><Setter TargetName="dot" Property="Fill" Value="#FF872D"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="Foreground" Value="#FAFAFD"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+    <Border Name="box" Background="#302F3A" CornerRadius="12" Padding="13,8" Margin="0,3">
+     <DockPanel><Border Name="rail" DockPanel.Dock="Right" CornerRadius="10" Width="38" Height="20" Background="#5D5C68" Margin="12,0,0,0"><Ellipse Name="thumb" Fill="#F9F9FA" Width="14" Height="14" HorizontalAlignment="Left" Margin="3,0"/></Border><ContentPresenter VerticalAlignment="Center"/></DockPanel>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Background" Value="#393844"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="rail" Property="Background" Value="#FF801F"/><Setter TargetName="thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="thumb" Property="Fill" Value="#211C19"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="box" Property="Opacity" Value="0.45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="Background" Value="#383743"/><Setter Property="Foreground" Value="White"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Name="btn" CornerRadius="14" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="btn" Property="Opacity" Value=".84"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="btn" Property="Opacity" Value=".67"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="btn" Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+ </Window.Resources>
+ <Border CornerRadius="24" Background="#20202A" BorderBrush="#494854" BorderThickness="1" Padding="24,16,24,18">
+  <Grid>
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <DockPanel Name="Heading" Background="Transparent" Margin="0,0,0,10">
+    <Button Name="Dismiss" DockPanel.Dock="Right" Width="32" Height="32" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12" AutomationProperties.Name="Закрыть"/>
+    <Image Name="Mark" Width="34" Height="34" Margin="0,0,11,0"/>
+    <TextBlock FontSize="16.5" VerticalAlignment="Center" FontWeight="SemiBold">Smooth Orbit · Удаление и очистка <Run Foreground="#ABAAB9" FontSize="13" FontWeight="Normal">  1.7.2</Run></TextBlock>
+   </DockPanel>
+   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Name="Body" Margin="1,2,4,4">
+     <TextBlock FontSize="22" FontWeight="SemiBold">Очистка или полное удаление</TextBlock>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,10">Добровольная утилита для уборки остатков старых версий Orbit (1.0–1.7) или чистого полного удаления со всеми интеграциями.</TextBlock>
+
+     <Border Background="#2A2935" BorderBrush="#41404C" BorderThickness="1" CornerRadius="14" Padding="14,11" Margin="0,0,0,12">
+      <StackPanel>
+       <TextBlock Name="ScanSummary" FontWeight="SemiBold" FontSize="14">Сканирование системы…</TextBlock>
+       <TextBlock Name="ScanDetails" Style="{StaticResource Hint}" Margin="0,4,0,0">Проверяем папку программы, временные файлы и системные интеграции.</TextBlock>
+      </StackPanel>
+     </Border>
+
+     <UniformGrid Name="Cards" Columns="2" Margin="0,0,0,10">
+      <RadioButton Name="ModeClean" IsChecked="True" GroupName="Mode" Margin="0,0,5,0" AutomationProperties.Name="Очистить старый мусор">
+       <StackPanel>
+        <TextBlock FontWeight="SemiBold" FontSize="15.5" Margin="0,0,24,4">Очистить старый мусор</TextBlock>
+        <TextBlock Style="{StaticResource Hint}">Удалит устаревшие модули, временные папки и лишние задачи (1.0–1.7). Orbit и config.toml останутся на месте.</TextBlock>
+       </StackPanel>
+      </RadioButton>
+      <RadioButton Name="ModeUninstall" GroupName="Mode" Margin="5,0,0,0" AutomationProperties.Name="Полностью удалить Orbit">
+       <StackPanel>
+        <TextBlock FontWeight="SemiBold" FontSize="15.5" Margin="0,0,24,4">Полностью удалить Orbit</TextBlock>
+        <TextBlock Style="{StaticResource Hint}">Остановит процессы, вернёт панель задач Windows, снимет интеграции и удалит программу со всеми хвостами.</TextBlock>
+       </StackPanel>
+      </RadioButton>
+     </UniformGrid>
+
+     <TextBlock FontSize="14" FontWeight="SemiBold" Margin="1,6,0,3">Дополнительно при полном удалении</TextBlock>
+     <CheckBox Name="OptRemoveTools" IsEnabled="False" IsChecked="False" AutomationProperties.Name="Удалить загруженные инструменты">
+      <StackPanel>
+       <TextBlock>Удалить загруженные инструменты профиля</TextBlock>
+       <TextBlock Style="{StaticResource Hint}">Everything, Syncthing и локальный Incy внутри %LOCALAPPDATA%\SmoothOrbit\Tools.</TextBlock>
+      </StackPanel>
+     </CheckBox>
+     <CheckBox Name="OptRemoveProfile" IsEnabled="False" IsChecked="False" AutomationProperties.Name="Удалить настройки">
+      <StackPanel>
+       <TextBlock>Удалить настройки, заметки и списки (config.toml)</TextBlock>
+       <TextBlock Style="{StaticResource Hint}">Оставь выключенным, если планируешь сразу установить новую версию с сохранением настроек.</TextBlock>
+      </StackPanel>
+     </CheckBox>
+
+     <Border Background="#2A2935" CornerRadius="12" Padding="12,9" Margin="0,10,0,0">
+      <TextBlock Style="{StaticResource Hint}" Foreground="#CBC9D6">Утилита никогда не трогает личные файлы, браузеры, сторонние программы вне Smooth Orbit и системные файлы Windows. Панель задач всегда восстанавливается при удалении.</TextBlock>
+     </Border>
+    </StackPanel>
+   </ScrollViewer>
+   <StackPanel Grid.Row="2" Margin="0,10,0,0">
+    <TextBlock Name="Status" Style="{StaticResource Hint}" Margin="2,0,0,7"/>
+    <ProgressBar Name="Progress" Height="5" IsIndeterminate="True" Visibility="Collapsed" Foreground="#FF801F" Background="#383743" Margin="0,0,0,10"/>
+    <Button Name="Go" Height="44" Foreground="#23170E" FontWeight="SemiBold" FontSize="15" Background="#FF872D" IsDefault="True" Content="Очистить старый мусор"/>
+   </StackPanel>
+  </Grid>
+ </Border>
+</Window>

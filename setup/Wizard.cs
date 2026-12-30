@@ -12,8 +12,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Markup;
 using Microsoft.Win32;
 
-[assembly: AssemblyVersion("1.7.1.0")]
-[assembly: AssemblyFileVersion("1.7.1.0")]
+[assembly: AssemblyVersion("1.7.2.0")]
+[assembly: AssemblyFileVersion("1.7.2.0")]
 [assembly: AssemblyCompany("Nulevka")]
 [assembly: AssemblyProduct("Smooth Orbit")]
 [assembly: AssemblyTitle("Smooth Orbit Setup")]
@@ -90,7 +90,7 @@ class Wizard {
                 } else {
                     packs = " -Basic -Packs \"\"";
                 }
-                Install(packs+" -Widgets "+Quote(widgets)+" -TestFolder "+Quote(folder));
+                Install(packs+" -CleanLegacy -Widgets "+Quote(widgets)+" -TestFolder "+Quote(folder));
                 return 0;
             }
             using(var stream=Resource("layout"))win=(Window)XamlReader.Load(stream);
@@ -100,6 +100,7 @@ class Wizard {
             var lite=Get<RadioButton>("ProfileLite");
             var full=Get<RadioButton>("ProfileFull");
             var login=Get<CheckBox>("Login");
+            var cleanLegacy=Get<CheckBox>("CleanLegacy");
             var modBattery=Get<CheckBox>("ModBattery");
             var modConverter=Get<CheckBox>("ModConverter");
             var modTransfer=Get<CheckBox>("ModTransfer");
@@ -153,14 +154,14 @@ class Wizard {
                 int mb=5;
                 bool needsNet=false;
                 var picked=new List<string>();
-                if(modBattery.IsChecked==true){mb+=45;picked.Add("Battery");if(!HasLocalPack("Battery"))needsNet=true;}
-                if(modConverter.IsChecked==true){mb+=95;picked.Add("Converter");if(!HasLocalPack("Converter"))needsNet=true;}
+                if(modBattery.IsChecked==true){mb+=52;picked.Add("Battery");if(!HasLocalPack("Battery"))needsNet=true;}
+                if(modConverter.IsChecked==true){mb+=100;picked.Add("Converter");if(!HasLocalPack("Converter"))needsNet=true;}
                 if(modTransfer.IsChecked==true){mb+=3;picked.Add("Transfer");if(!HasLocalPack("Transfer"))needsNet=true;}
                 if(modSearch.IsChecked==true){mb+=2;picked.Add("Search");if(!HasLocalPack("Search"))needsNet=true;}
-                if(modCpu.IsChecked==true){mb+=26;picked.Add("CpuTemp");if(!HasLocalPack("CpuTemp"))needsNet=true;}
-                if(modSync.IsChecked==true){mb+=15;picked.Add("Sync");if(!HasLocalPack("Sync"))needsNet=true;}
-                if(modFiles.IsChecked==true){mb+=45;picked.Add("Files");if(!HasLocalPack("Files"))needsNet=true;}
-                if(modTaskMgr.IsChecked==true){mb+=42;picked.Add("TaskManager");if(!HasLocalPack("TaskManager"))needsNet=true;}
+                if(modCpu.IsChecked==true){mb+=39;picked.Add("CpuTemp");if(!HasLocalPack("CpuTemp"))needsNet=true;}
+                if(modSync.IsChecked==true){mb+=14;picked.Add("Sync");if(!HasLocalPack("Sync"))needsNet=true;}
+                if(modFiles.IsChecked==true){mb+=42;picked.Add("Files");if(!HasLocalPack("Files"))needsNet=true;}
+                if(modTaskMgr.IsChecked==true){mb+=19;picked.Add("TaskManager");if(!HasLocalPack("TaskManager"))needsNet=true;}
                 if(vpn.IsChecked==true && !vpnExists){mb+=150;needsNet=true;}
                 go.Content="Установить Orbit (~"+mb+" МБ)";
                 if(picked.Count==0 && vpn.IsChecked!=true)
@@ -218,6 +219,7 @@ class Wizard {
                     +" -Widgets "+Quote(string.Join(",",widgets.ToArray()))
                     +(packs.Contains("Sync")?"":" -Basic")
                     +(login.IsChecked==true?" -AtLogin":"")
+                    +(cleanLegacy.IsChecked==true?" -CleanLegacy":"")
                     +(modCpu.IsChecked==true?" -InstallCpu":"")
                     +(vpn.IsChecked==true?" -ConnectVpn":"");
                 busy=true;

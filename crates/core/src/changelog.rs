@@ -34,6 +34,30 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.7.2",
+        build: "1.7.2",
+        date: "2026-12-31",
+        kind: "Patch",
+        title_ru: "Добровольная очистка старых версий и отдельный деинсталлятор",
+        title_en: "Voluntary legacy cleanup and standalone uninstaller",
+        added_ru: &[
+            "Отдельная графическая утилита Smooth-Orbit-Uninstall.exe: два режима — «Очистить старый мусор» (без удаления Orbit и настроек) и «Полностью удалить Orbit» с добровольным удалением загруженных инструментов и config.toml.",
+            "Переключатель «Очистить остатки старых версий Orbit» в установщике и автоматическая уборка устаревших временных папок, мёртвых задач и старых обёрток при обновлении.",
+        ],
+        added_en: &[
+            "Standalone graphical Smooth-Orbit-Uninstall.exe with two modes: Clean legacy leftovers (keeps Orbit and settings) and Full uninstall with optional removal of downloaded tools and config.toml.",
+            "Voluntary legacy cleanup toggle in Setup and safe cleanup of obsolete staging folders, legacy tasks and removed wrappers during upgrades.",
+        ],
+        improved_ru: &[
+            "Кнопка удаления в «Приложениях Windows» и smooth.exe --uninstall теперь запускают графический деинсталлятор с полным откатом интеграций.",
+        ],
+        improved_en: &[
+            "Windows Apps uninstall entry and smooth.exe --uninstall now launch the graphical uninstaller with full integration rollback.",
+        ],
+        fixed_ru: &[],
+        fixed_en: &[],
+    },
+    Note {
         version: "1.7.1",
         build: "1.7.1",
         date: "2026-12-31",

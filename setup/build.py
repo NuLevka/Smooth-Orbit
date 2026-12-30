@@ -18,5 +18,8 @@ def wizard(output,archive=None):
         files.update({'payload':archive,'digest':digest})
     compile_app('Wizard',output,files)
     if archive:digest.unlink()
+def uninstaller(output):
+    files={'layout':ROOT/'setup/Uninstaller.xaml','logo':ROOT/'docs/logo.png'}
+    compile_app('Uninstaller',output,files)
 if __name__=='__main__':
     wizard(Path(sys.argv[1]),Path(sys.argv[2]) if len(sys.argv)>2 else None)
