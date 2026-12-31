@@ -257,7 +257,7 @@ jobs:
           python -X utf8 patches/patch_orbit_taskmgr.py tm-src
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tabsPatch = (Resolve-Path patches/orbit_taskmgr_tabs.patch).Path
-          git -C tm-src apply --ignore-whitespace $tabsPatch
+          git -C tm-src apply --unidiff-zero --ignore-whitespace $tabsPatch
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Restore Cargo cache
