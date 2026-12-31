@@ -1,5 +1,5 @@
 //! The pill's main panel: music, timer, things kept, the day.
-use super::bar::{greeting, music_color};
+use super::bar::{greeting, music_color, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
@@ -135,6 +135,55 @@ fn player_target(st: &State, source: &str) -> Option<Act> {
     Some(Act::Launch(st.apps[idx].id.clone()))
 }
 
+fn source_matches(source: &str, window_exes: &[&str], session_exe: &str) -> bool {
+    if source.is_empty() || session_exe.is_empty() {
+        return false;
+    }
+    if window_exes.iter().any(|exe| smooth_platform::audio::same_app(exe, session_exe)) {
+        return true;
+    }
+    if source.rsplit_once('.').is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("exe"))
+        && session_exe.rsplit('\\').next().is_some_and(|name| name.eq_ignore_ascii_case(source))
+    {
+        return true;
+    }
+    if let Some((family, _)) = source.split_once('!') {
+        if let Some((name, publisher)) = family.rsplit_once('_') {
+            if !name.is_empty() && !publisher.is_empty() {
+                let lower = session_exe.to_ascii_lowercase();
+                let prefix = format!(r"\windowsapps\{}_", name.to_ascii_lowercase());
+                let suffix = format!("__{}\\", publisher.to_ascii_lowercase());
+                if lower.contains(&prefix) && lower.contains(&suffix) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn player_session<'a>(st: &'a State, source: &str) -> Option<&'a smooth_platform::audio::Session> {
+    if source.is_empty() {
+        return None;
+    }
+    let window_exes: Vec<&str> = st
+        .wins
+        .iter()
+        .filter(|w| w.aumid.eq_ignore_ascii_case(source) && !w.exe.is_empty())
+        .map(|w| w.exe.as_str())
+        .collect();
+    let mut best: Option<&smooth_platform::audio::Session> = None;
+    for s in st.sound.sessions.iter().filter(|s| !s.exe.is_empty() && source_matches(source, &window_exes, &s.exe)) {
+        if s.playing {
+            return Some(s);
+        }
+        if best.is_none() {
+            best = Some(s);
+        }
+    }
+    best
+}
+
 fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
@@ -142,7 +191,7 @@ fn media(ui: &mut Ui, r: Rect) {
     let open = player_target(st, &t.app);
     ui.p.fill_gradient(r, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
     let mut a = r.inset(12.0, 12.0);
-    let cover = a.cut_left(92.0);
+    let cover = a.cut_left(92.0).center(92.0, 92.0);
     match &st.cover {
         Some(k) => ui.p.image(&k.1, cover, 13.0, 1.0),
         None => {
@@ -171,6 +220,8 @@ fn media(ui: &mut Ui, r: Rect) {
         let s = ui.spot(hit, tr("Open"), 8.0, act);
         s.detail = t.title.clone();
     }
+    let mut vol_row = a.cut_bottom(26.0);
+    a.cut_bottom(6.0);
     let mut keys = a.cut_bottom(32.0);
     let now = t.now();
     if t.duration > 0.0 {
@@ -192,6 +243,53 @@ fn media(ui: &mut Ui, r: Rect) {
     }
     use smooth_platform::media::Cmd;
     transport_keys(ui, keys, t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
+
+    let (level, muted, glyph, slide, mute_act, label) = if let Some(s) = player_session(st, &t.app) {
+        let gl = if s.muted {
+            g::MUTE
+        } else {
+            match (s.volume * 100.0) as u32 {
+                0 => g::VOLUME[0],
+                1..=33 => g::VOLUME[1],
+                34..=66 => g::VOLUME[2],
+                _ => g::VOLUME[3],
+            }
+        };
+        (
+            if s.muted { 0.0 } else { s.volume.clamp(0.0, 1.0) },
+            s.muted,
+            gl,
+            Slide::App(s.exe.clone()),
+            Act::MuteApp(s.exe.clone(), !s.muted),
+            format!("{} · {}", tr("Volume"), st.app_name(&s.exe)),
+        )
+    } else {
+        (
+            if st.sound.muted { 0.0 } else { st.sound.volume.clamp(0.0, 1.0) },
+            st.sound.muted,
+            volume_glyph(st),
+            Slide::Volume,
+            Act::Mute,
+            tr("Volume").to_string(),
+        )
+    };
+    let mute_slot = vol_row.cut_left(28.0);
+    let mute_btn = rect(mute_slot.x, mute_slot.cy() - 14.0, 28.0, 28.0);
+    let mute_tip = if muted { tr("Unmute") } else { tr("Mute") };
+    ui.icon_button(mute_btn, glyph, mute_tip, mute_act).tip = Some(mute_tip.into());
+    vol_row.cut_left(6.0);
+    let pct_slot = vol_row.cut_right(44.0);
+    vol_row.cut_right(8.0);
+    let line = rect(vol_row.x, vol_row.cy() - 7.0, vol_row.w, 14.0);
+    let bar = rect(line.x, line.cy() - 2.0, line.w, 4.0);
+    ui.p.fill(bar, 2.0, c.track);
+    ui.p.fill(rect(bar.x, bar.y, (bar.w * level).max(4.0), 4.0), 2.0, tint);
+    ui.p.circle(bar.x + bar.w * level, bar.cy(), 5.0, tint.mix(c.text, 0.3));
+    let s = ui.spot(line, &label, 0.0, Act::Slide(slide));
+    s.role = Role::Slider;
+    s.glow = None;
+    s.value = level;
+    ui.right(&percent(level), pct_slot, 11.5, 400, c.dim);
 }
 
 pub(super) fn transport_keys(
@@ -424,4 +522,22 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_matches_exe_aumid_and_windows() {
+        assert!(source_matches("Spotify.exe", &[], r"C:\Users\x\AppData\Roaming\Spotify\Spotify.exe"));
+        assert!(source_matches(
+            "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+            &[],
+            r"C:\Program Files\WindowsApps\SpotifyAB.SpotifyMusic_1.2.3.0_x64__zpdnekdrzrea0\Spotify.exe"
+        ));
+        assert!(!source_matches("Spotify.exe", &[], r"C:\Apps\Chrome\chrome.exe"));
+        assert!(!source_matches("Spotify.exe", &[], ""));
+        assert!(source_matches("Browser.Work", &[r"C:\Apps\Browser.exe"], r"C:\Apps\Browser.exe"));
+    }
 }

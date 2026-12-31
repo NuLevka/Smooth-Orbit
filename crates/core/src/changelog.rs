@@ -40,8 +40,16 @@ pub const NOTES: &[Note] = &[
         kind: "Minor",
         title_ru: "Полка, OLED и стабильные вкладки",
         title_en: "Clipboard shelf, OLED dimming and stable tabs",
-        added_ru: &["Полка закреплённых файлов и текста в Win+V.", "Затемнение панели OLED при простое и восстановление таймера после перезапуска."],
-        added_en: &["A shelf for pinned files and text in Win+V.", "Idle OLED dimming and timer restoration after restart."],
+        added_ru: &[
+            "Полка закреплённых файлов и текста в Win+V.",
+            "Затемнение панели OLED при простое и восстановление таймера после перезапуска.",
+            "В карточке плеера появился ползунок громкости: он управляет приложением, которое играет музыку, а если его не удалось определить — общей громкостью.",
+        ],
+        added_en: &[
+            "A shelf for pinned files and text in Win+V.",
+            "Idle OLED dimming and timer restoration after restart.",
+            "The player card has a volume slider for the app playing the track, falling back to system volume.",
+        ],
         improved_ru: &["Проценты громкости и яркости, микшер всех активных аудиовыходов и оценка заряда по сессиям."],
         improved_en: &["Volume and brightness percentages, mixing across active outputs and battery estimates from observed sessions."],
         fixed_ru: &["Верхние вкладки Диспетчера задач сохраняют вид при переходах.", "Исправлены утечки буфера обмена, пропуски копирования и восстановление графики и трея."],

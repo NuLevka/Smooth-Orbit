@@ -87,7 +87,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
         What::Widget(_) => VIEW,
-        What::Player => MEDIA | VIEW | ICONS,
+        What::Player => MEDIA | SOUND | VIEW | ICONS,
         What::Parcel | What::Convert => VIEW,
         What::Home => MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW,
         What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
@@ -167,7 +167,7 @@ pub fn key(st: &State, w: &What) -> Key {
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
-        What::Player => (436.0f32.min(ctx.w-24.0),132.0),
+        What::Player => (436.0f32.min(ctx.w-24.0),168.0),
         What::Parcel => (416.0f32.min(ctx.w - 24.0), if st.parcel.files.is_empty() { 262.0 } else { 300.0 }),
         What::Convert => (416.0f32.min(ctx.w - 24.0), crate::parcel::convert_height(&st.parcel, &st.cfg.bar)),
         What::Home => home::size(st, ctx),
