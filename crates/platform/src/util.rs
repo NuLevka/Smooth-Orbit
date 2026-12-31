@@ -285,7 +285,9 @@ pub fn file_stem(path: &str) -> String {
 pub fn idle_seconds() -> u32 {
     unsafe {
         let mut i = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-        let _ = GetLastInputInfo(&mut i);
+        if !GetLastInputInfo(&mut i).as_bool() {
+            return 0;
+        }
         windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(i.dwTime) / 1000
     }
 }

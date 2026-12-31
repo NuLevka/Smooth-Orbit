@@ -26,8 +26,8 @@ pub use smooth_shapes::{color, geom, rect, Rect};
 /// Product identity and semantic release metadata.
 pub const APP: &str = "Smooth Orbit";
 pub const BRAND: &str = APP;
-pub const VERSION: &str = "1.7.5";
-pub const BUILD: &str = "1.7.5";
+pub const VERSION: &str = "1.8.0";
+pub const BUILD: &str = "1.8.0";
 pub const EDITION_DESC: &str = "Modular Windows hub by Nulevka";
 pub const RELEASE_DATE: &str = "2026-12-31";
 pub const UPDATE_REPO: Option<&str> = Some("NuLevka/Smooth-Orbit");

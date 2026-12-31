@@ -10,7 +10,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, OledDim, Seat, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::stash::StashKind;
@@ -44,6 +44,7 @@ pub enum Tick {
     Windows,
     /// Is anything covering a screen?
     Look,
+    OledWake,
     Cover,
     Tip,
     /// The pointer left a preview.
@@ -296,6 +297,16 @@ impl App {
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
+        let saved: Option<store::KeptTimer> = store::load(&file("timer.json"));
+        st.timer = saved.and_then(|t| {
+            let left = Duration::from_millis(t.now(util::now())? as u64);
+            Some(Timer {
+                total: t.total,
+                ends: Instant::now().checked_add(left)?,
+                paused: t.paused.then_some(left),
+                focus: t.focus,
+            })
+        });
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
@@ -667,6 +678,7 @@ impl App {
                 self.look_around();
                 self.after(Tick::Look, 2000);
             }
+            Tick::OledWake => self.dim_idle_bars(),
             Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
             Tick::SyncReset => {self.st.sync_state=0;self.dirty|=topic::VIEW;}
@@ -1896,7 +1908,31 @@ impl App {
                 self.after(Tick::Look, 400);
             }
         }
+        self.dim_idle_bars();
     }
+    fn dim_idle_bars(&mut self) {
+        let mode = self.st.cfg.bar.oled_dim;
+        let idle = mode != OledDim::Off && util::idle_seconds() >= 90;
+        let mut dimmed = false;
+        for s in &mut self.screens {
+            let on = mode == OledDim::All || (mode == OledDim::Primary && s.m.primary);
+            let busy = self.shown.panel.as_ref().is_some_and(|p| p.monitor == s.m.id)
+                || self.shown.menu.as_ref().is_some_and(|p| p.monitor == s.m.id)
+                || self.shown.picker.as_ref().is_some_and(|p| p.monitor == s.m.id)
+                || !matches!(self.grab, crate::input::Grab::None)
+                || self.taking.is_some()
+                || !self.st.incoming.is_empty();
+            let dim = idle && on && !busy && s.side == Side::Here;
+            s.dim_bar(dim);
+            dimmed |= dim;
+        }
+        if dimmed {
+            self.after(Tick::OledWake, 250);
+        } else {
+            self.cancel(Tick::OledWake);
+        }
+    }
+
     /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
     fn news(&self, full: bool) -> bool {
         let (st, now) = (&self.st, Instant::now());
@@ -2371,8 +2407,20 @@ impl App {
     /// The first moments of this copy. If it is an update, or one that had to be taken back, that is worth a word.
     fn arrived(&mut self) {}
 
+    pub fn save_timer(&self) {
+        let saved = self.st.timer.as_ref().map(|t| store::KeptTimer {
+            total: t.total,
+            left: t.left().as_millis().min(i64::MAX as u128) as i64,
+            at: util::now(),
+            paused: t.paused.is_some(),
+            focus: t.focus,
+        });
+        let _ = store::save(&file("timer.json"), &saved);
+    }
+
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
+        self.save_timer();
         unsafe {
             let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
         }

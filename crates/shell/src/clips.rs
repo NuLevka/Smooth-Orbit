@@ -98,6 +98,17 @@ impl App {
     pub fn keep(&mut self, k: StashKind) {
         self.keep_as(k, None);
     }
+    pub fn keep_on_shelf(&mut self, kind: StashKind) {
+        if self.st.cfg.feeds.skip_secrets && matches!(&kind, StashKind::Text(t) if looks_secret(t)) {
+            return;
+        }
+        let gone = self.st.stash.put_on_shelf(kind, util::now());
+        self.forget_pictures(gone);
+        if self.panel() == Some(&What::Clips) {
+            self.sort_clips(Sort::Shelf);
+        }
+    }
+
     fn keep_as(&mut self, k: StashKind, p: Option<Picture>) {
         let gone = self.st.stash.push(k, util::now(), p);
         self.forget_pictures(gone);

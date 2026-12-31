@@ -13,8 +13,8 @@ fn main() {
         .set("FileDescription", "Smooth Orbit Floating Dock and Hub")
         .set("OriginalFilename", "smooth.exe")
         .set("InternalName", "smooth")
-        .set("FileVersion", "1.7.5.0")
-        .set("ProductVersion", "1.7.5")
+        .set("FileVersion", "1.8.0.0")
+        .set("ProductVersion", "1.8.0")
         .set("LegalCopyright", "Copyright (c) 2026 Nulevka (GPL-3.0)");
     if let Err(e) = r.compile() {
         // The program works without it, for those who build without the resource compiler.

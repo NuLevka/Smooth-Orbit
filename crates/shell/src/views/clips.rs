@@ -71,6 +71,9 @@ pub fn draw(ui: &mut Ui) {
         if !st.draft(Field::Clips).trim().is_empty() {
             return ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Clips));
         }
+        if st.sort == Sort::Shelf {
+            return ui.empty(a, g::STASH, tr("Shelf is empty"), tr("Drop files or text here, or pin an entry with Ctrl + P"));
+        }
         if !st.cfg.feeds.clipboard {
             ui.empty(rect(a.x, a.y, a.w, a.h - 40.0), g::STASH, tr("What you copy is not remembered"), tr("You decide that in the settings, under Privacy"));
             ui.button(rect(a.cx() - 80.0, a.cy() + 26.0, 160.0, 32.0), None, tr("Open settings"), Kind::Normal, Act::Open(What::Settings(Page::Privacy)));
@@ -94,9 +97,10 @@ pub fn draw(ui: &mut Ui) {
 fn sort_name(s: Sort) -> &'static str {
     match s {
         Sort::All => tr("All"),
-        Sort::Pictures => tr("Pictures"),
+        Sort::Pictures => tr("Pics"),
         Sort::Texts => tr("Texts"),
         Sort::Files => tr("Files"),
+        Sort::Shelf => tr("Shelf"),
     }
 }
 /// How many of those in the list are kept for good; they come first.

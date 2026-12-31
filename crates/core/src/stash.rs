@@ -65,9 +65,10 @@ pub enum Sort {
     Pictures,
     Texts,
     Files,
+    Shelf,
 }
 impl Sort {
-    pub const ALL: [Sort; 4] = [Sort::All, Sort::Pictures, Sort::Texts, Sort::Files];
+    pub const ALL: [Sort; 5] = [Sort::All, Sort::Pictures, Sort::Texts, Sort::Files, Sort::Shelf];
 }
 
 impl StashItem {
@@ -111,6 +112,7 @@ impl StashItem {
             Sort::Pictures => self.face().is_some(),
             Sort::Texts => matches!(self.kind, StashKind::Text(_) | StashKind::Code { .. }),
             Sort::Files => matches!(self.kind, StashKind::Files(_)),
+            Sort::Shelf => self.pinned,
         }
     }
     /// What a search looks through.
@@ -204,6 +206,12 @@ impl Stash {
 
     /// The same thing copied again moves up. Returns image files that fell out.
     pub fn push(&mut self, kind: StashKind, at: i64, picture: Option<Picture>) -> Vec<String> {
+        self.push_item(kind, at, picture, false)
+    }
+    pub fn put_on_shelf(&mut self, kind: StashKind, at: i64) -> Vec<String> {
+        self.push_item(kind, at, None, true)
+    }
+    fn push_item(&mut self, kind: StashKind, at: i64, picture: Option<Picture>, pinned: bool) -> Vec<String> {
         let mut new = match self.items.iter().position(|x| x.kind == kind) {
             Some(i) => self.items.remove(i),
             None => {
@@ -212,6 +220,7 @@ impl Stash {
             }
         };
         new.at = at;
+        new.pinned |= pinned;
         if let Some(p) = picture {
             new.picture = Some(Picture { shot: p.shot || new.shot(), ..p });
         }
@@ -297,6 +306,21 @@ mod tests {
 
     fn text(t: &str) -> StashKind {
         StashKind::Text(t.into())
+    }
+    #[test]
+    fn shelf_survives_history_clear_and_recopies() {
+        let mut stash = Stash::default();
+        for n in 0..Stash::OTHERS {
+            stash.push(text(&n.to_string()), n as i64, None);
+        }
+        stash.put_on_shelf(text("draft"), 151);
+        assert_eq!(stash.items.len(), Stash::OTHERS + 1);
+        let shelf = stash.find("", Sort::Shelf);
+        assert_eq!(shelf.len(), 1);
+        stash.push(text("draft"), 152, None);
+        stash.clear();
+        assert_eq!(stash.find("", Sort::Shelf), shelf);
+        assert_eq!(stash.items.len(), 1);
     }
     fn image(n: impl std::fmt::Display) -> StashKind {
         StashKind::Image(format!("{n}.png"))

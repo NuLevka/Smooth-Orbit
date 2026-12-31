@@ -1,0 +1,221 @@
+--- a/src-gpui/src/frontend/layout.rs
++++ b/src-gpui/src/frontend/layout.rs
+@@ -15,12 +15,13 @@
+ const NAV_INSET: f32 = 4.;
+ const NAV_SPACING: f32 = 12.;
+ /// The page bar's compact levels (`fit_toolbar`), after the full bar (0):
+-/// the labelled choices fold into drop-downs, the top navigation's tabs show
+-/// only their icons, and last the page's controls take a row of their own
+-/// (and the tabs may wrap).
++/// the labelled choices fold into drop-downs, then the page's controls
++/// take a row of their own.
+ const FOLD: u8 = 1;
+-const ICONS: u8 = 2;
+-const OWN_ROW: u8 = 3;
++const OWN_ROW: u8 = 2;
++const TOP_NAV_INSET: f32 = 12.;
++const TOP_TAB_GAP: f32 = 2.;
++const TOOL_ICON_WIDTH: f32 = 32.;
+ /// The least of the page bar's drag stretch, before it steps down a level.
+ const BAR_STRETCH: f32 = 16.;
+ /// The page bar's inset after "More", as the title row's before the caption buttons.
+@@ -55,6 +56,35 @@
+     }
+ }
+ type SelectedTabGeometry = (usize, Bounds<Pixels>, Bounds<Pixels>);
++
++fn top_tab_names() -> [String; PAGES.len()] {
++    PAGES.map(|(page, _)| label(&format!("shell.page.{page}")))
++}
++
++fn top_tab_label_width(name: &str, window: &Window, cx: &App) -> Pixels {
++    window
++        .text_system()
++        .layout_line(
++            name,
++            cx.theme().font_size,
++            &[theme::text_run(name, theme::LABEL_WEIGHT, cx)],
++            None,
++        )
++        .width
++        + px(2. * NAV_SPACING)
++}
++
++/// Reserve only the shared controls. A page's own controls fold or move below.
++fn top_tabs_need_icons(names: &[String; PAGES.len()], window: &Window, cx: &App) -> bool {
++    let labels = names
++        .iter()
++        .map(|name| top_tab_label_width(name, window, cx).ceil())
++        .fold(px(0.), |total, width| total + width);
++    let gaps = px(TOP_TAB_GAP * (names.len() - 1) as f32);
++    let chrome = px(TOP_NAV_INSET + BAR_INSET + BAR_STRETCH + 2. * TOOL_ICON_WIDTH)
++        + window.rem_size() / 2.;
++    labels + gaps + chrome > window.viewport_size().width
++}
+
+ /// Keep the icon in the same place as on the rail. Only the gap after it
+ /// and the trailing inset yield to the labels, without rounding either
+@@ -316,7 +346,7 @@
+             .iter()
+             .position(|page| page.0 == self.nav.page)
+             .unwrap_or(0);
+-        let names = PAGES.map(|(page, _)| label(&format!("shell.page.{page}")));
++        let names = top_tab_names();
+         let nav_scroll = window
+             .use_keyed_state("page-navigation-scroll", cx, |_, _| ScrollHandle::new())
+             .read(cx)
+@@ -333,23 +363,14 @@
+         } else {
+             (NAV_SPACING, [const { None }; PAGES.len()])
+         };
+-        // Short of room (the compact level `ICONS`), the top tabs show only
+-        // their icons, as the collapsed side rail does. In between they morph
+-        // on the selection mark's timing: their widths ease from the names'
+-        // to the icons' (or back) as the names fade out and the icons in.
++        // Morph only when the shared navigation runs out of room.
+         let (morph, fade, morphing) = if top {
+-            let target = if self.nav.toolbar_fit.borrow().level >= ICONS {
++            let target = if top_tabs_need_icons(&names, window, cx) {
+                 1.
+             } else {
+                 0.
+             };
+-            // A page opened in place has its bar in place as well: the level
+-            // the bar settles on for it is no change to watch.
+-            let slow = if self.nav.page_direction == 0. && self.nav.bar_settling.get() {
+-                gpui_kit::base::motion::Transition::new(Duration::ZERO)
+-            } else {
+-                theme::transition_slow(cx)
+-            };
++            let slow = theme::transition_slow(cx);
+             let eased = slow.clone();
+             let linear = slow.ease(|t| t);
+             let mut sample = |id: &'static str, policy| {
+@@ -377,20 +398,10 @@
+         // Each tab's width while morphing: its name's in the selected weight
+         // (as the tab reserves at rest), or the icon's, and the insets.
+         let widths = if morphing {
+-            let size = cx.theme().font_size;
+             names
+                 .iter()
+                 .map(|name| {
+-                    let named = window
+-                        .text_system()
+-                        .layout_line(
+-                            name,
+-                            size,
+-                            &[theme::text_run(name, theme::LABEL_WEIGHT, cx)],
+-                            None,
+-                        )
+-                        .width
+-                        + px(2. * NAV_SPACING);
++                    let named = top_tab_label_width(name, window, cx);
+                     named + (icon_tab - named) * morph
+                 })
+                 .collect::<Vec<_>>()
+@@ -436,7 +447,7 @@
+                     // frame, not a measured frame behind.
+                     let before = widths[..selected]
+                         .iter()
+-                        .fold(px(0.), |left, width| left + *width + px(2.));
++                        .fold(px(0.), |left, width| left + *width + px(TOP_TAB_GAP));
+                     let x = before + widths[selected] / 2. - marker_width / 2.;
+                     // Right to left, the row starts at the right.
+                     return if gpui_kit::gpui::is_right_to_left_interface() {
+@@ -683,7 +694,7 @@
+                 .relative()
+                 .flex()
+                 .flex_wrap()
+-                .gap(px(2.))
++                .gap(px(TOP_TAB_GAP))
+                 .when(wrap, |tabs| tabs.flex_shrink(1.).min_w_0())
+                 .when(morphing, |tabs| {
+                     tabs.flex_nowrap()
+@@ -887,7 +898,7 @@
+             .items_center()
+             .justify_center()
+             .gap(px(6.))
+-            .when(text.is_empty(), |b| b.w(px(32.)))
++            .when(text.is_empty(), |b| b.w(px(TOOL_ICON_WIDTH)))
+             .when(!text.is_empty(), |b| b.px(px(12.)))
+             .rounded(px(4.))
+             .border_1()
+@@ -1179,7 +1190,7 @@
+             .flex()
+             .flex_col()
+             .pl(px(if self.navigation_at_top(window) {
+-                12.
++                TOP_NAV_INSET
+             } else {
+                 16.
+             }))
+@@ -1645,9 +1656,8 @@
+     /// already at its least) the bar goes one compact level further each
+     /// frame, learning the room the level wanted; it goes back once the bar
+     /// has that room. `FOLD` turns the labelled choices into drop-downs
+-    /// (pages without any skip it), `ICONS` shows the top tabs as their icons
+-    /// (the side navigation skips it), `OWN_ROW` moves the page's controls to
+-    /// a row of their own. Each page, text size, language, navigation and the
++    /// (pages without any skip it), then `OWN_ROW` moves the page's controls
++    /// to a row of their own. Each page, text size, language, navigation and the
+     /// history page's "Latest" button keeps what it learned: coming back, the
+     /// bar starts at the level that room allows. Until a level fits, the
+     /// frames drawn at the others are not presented (`track_bar`). Returns the
+@@ -1718,7 +1728,7 @@
+                 state.need[level as usize] = need;
+                 level += 1;
+                 // A level that would draw the same bar needs the same room.
+-                while level < OWN_ROW && !self.draws_level(level, navigation_at_top) {
++                if level == FOLD && !self.has_choices() {
+                     state.need[level as usize] = need;
+                     level += 1;
+                 }
+@@ -1749,22 +1759,15 @@
+     }
+     /// The page bar's compact level, and whether the top tabs show their
+     /// icons at it (`inspectLayout`).
+-    pub(in crate::frontend) fn bar_state(&self, window: &Window) -> (u8, bool) {
++    pub(in crate::frontend) fn bar_state(&self, window: &Window, cx: &App) -> (u8, bool) {
+         let level = self.nav.toolbar_fit.borrow().level;
+-        (level, self.navigation_at_top(window) && level >= ICONS)
++        let icons = self.navigation_at_top(window)
++            && top_tabs_need_icons(&top_tab_names(), window, cx);
++        (level, icons)
+     }
+     /// Pages whose bar has labelled choices to fold into drop-downs (`FOLD`).
+     fn has_choices(&self) -> bool {
+         false
+-    }
+-    /// Whether the compact `level` draws the bar otherwise than the one
+-    /// before it: `fit_toolbar` passes over those that do not.
+-    fn draws_level(&self, level: u8, navigation_at_top: bool) -> bool {
+-        match level {
+-            FOLD => self.has_choices(),
+-            ICONS => navigation_at_top,
+-            _ => true,
+-        }
+     }
+     /// The page bar's height below its first row: the controls' own row at
+     /// the last compact level.
+--- a/src-gpui/src/frontend/test_control/report.rs
++++ b/src-gpui/src/frontend/test_control/report.rs
+@@ -300,7 +300,7 @@
+                     .and(self.trace.config_transfer.as_ref())
+             );
+             layout["caption"] = json!({"keepOnTop":self.keeps_on_top(),"keepOnTopIsClient":keep_on_top_is_client,"underCaptionsDrags":under_captions_drags});
+-            let (level, tab_icons) = self.bar_state(window);
++            let (level, tab_icons) = self.bar_state(window, cx);
+             let anchors = self.nav.anchors.borrow();
+             let pick_left_of_more = anchors
+                 .get(layout::PICK_WINDOW)
+--- a/resources/app.json
++++ b/resources/app.json
+@@ -7,7 +7,7 @@
+   "homepage": "https://github.com/NuLevka/Smooth-Orbit",
+   "community": {},
+   "window": {
+-    "width": 1000,
++    "width": 1300,
+     "height": 680,
+     "minWidth": 640,
+     "minHeight": 480

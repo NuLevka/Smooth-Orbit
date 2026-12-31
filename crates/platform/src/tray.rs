@@ -112,7 +112,7 @@ const DELETE: u32 = 2;
 const SETVERSION: u32 = 4;
 
 /// Apply a request. Returns whether the list changed, or `None` if there was no such icon.
-fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixels>) -> Option<bool> {
+fn apply(list: &mut Vec<Icon>, r: &Request, recover: bool, image: impl Fn(isize) -> Option<Pixels>) -> Option<bool> {
     let by_guid = r.flags & NIF_GUID.0 != 0 && r.guid != 0;
     let at = list.iter().position(|i| if by_guid { i.guid == r.guid } else { i.hwnd == r.hwnd && i.uid == r.uid });
     match r.what {
@@ -125,7 +125,7 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             false
         }),
         ADD | MODIFY => {
-            if r.what == MODIFY && at.is_none() {
+            if r.what == MODIFY && at.is_none() && !recover {
                 return None;
             }
             let i = at.unwrap_or_else(|| {
@@ -210,14 +210,25 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 let mut events = vec![];
                 HOST.with_borrow_mut(|host| {
                     let Some(host) = host else { return };
-                    match apply(&mut host.icons, &r, |i| image::from_hicon(HICON(i as _))) {
+                    let recover = through.0 != 0 && r.hwnd != 0 && IsWindow(Some(hwnd(r.hwnd))).as_bool();
+                    let before = host.icons.len();
+                    match apply(&mut host.icons, &r, recover, |i| image::from_hicon(HICON(i as _))) {
                         Some(changed) => {
                             ok = LRESULT(1);
+                            if r.what == MODIFY && host.icons.len() > before
+                                && host.icons.last().is_some_and(|icon| icon.image.is_none() || icon.callback == 0)
+                            {
+                                // Only the owner of the incomplete icon needs to register again.
+                                let created = RegisterWindowMessageW(w!("TaskbarCreated"));
+                                if created != 0 {
+                                    let _ = PostMessageW(Some(hwnd(r.hwnd)), created, WPARAM(0), LPARAM(0));
+                                }
+                            }
                             if changed {
                                 events.push((host.post.clone(), Event::Icons(host.icons.clone())));
                             }
                         }
-                        None => ok = LRESULT(0),
+                        None => {}
                     }
                     if r.what <= MODIFY && r.flags & NIF_INFO.0 != 0 && !r.info.is_empty() {
                         events.push((host.post.clone(), Event::Balloon { hwnd: r.hwnd, title: r.title.clone(), body: r.info.clone() }));
@@ -383,13 +394,22 @@ mod tests {
     #[test]
     fn life_of_an_icon() {
         let mut l = vec![];
-        let go = |l: &mut Vec<Icon>, b: Vec<u8>| apply(l, &parse(&b).unwrap(), |_| None);
+        let go = |l: &mut Vec<Icon>, b: Vec<u8>| apply(l, &parse(&b).unwrap(), false, |_| None);
         assert_eq!(go(&mut l, wire(MODIFY, 7, 5, "x")), None, "changing an unknown icon fails");
         assert_eq!(go(&mut l, wire(ADD, 7, 5, "Zażółć")), Some(true));
         assert_eq!((l[0].tip.as_str(), l[0].hwnd, l[0].callback), ("Zażółć", -256, 1234));
         assert_eq!(go(&mut l, wire(MODIFY, 7, 4, "Zażółć")), Some(false), "same tip, nothing to redraw");
         assert_eq!(go(&mut l, wire(DELETE, 7, 0, "")), Some(true));
         assert!(l.is_empty());
+    }
+    #[test]
+    fn confirmed_modify_recovers_a_single_icon() {
+        let mut list = vec![];
+        let r = parse(&wire(MODIFY, 7, NIF_TIP.0, "Mixer")).unwrap();
+        assert_eq!(apply(&mut list, &r, false, |_| None), None);
+        assert_eq!(apply(&mut list, &r, true, |_| None), Some(true));
+        assert_eq!(apply(&mut list, &r, true, |_| None), Some(false));
+        assert_eq!((list.len(), list[0].tip.as_str()), (1, "Mixer"));
     }
     /// As Proton VPN does it: the window comes with the icon and is left out afterwards.
     #[test]
@@ -404,7 +424,7 @@ mod tests {
             b
         };
         let mut l = vec![];
-        let go = |l: &mut Vec<Icon>, b: Vec<u8>| apply(l, &parse(&b).unwrap(), |_| None);
+        let go = |l: &mut Vec<Icon>, b: Vec<u8>| apply(l, &parse(&b).unwrap(), false, |_| None);
         assert_eq!(go(&mut l, named(ADD, 67296, NIS_HIDDEN.0)), Some(true));
         let key = l[0].pin_key.clone();
         assert_eq!(go(&mut l, named(MODIFY, 0, 0)), Some(true), "it comes out of hiding");

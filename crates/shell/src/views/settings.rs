@@ -1132,6 +1132,11 @@ fn rows(l: &mut List, p: Page) {
                     picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
                 );
             }
+            l.pick(
+                tr("OLED dimming"),
+                tr("Dims the taskbar after 90 seconds of inactivity"),
+                picks!(cfg.bar.oled_dim, bar.oled_dim; tr("Off") => OledDim::Off, tr("Main screen") => OledDim::Primary, tr("All screens") => OledDim::All),
+            );
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             l.pick(
                 tr("Hide by itself"),

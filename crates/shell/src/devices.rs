@@ -46,11 +46,21 @@ fn remaining(d: &Value, level: u64) -> Option<f64> {
     }
     let (end, last) = *pts.last()?;
     let used = d["use"].as_f64()?.max(end);
-    if used - pts[0].0 < 1800. || pts[0].1 - last < 3. {
-        return None;
-    }
     if used > end {
         pts.push((used, last));
+    }
+    // A battery at 100% can stay there for hours (top-off, sitting on a dock or base
+    // while still online). That is not drain evidence: skip the leading full-charge
+    // plateau and fit the actual drop below full, like Halo BatteryHistory.Rate.
+    let full = pts.iter().take_while(|p| p.1 >= 100.0).count();
+    pts.drain(..full);
+    if pts.len() < 2 {
+        return None;
+    }
+    let (start, first) = pts[0];
+    let (end, last) = *pts.last()?;
+    if end - start < 1800. || first - last < 3. {
+        return None;
     }
     let mean = pts.iter().map(|p| p.0).sum::<f64>() / pts.len() as f64;
     let var = pts.iter().map(|p| (p.0 - mean).powi(2)).sum::<f64>();
@@ -66,7 +76,7 @@ fn sibling_mouse_vid(key: &str) -> Option<&str> {
     (rest.len() >= 4 && rest[..4].bytes().all(|b| b.is_ascii_hexdigit())).then_some(&rest[..4])
 }
 
-fn device_group_key(key: &str) -> String {
+pub(crate) fn device_group_key(key: &str) -> String {
     match sibling_mouse_vid(key) {
         Some(vid) => format!("vid:{vid}"),
         None => key.to_owned(),
@@ -379,12 +389,21 @@ fn halo_time() {
     assert_eq!(duration(remaining(&sample, 90).unwrap()), "≈ 9 ч");
     assert!(remaining(&serde_json::json!({"use":500,"samples":[[0,100],[500,95]]}), 95).is_none());
     assert!(remaining(&serde_json::json!({"use":3600,"samples":[[0,100],[3600,99]]}), 99).is_none());
+    // Hours at 100% (top-off, dock) are not drain: fit only the drop below full.
+    let astro = serde_json::json!({"use":13000,"samples":[[0,100],[10000,99],[10600,98],[11200,97],[11800,96],[12400,95],[13000,94]]});
+    let eta = remaining(&astro, 94).unwrap();
+    assert!((eta - 94.0 * 600.0).abs() < 1e-6, "eta={eta}");
+    assert!(remaining(&serde_json::json!({"use":1800,"samples":[[0,100],[1800,100]]}), 100).is_none());
+    assert!(remaining(&serde_json::json!({"use":1800,"samples":[[0,100],[1800,99]]}), 99).is_none());
 }
 
 const PAD: char = '\u{E7FC}';
 const MOUSE: char = '\u{E962}';
 const KEYBOARD: char = '\u{E765}';
 const HALO_TTL: u64 = 1800;
+/// A mouse that idles briefly is reported asleep by Halo for 10-40 s at a time.
+/// Keep showing its last reading as online until this much silence has passed.
+const SLEEP_GRACE_SEC: u64 = 180;
 
 /// Active Halo timeout in seconds (`u64::MAX` means never hide sleeping devices).
 pub static HALO_TTL_SEC: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(HALO_TTL);
@@ -726,10 +745,31 @@ pub fn cells_with_ttl(ttl_sec: u64) -> Cells {
     let history = read("history.json");
     static SEEN: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
     static LIVE: std::sync::Mutex<Option<LiveCharge>> = std::sync::Mutex::new(None);
+    static STORE: std::sync::Mutex<Option<crate::sessions::BatterySessions>> = std::sync::Mutex::new(None);
     let day = read("day-history.json");
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     let mut live = LIVE.lock().unwrap_or_else(|e| e.into_inner());
-    collect_cells(&status, &history, &day, now, seen.get_or_insert_with(Seen::new), live.get_or_insert_with(LiveCharge::default), ttl_sec)
+    let mut sessions = STORE.lock().unwrap_or_else(|e| e.into_inner());
+    let now_f = now as f64;
+    let path = root.join("battery-sessions.json");
+    if sessions.is_none() {
+        let mut store = crate::sessions::BatterySessions::load(&path);
+        if !store.backfilled {
+            store.backfill_day_history(&day, now_f);
+        } else {
+            store.sync_day_history(&day);
+        }
+        if store.should_save(now_f) && store.save(&path).is_ok() {
+            store.mark_saved(now_f);
+        }
+        *sessions = Some(store);
+    }
+    let store = sessions.as_mut().unwrap();
+    store.ingest_live(&status, now_f);
+    if store.should_save(now_f) && store.save(&path).is_ok() {
+        store.mark_saved(now_f);
+    }
+    collect_cells(&status, &history, &day, now, seen.get_or_insert_with(Seen::new), live.get_or_insert_with(LiveCharge::default), store, ttl_sec)
 }
 
 type Seen = HashMap<String, u64>;
@@ -770,10 +810,10 @@ fn last_online_in_day(hist: &Value, key: &str) -> Option<u64> {
 
 #[cfg(test)]
 fn combine(status: &Value, history: &Value, hist: &Value, now: u64) -> Cells {
-    collect_cells(status, history, hist, now, &mut Seen::new(), &mut LiveCharge::default(), HALO_TTL)
+    collect_cells(status, history, hist, now, &mut Seen::new(), &mut LiveCharge::default(), &crate::sessions::BatterySessions::default(), HALO_TTL)
 }
 
-fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: &mut Seen, live_chg: &mut LiveCharge, ttl_sec: u64) -> Cells {
+fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: &mut Seen, live_chg: &mut LiveCharge, sessions: &crate::sessions::BatterySessions, ttl_sec: u64) -> Cells {
     struct SlotMeta {
         group: String,
         base_name: Option<(char, String)>,
@@ -811,10 +851,12 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
         let slot_group = if is_pad { canonical.to_owned() } else { device_group_key(key) };
         let bname = (!is_pad && !name.trim().is_empty()).then(|| base_device_name(title)).flatten().map(|b| (icon, b));
         let index = slots.iter().position(|s| s.group == slot_group || (bname.is_some() && s.base_name == bname));
-        let prio = (active, charging, t);
+        // Prefer the live row; otherwise the freshest reading. A stale charging flag must not
+        // outrank a newer discharge reading of the same mouse on another receiver key.
+        let prio = (active, t, charging);
         if let Some(i) = index {
             let old = &slots[i];
-            if (old.active, old.charging, old.t) >= prio {
+            if (old.active, old.t, old.charging) >= prio {
                 return;
             }
         }
@@ -855,6 +897,8 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
                 if let Some((est_n, est_eta)) = charge_spike_estimate(hist, key, n, full, now, Some(start)) {
                     n = est_n;
                     est_eta.map(|sec| format!("{} до 100%", duration(sec))).unwrap_or_else(|| "Почти заряжено".into())
+                } else if let Some(sec) = sessions.charge_eta(key, n as u8) {
+                    format!("{} до 100%", duration(sec))
                 } else if let Some(sec) = charge_remaining(hist, key, n) {
                     format!("{} до 100%", duration(sec))
                 } else {
@@ -867,7 +911,11 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
                 live_chg.charge_start.remove(&grp);
             }
             if predict {
-                eta.or_else(|| remaining_for(history, key, n)).map(duration).unwrap_or_else(|| "Нет прогноза".into())
+                sessions.discharge_eta(key, n as u8)
+                    .or(eta)
+                    .or_else(|| remaining_for(history, key, n))
+                    .map(duration)
+                    .unwrap_or_else(|| "Нет прогноза".into())
             } else {
                 String::new()
             }
@@ -888,7 +936,7 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
             (info, time)
         };
         let resolved_name = match index {
-            Some(i) if name.trim().is_empty() && !out[i].name.is_empty() => out[i].name.clone(),
+            Some(i) if name.trim().is_empty() && !out[i].name.contains(':') => out[i].name.clone(),
             _ => title.to_owned(),
         };
         let row = Cell { id, name: resolved_name, level: n as u8, note: info, icon, time, active, asleep };
@@ -936,14 +984,26 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
             if from_day.is_some_and(|b| b == last) {
                 seen.entry(canonical.to_owned()).or_insert(last);
             }
+            // Halo reports an idle wireless mouse as asleep after a few seconds. Do not
+            // flicker the widget to "Сон" for those brief gaps; show it online until the
+            // silence is long enough to be a real sleep.
+            let is_mouse = d["kind"].as_str() == Some("mouse")
+                || ["pulsar:", "lamzu:", "compx:"].iter().any(|p| key.starts_with(p));
+            let brief_sleep = is_mouse && asleep && now.saturating_sub(last) < SLEEP_GRACE_SEC;
+            let sleep_confirmed = asleep && !brief_sleep;
+            let shown_active = active || brief_sleep;
+            let shown_name = d["name"].as_str().map(str::trim).filter(|s| !s.is_empty()).or_else(|| sessions.name_for(key));
+            let shown_kind = d["kind"].as_str().map(str::trim).filter(|s| !s.is_empty()).or_else(|| sessions.kind_for(key));
             add(
                 key,
-                d["name"].as_str().unwrap_or(""),
-                d["kind"].as_str().unwrap_or(""),
+                shown_name.unwrap_or(""),
+                shown_kind.unwrap_or(""),
                 &d["level"],
                 last,
-                if asleep {
+                if sleep_confirmed {
                     "Сон"
+                } else if brief_sleep {
+                    "На связи"
                 } else if d["online"] != true || d["polling_stale"] == true {
                     "Последнее показание"
                 } else if d["charging"] == true {
@@ -951,8 +1011,8 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
                 } else {
                     "На связи"
                 },
-                asleep,
-                active,
+                sleep_confirmed,
+                shown_active,
                 d["charging"] == true && d["online"] == true && !asleep && d["polling_stale"] != true,
                 d["full"] == true,
                 d["seconds_left"].as_f64(),
@@ -988,19 +1048,36 @@ fn collect_cells(status: &Value, history: &Value, hist: &Value, now: u64, seen: 
                 }
             }
             if let Some(x) = v.as_array().and_then(|a| a.chunks_exact(4).rev().find(|x| x[2].as_u64().is_some() && x[3].as_u64().unwrap_or(0) & 17 == 1)) {
+                let t = x[1].as_f64().unwrap_or_default() as u64;
+                let flags = x[3].as_u64().unwrap_or(0);
+                let age = now.saturating_sub(t);
+                let name = sessions.name_for(k).unwrap_or("");
+                let kind = sessions.kind_for(k).unwrap_or("");
+                let mouse = kind == "mouse"
+                    || ["pulsar:", "lamzu:", "compx:"].iter().any(|p| k.starts_with(p));
+                // A sleeping mouse stays "На связи" for the grace window; after that it is
+                // explicitly asleep. Stale charging flags are never treated as a live charge:
+                // only status.json can report a charge in progress.
+                let (asleep, active, mode) = if mouse && age < SLEEP_GRACE_SEC {
+                    (false, true, "На связи")
+                } else if mouse || flags & 16 != 0 {
+                    (true, false, "Сон")
+                } else {
+                    (false, false, "Последнее показание")
+                };
                 add(
                     k,
-                    "",
-                    "",
+                    name,
+                    kind,
                     &x[2],
-                    x[1].as_f64().unwrap_or_default() as u64,
-                    if x[3].as_u64().unwrap_or(0) & 2 != 0 { "Зарядка · по истории" } else { "История заряда" },
+                    t,
+                    if active { mode } else if flags & 2 != 0 && age < 90 { "Зарядка · по истории" } else if flags & 16 != 0 { mode } else { "История заряда" },
+                    asleep,
+                    active,
                     false,
-                    false,
-                    x[3].as_u64().unwrap_or(0) & 2 != 0,
                     false,
                     None,
-                    x[3].as_u64().unwrap_or(0) & 14 == 4,
+                    flags & 12 == 4,
                 );
             }
         }
@@ -1119,7 +1196,7 @@ fn halo_idle_expiry() {
         let mut status = serde_json::json!({"running":true,"updated_unix":1000,"devices":[{"key":"x","name":"Xbox","online":true,"level":100}]});
         let day = serde_json::json!({"devices":{"x":[900,1000,100,5,1000,2800,100,0]}});
         let mut live_chg = LiveCharge::default();
-        let mut check = |s: &Value, t| collect_cells(s, &Value::Null, &day, t, &mut seen, &mut live_chg, HALO_TTL).len();
+        let mut check = |s: &Value, t| collect_cells(s, &Value::Null, &day, t, &mut seen, &mut live_chg, &crate::sessions::BatterySessions::default(), HALO_TTL).len();
         assert_eq!(check(&status, 1000), 1);
         let live = status.clone();
         if flag == "offline" {
@@ -1146,10 +1223,10 @@ fn halo_never_expire_keeps_sleeping_device() {
     let mut seen = Seen::new();
     let status = serde_json::json!({"running":true,"updated_unix":10000,"devices":[{"key":"m","name":"Mouse","online":true,"asleep":true,"level":70}]});
     let day = serde_json::json!({"devices":{"m":[900,1000,70,5]}});
-    let rows = collect_cells(&status, &Value::Null, &day, 10000, &mut seen, &mut LiveCharge::default(), u64::MAX);
+    let rows = collect_cells(&status, &Value::Null, &day, 10000, &mut seen, &mut LiveCharge::default(), &crate::sessions::BatterySessions::default(), u64::MAX);
     assert_eq!(rows.len(), 1);
     assert!(rows[0].asleep);
-    assert_eq!(collect_cells(&status, &Value::Null, &day, 10000, &mut seen, &mut LiveCharge::default(), HALO_TTL).len(), 0);
+    assert_eq!(collect_cells(&status, &Value::Null, &day, 10000, &mut seen, &mut LiveCharge::default(), &crate::sessions::BatterySessions::default(), HALO_TTL).len(), 0);
 }
 
 #[test]
@@ -1327,6 +1404,46 @@ fn approx_empty_string_shows_discharge_eta_and_asleep_fallback() {
 }
 
 #[test]
+fn brief_mouse_sleep_stays_online_until_grace_expires() {
+    let mut seen = Seen::new();
+    let mut live = LiveCharge::default();
+    let store = crate::sessions::BatterySessions::default();
+    let awake = serde_json::json!({"running":true,"updated_unix":5000,"devices":[
+        {"key":"pulsar:3554f50d","name":"Lamzu Atlantis V2 (2.4 GHz)","level":85,"charging":false,"full":false,"online":true,"asleep":false,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":"","seconds_left":null}
+    ]});
+    let first = collect_cells(&awake, &Value::Null, &Value::Null, 5000, &mut seen, &mut live, &store, HALO_TTL);
+    assert_eq!(first.len(), 1);
+    let asleep = serde_json::json!({"running":true,"updated_unix":5035,"devices":[
+        {"key":"pulsar:3554f50d","name":"Lamzu Atlantis V2 (2.4 GHz)","level":85,"charging":false,"full":false,"online":false,"asleep":true,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":"","seconds_left":null}
+    ]});
+    // 35 s of idle: Halo already says asleep, the widget still shows the mouse as online.
+    let brief = collect_cells(&asleep, &Value::Null, &Value::Null, 5035, &mut seen, &mut live, &store, HALO_TTL);
+    assert_eq!(brief.len(), 1);
+    assert!(!brief[0].asleep);
+    assert!(brief[0].active);
+    assert_eq!(brief[0].note, "На связи");
+    // More than the grace period without any active poll: now it is a real sleep.
+    let long = collect_cells(&asleep, &Value::Null, &Value::Null, 5300, &mut seen, &mut live, &store, HALO_TTL);
+    assert_eq!(long.len(), 1);
+    assert!(long[0].asleep);
+    assert!(long[0].note.starts_with("Сон"), "note={}", long[0].note);
+    // A non-mouse device reports sleep immediately.
+    let headset_awake = serde_json::json!({"running":true,"updated_unix":5000,"devices":[
+        {"key":"astro:0b1c","name":"Astro A50 Gen 5","level":85,"charging":false,"full":false,"online":true,"asleep":false,"kind":"headset","charging_known":true,"polling_stale":false,"approx":""}
+    ]});
+    let headset = serde_json::json!({"running":true,"updated_unix":5035,"devices":[
+        {"key":"astro:0b1c","name":"Astro A50 Gen 5","level":85,"charging":false,"full":false,"online":false,"asleep":true,"kind":"headset","charging_known":true,"polling_stale":false,"approx":""}
+    ]});
+    let mut seen2 = Seen::new();
+    let mut live2 = LiveCharge::default();
+    let _ = collect_cells(&headset_awake, &Value::Null, &Value::Null, 5000, &mut seen2, &mut live2, &store, HALO_TTL);
+    let h = collect_cells(&headset, &Value::Null, &Value::Null, 5035, &mut seen2, &mut live2, &store, HALO_TTL);
+    assert_eq!(h.len(), 1);
+    assert!(h[0].asleep);
+    assert!(h[0].note.starts_with("Сон"), "note={}", h[0].note);
+}
+
+#[test]
 fn instant_live_spike_protection_and_vid_sibling_linking() {
     let mut seen = Seen::new();
     let mut live = LiveCharge::default();
@@ -1341,12 +1458,12 @@ fn instant_live_spike_protection_and_vid_sibling_linking() {
     let s1 = serde_json::json!({"running":true,"updated_unix":1000,"devices":[
         {"key":"pulsar:3554f50d","name":"Mouse","level":70,"charging":false,"full":false,"online":true,"asleep":false,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""}
     ]});
-    let _ = collect_cells(&s1, &history, &day, 1000, &mut seen, &mut live, HALO_TTL);
+    let _ = collect_cells(&s1, &history, &day, 1000, &mut seen, &mut live, &crate::sessions::BatterySessions::default(), HALO_TTL);
     // Second 0 plugged in via sibling VID key `lamzu:3554f510`, ADC jumps 70% -> 90%.
     let s2 = serde_json::json!({"running":true,"updated_unix":1002,"devices":[
         {"key":"lamzu:3554f510","name":"Mouse","level":90,"charging":true,"full":false,"online":true,"asleep":false,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""}
     ]});
-    let rows = collect_cells(&s2, &history, &day, 1002, &mut seen, &mut live, HALO_TTL);
+    let rows = collect_cells(&s2, &history, &day, 1002, &mut seen, &mut live, &crate::sessions::BatterySessions::default(), HALO_TTL);
     assert_eq!(rows.len(), 1, "wired and wireless sibling keys must merge into one device");
     let m = rows.iter().find(|r| r.id == "lamzu:3554f510").unwrap();
     assert_eq!(m.level, 70, "voltage spike must be smoothed on second 0, got {}%", m.level);
@@ -1389,4 +1506,50 @@ fn wired_and_wireless_merge_into_single_device() {
     assert_eq!(r3.len(), 2, "expected Astro + single Lamzu, got {r3:?}");
     assert!(r3.iter().any(|r| r.id == "astro:0b1c"));
     assert!(r3.iter().any(|r| r.id == "lamzu:3554f510"));
+}
+
+#[test]
+fn stale_sibling_charge_does_not_create_phantom_charging_mouse() {
+    // Sibling `lamzu:...` saw a 1 s charging glitch 3+ min ago, while the wireless key recorded
+    // a newer discharge reading. The fallback must keep the freshest reading, never resurrect
+    // a live charge or show "до 100%" for a sleeping mouse.
+    let day = serde_json::json!({"devices":{
+        "pulsar:3554f50d":[900,1000,80,5],
+        "lamzu:3554f510":[700,701,95,7]
+    }});
+    let rows = combine(&Value::Null, &Value::Null, &day, 1010);
+    assert_eq!(rows.len(), 1, "got {rows:?}");
+    let m = &rows[0];
+    assert_eq!(m.id, "pulsar:3554f50d");
+    assert_eq!(m.level, 80);
+    assert!(m.active, "mouse is inside the sleep grace window");
+    assert!(!m.asleep);
+    assert_eq!(m.time, "Нет прогноза");
+    assert!(!m.time.contains("до 100%"), "phantom charging eta: {}", m.time);
+}
+
+#[test]
+fn fallen_back_mouse_grace_then_sleep_and_keeps_name() {
+    let status = serde_json::json!({"running":true,"updated_unix":5000,"devices":[
+        {"key":"pulsar:3554f50d","name":"Lamzu Atlantis V2 (2.4 GHz)","level":80,"charging":false,"full":false,"online":true,"asleep":false,"kind":"mouse","charging_known":true,"polling_stale":false,"approx":""}
+    ]});
+    let mut store = crate::sessions::BatterySessions::default();
+    store.ingest_live(&status, 5000.0);
+    let day = serde_json::json!({"devices":{"pulsar:3554f50d":[4900,5000,80,5]}});
+    let mut seen = Seen::new();
+    let mut live = LiveCharge::default();
+    // status.json no longer lists the sleeping mouse; 30 s later it is still "На связи".
+    let grace = collect_cells(&Value::Null, &Value::Null, &day, 5030, &mut seen, &mut live, &store, HALO_TTL);
+    assert_eq!(grace.len(), 1);
+    assert_eq!(grace[0].name, "Lamzu Atlantis V2 (2.4 GHz)");
+    assert!(grace[0].active);
+    assert!(!grace[0].asleep);
+    assert_eq!(grace[0].note, "На связи");
+    // 5 min after its last active reading the grace is over: explicitly asleep, same name.
+    let asleep = collect_cells(&Value::Null, &Value::Null, &day, 5300, &mut seen, &mut live, &store, HALO_TTL);
+    assert_eq!(asleep.len(), 1);
+    assert_eq!(asleep[0].name, "Lamzu Atlantis V2 (2.4 GHz)");
+    assert!(!asleep[0].active);
+    assert!(asleep[0].asleep);
+    assert!(asleep[0].note.starts_with("Сон"), "note={}", asleep[0].note);
 }

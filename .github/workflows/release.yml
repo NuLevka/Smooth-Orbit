@@ -256,6 +256,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 patches/patch_orbit_taskmgr.py tm-src
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tabsPatch = (Resolve-Path patches/orbit_taskmgr_tabs.patch).Path
+          git -C tm-src apply --ignore-whitespace $tabsPatch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Restore Cargo cache
         uses: Swatinem/rust-cache@v2
@@ -524,6 +527,7 @@ jobs:
             out/release/Orbit-TaskManager.zip
             out/release/Smooth-Orbit-Standard-Full.zip
             out/release/Smooth-Orbit-Enhanced-Full.zip
+            out/release/SHA256SUMS.txt
             out/bin/smooth.exe
 
       - name: Publish assets to GitHub Release

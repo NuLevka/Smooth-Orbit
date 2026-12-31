@@ -118,27 +118,55 @@ fn controls(d: &IMMDevice) -> Result<Vec<Control>> {
         let l = m.GetSessionEnumerator()?;
         let mut out = vec![];
         for i in 0..l.GetCount()? {
-            let c: IAudioSessionControl2 = l.GetSession(i)?.cast()?;
-            if c.GetState()? == AudioSessionStateExpired {
+            let Ok(c) = l.GetSession(i).and_then(|c| c.cast::<IAudioSessionControl2>()) else { continue };
+            if c.GetState().is_ok_and(|state| state == AudioSessionStateExpired) {
                 continue;
             }
             let exe = if c.IsSystemSoundsSession().0 == 0 { String::new() } else { c.GetProcessId().ok().and_then(process_path).unwrap_or_default() };
             if exe.is_empty() && c.IsSystemSoundsSession().0 != 0 {
                 continue;
             }
-            let v = c.cast()?;
-            out.push((c, v, exe));
+            if let Ok(v) = c.cast() {
+                out.push((c, v, exe));
+            }
         }
         Ok(out)
     }
 }
-fn sessions(d: &IMMDevice) -> Vec<Session> {
+fn render_controls(e: &IMMDeviceEnumerator) -> Vec<Control> {
+    unsafe {
+        let Ok(all) = e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) else {
+            return e.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()
+                .and_then(|device| controls(&device).ok()).unwrap_or_default();
+        };
+        (0..all.GetCount().unwrap_or(0))
+            .filter_map(|i| all.Item(i).ok())
+            .filter_map(|device| controls(&device).ok())
+            .flatten()
+            .collect()
+    }
+}
+
+fn package(path: &str) -> Option<&str> {
+    let marker = r"\windowsapps\";
+    let at = path.to_ascii_lowercase().find(marker)? + marker.len();
+    let end = at + path[at..].find('\\')?;
+    (end > at).then_some(&path[..end])
+}
+
+pub fn same_app(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+        || matches!((package(a), package(b)), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b))
+}
+
+fn sessions(controls: Vec<Control>) -> Vec<Session> {
     let mut out: Vec<Session> = vec![];
-    for (c, v, exe) in controls(d).unwrap_or_default() {
+    for (c, v, exe) in controls {
         unsafe {
             let s = Session { exe, volume: v.GetMasterVolume().unwrap_or(1.0), muted: v.GetMute().is_ok_and(|m| m.as_bool()), playing: c.GetState().is_ok_and(|s| s == AudioSessionStateActive) };
-            match out.iter_mut().find(|o| o.exe == s.exe) {
-                Some(o) => o.playing |= s.playing,
+            match out.iter_mut().find(|o| same_app(&o.exe, &s.exe)) {
+                Some(o) if s.playing && !o.playing => *o = s,
+                Some(_) => {},
                 None => out.push(s),
             }
         }
@@ -156,7 +184,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         let on_volume: IAudioEndpointVolumeCallback = Listener(own.clone()).into();
         let on_device: IMMNotificationClient = Listener(own.clone()).into();
         let _ = e.RegisterEndpointNotificationCallback(&on_device);
-        let mut open: Option<(IMMDevice, IAudioEndpointVolume, String)> = None;
+        let mut open: Option<(IAudioEndpointVolume, String)> = None;
         let mut last = Sound::default();
         let mut watch = false;
         let mut next = Cmd::Refresh;
@@ -165,18 +193,18 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         loop {
             let current = e.GetDefaultAudioEndpoint(eRender, eMultimedia).ok();
             let id = current.as_ref().and_then(|d| d.GetId().ok()).map(take).unwrap_or_default();
-            if open.as_ref().map_or("", |o| o.2.as_str()) != id {
+            if open.as_ref().map_or("", |o| o.1.as_str()) != id {
                 if let Some(o) = open.take() {
-                    let _ = o.1.UnregisterControlChangeNotify(&on_volume);
+                    let _ = o.0.UnregisterControlChangeNotify(&on_volume);
                 }
                 if let Some(d) = current {
                     if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
                         let _ = v.RegisterControlChangeNotify(&on_volume);
-                        open = Some((d, v, id.clone()));
+                        open = Some((v, id.clone()));
                     }
                 }
             }
-            if let Some((d, v, _)) = &open {
+            if let Some((v, _)) = &open {
                 match &next {
                     Cmd::Volume(x) => {
                         let _ = v.SetMasterVolumeLevelScalar(x.clamp(0.0, 1.0), std::ptr::null());
@@ -192,21 +220,26 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                         let m = v.GetMute().is_ok_and(|m| m.as_bool());
                         let _ = v.SetMute(!m, std::ptr::null());
                     }
-                    Cmd::Session(exe, x) => {
-                        for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2 == *exe) {
-                            let _ = s.SetMasterVolume(x.clamp(0.0, 1.0), std::ptr::null());
-                            let _ = s.SetMute(false, std::ptr::null());
-                        }
-                    }
-                    Cmd::SessionMute(exe, m) => {
-                        for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2 == *exe) {
-                            let _ = s.SetMute(*m, std::ptr::null());
-                        }
-                    }
                     _ => {}
                 }
             }
+            let per_app = if watch || matches!(&next, Cmd::Watch(true) | Cmd::Session(..) | Cmd::SessionMute(..)) {
+                render_controls(&e)
+            } else {
+                vec![]
+            };
             match &next {
+                Cmd::Session(exe, x) => {
+                    for (_, session, _) in per_app.iter().filter(|c| same_app(&c.2, exe)) {
+                        let _ = session.SetMasterVolume(x.clamp(0.0, 1.0), std::ptr::null());
+                        let _ = session.SetMute(false, std::ptr::null());
+                    }
+                }
+                Cmd::SessionMute(exe, mute) => {
+                    for (_, session, _) in per_app.iter().filter(|c| same_app(&c.2, exe)) {
+                        let _ = session.SetMute(*mute, std::ptr::null());
+                    }
+                }
                 Cmd::Device(id) => {
                     if let Ok(p) = CoCreateInstance::<_, IPolicyConfig>(&POLICY, None, CLSCTX_ALL) {
                         let id = HSTRING::from(id);
@@ -219,12 +252,12 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 _ => {}
             }
             let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), ..Default::default() };
-            if let Some((d, v, _)) = &open {
+            if let Some((v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
-                if watch {
-                    now.sessions = sessions(d);
-                }
+            }
+            if watch {
+                now.sessions = sessions(per_app);
             }
             if now != last {
                 last = now.clone();
@@ -243,7 +276,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 match (&next, &c) {
                     (_, Cmd::Refresh) => {}
                     (Cmd::Refresh, _) | (Cmd::Volume(_), Cmd::Volume(_)) => next = c,
-                    (Cmd::Session(a, _), Cmd::Session(b, _)) if a == b => next = c,
+                    (Cmd::Session(a, _), Cmd::Session(b, _)) if same_app(a, b) => next = c,
                     (Cmd::Step(a), Cmd::Step(b)) => next = Cmd::Step(a + b),
                     _ => {
                         kept = Some(c);
@@ -385,4 +418,15 @@ mod tests {
         }
         assert_eq!(bands(&vec![0.0; N], 0, 48000.0), [0.0; BANDS]);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn matching_audio_sessions_keeps_unrelated_apps_apart() {
+    let player = r"C:\Program Files\WindowsApps\Player_1_x64__vendor\Player.exe";
+    let helper = r"c:\program files\WindowsApps\Player_1_x64__vendor\Helper.exe";
+    assert!(same_app(player, helper));
+    assert!(same_app(r"C:\Apps\Player.exe", r"c:\apps\player.exe"));
+    assert!(!same_app(player, r"C:\Program Files\WindowsApps\Other_1_x64__vendor\Helper.exe"));
+    assert!(!same_app(player, ""));
 }

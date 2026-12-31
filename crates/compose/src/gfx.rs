@@ -5,7 +5,7 @@ use std::rc::Rc;
 use windows::core::*;
 use windows::Foundation::Size;
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-use windows::Win32::Foundation::{HMODULE, POINT};
+use windows::Win32::Foundation::{D2DERR_RECREATE_TARGET, HMODULE, POINT};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Direct3D::*;
@@ -25,6 +25,7 @@ pub struct Gfx {
     pub shared: Rc<Shared>,
     /// Bumped when the graphics device is replaced; every surface must be painted again.
     generation: Cell<u64>,
+    recreate: Cell<bool>,
 }
 
 /// Painting happens on the processor: a page is a few milliseconds of work, once, and every
@@ -53,7 +54,7 @@ impl Gfx {
             let d3d = d3d_device()?;
             let device = factory.CreateDevice(&d3d.cast::<IDXGIDevice>()?)?;
             let surfaces = compositor.cast::<ICompositorInterop>()?.CreateGraphicsDevice(&device)?;
-            Ok(Rc::new(Gfx { compositor, shared: Rc::new(Shared::new(&factory)?), factory, device: RefCell::new(device), d3d: RefCell::new(d3d), surfaces, generation: Cell::new(1) }))
+            Ok(Rc::new(Gfx { compositor, shared: Rc::new(Shared::new(&factory)?), factory, device: RefCell::new(device), d3d: RefCell::new(d3d), surfaces, generation: Cell::new(1), recreate: Cell::new(false) }))
         }
     }
     /// Only what is needed to measure text.
@@ -63,10 +64,16 @@ impl Gfx {
     pub fn generation(&self) -> u64 {
         self.generation.get()
     }
+    fn note<T>(&self, result: Result<T>) -> Result<T> {
+        if result.as_ref().is_err_and(|e| e.code() == D2DERR_RECREATE_TARGET) {
+            self.recreate.set(true);
+        }
+        result
+    }
     /// Call when the display changes or painting fails. Returns true when everything must be repainted.
     pub fn recover(&self) -> bool {
         unsafe {
-            if self.d3d.borrow().GetDeviceRemovedReason().is_ok() {
+            if !self.recreate.get() && self.d3d.borrow().GetDeviceRemovedReason().is_ok() {
                 return false;
             }
             let made = (|| -> Result<()> {
@@ -78,6 +85,7 @@ impl Gfx {
                 Ok(())
             })();
             if made.is_ok() {
+                self.recreate.set(false);
                 self.generation.set(self.generation.get() + 1);
             }
             made.is_ok()
@@ -117,7 +125,7 @@ impl Gfx {
             dc.Clear(None);
             let base = Matrix3x2 { M11: scale, M12: 0.0, M21: 0.0, M22: scale, M31: 0.0, M32: 0.0 };
             draw(&mut Painter::new(&dc, self, base, scale, (w as f32 / scale, h as f32 / scale)));
-            dc.EndDraw(None, None)?;
+            self.note(dc.EndDraw(None, None))?;
             read.CopyFromBitmap(None, &target, None)?;
             let m = read.Map(D2D1_MAP_OPTIONS_READ)?;
             let mut out = Vec::with_capacity((w * h * 4) as usize);
@@ -144,6 +152,10 @@ impl Layer {
     /// Paint `w`×`h` DIPs at `scale`. The surface is reused while the size stays the same.
     pub fn paint(&self, w: f32, h: f32, scale: f32, draw: impl FnOnce(&mut Painter)) -> Result<()> {
         let px = ((w * scale).ceil().max(1.0) as i32, (h * scale).ceil().max(1.0) as i32);
+        self.gfx.note(self.paint_surface(w, h, scale, px, draw))
+    }
+
+    fn paint_surface(&self, w: f32, h: f32, scale: f32, px: (i32, i32), draw: impl FnOnce(&mut Painter)) -> Result<()> {
         unsafe {
             let mut slot = self.surface.borrow_mut();
             if slot.is_none() {

@@ -3,7 +3,20 @@ use crate::date::Date;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+static PENDING_BACKUPS: Mutex<BTreeMap<PathBuf, PathBuf>> = Mutex::new(BTreeMap::new());
+
+pub(crate) fn keep_bad(path: &Path, extension: &str) {
+    let mut pending = PENDING_BACKUPS.lock().unwrap();
+    let backup = path.with_extension(extension);
+    if std::fs::copy(path, &backup).is_ok() {
+        pending.remove(path);
+    } else {
+        pending.insert(path.to_owned(), backup);
+    }
+}
 
 /// The text of a file, or `None` if there is no such file. What the program cannot read it would
 /// replace with the next save, so a file that is busy is tried again, and one that is not proper
@@ -15,11 +28,15 @@ pub fn read(path: &Path) -> Option<String> {
             Ok(b) => {
                 if let Some(b) = b.strip_prefix(&[0xff, 0xfe]) {
                     // What Notepad calls Unicode.
-                    return Some(String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()));
+                    let text: Vec<_> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
+                    if b.len() % 2 != 0 || String::from_utf16(&text).is_err() {
+                        keep_bad(path, "bad");
+                    }
+                    return Some(String::from_utf16_lossy(&text));
                 }
                 let b = b.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&b);
                 if std::str::from_utf8(b).is_err() {
-                    let _ = std::fs::copy(path, path.with_extension("bad"));
+                    keep_bad(path, "bad");
                 }
                 return Some(String::from_utf8_lossy(b).into_owned());
             }
@@ -27,7 +44,7 @@ pub fn read(path: &Path) -> Option<String> {
             Err(_) => {}
         }
     }
-    let _ = std::fs::rename(path, path.with_extension("bad"));
+    keep_bad(path, "bad");
     None
 }
 
@@ -35,7 +52,7 @@ pub fn read(path: &Path) -> Option<String> {
 pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
     let Some(text) = read(path) else { return T::default() };
     serde_json::from_str(&text).unwrap_or_else(|_| {
-        let _ = std::fs::rename(path, path.with_extension("bad"));
+        keep_bad(path, "bad");
         T::default()
     })
 }
@@ -45,6 +62,17 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
 }
 
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut pending = PENDING_BACKUPS.lock().unwrap();
+    if let Some(backup) = pending.get(path) {
+        match std::fs::copy(path, backup) {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && matches!(path.try_exists(), Ok(false)) => {
+                // No source remains to back up.
+            }
+            Err(e) => return Err(e),
+        }
+        pending.remove(path);
+    }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -72,8 +100,9 @@ pub struct KeptTimer {
 impl KeptTimer {
     /// Milliseconds left now, if it still runs.
     pub fn now(&self, utc: i64) -> Option<i64> {
-        let gone = if self.paused { 0 } else { (utc - self.at).max(0) * 1000 };
-        Some(self.left - gone).filter(|l| self.total > 0 && *l > 0)
+        let gone = if self.paused { 0 } else { utc.saturating_sub(self.at).max(0).saturating_mul(1000) };
+        let maximum = self.total.saturating_mul(1000).max(0);
+        Some(self.left.clamp(0, maximum).saturating_sub(gone)).filter(|left| *left > 0)
     }
 }
 
@@ -133,6 +162,23 @@ mod tests {
         assert_eq!(load::<Vec<Todo>>(&p).len(), 1);
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(p.with_extension("bad"));
+    }
+    #[test]
+    fn failed_backup_preserves_the_original_until_a_retry_succeeds() {
+        let dir = std::env::temp_dir().join(format!("smooth-blocked-backup-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("todos.json");
+        let bad = path.with_extension("bad");
+        std::fs::create_dir(&bad).unwrap();
+        std::fs::write(&path, "{oops").unwrap();
+        let _: Vec<Todo> = load(&path);
+        assert!(save(&path, &Vec::<Todo>::new()).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{oops");
+        std::fs::remove_dir(&bad).unwrap();
+        save(&path, &Vec::<Todo>::new()).unwrap();
+        assert_eq!(std::fs::read_to_string(&bad).unwrap(), "{oops");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[]");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
     fn reads_what_editors_write() {

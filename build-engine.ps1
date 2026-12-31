@@ -8,6 +8,28 @@ function Get-Source($name,$url,$sha){
     if($LASTEXITCODE -or (git -C $dir rev-parse HEAD) -ne $sha){throw "Unexpected revision for $name"}
 }
 Get-Source halo https://github.com/HeyOkay/HaloBattery.git ee15d11bf5a360d84db7ef44b9a38930b18ec0fb
+# Halo counts a long stay at 100% (top-off, dock) as slow drain and stretches the ETA.
+# Skip the leading full-charge plateau when fitting the discharge rate.
+$hist='out/vendor/halo/src/HaloBattery.Core/History/BatteryHistory.cs'
+$code=[IO.File]::ReadAllText("$pwd/$hist")
+if(!$code.Contains('Full-charge plateau (100%) is not drain')) {
+    $pat='(?m)^([ \t]*)if \(points\[\^1\]\.Use - points\[0\]\.Use < MinSpan \|\| points\[0\]\.Level - lastLevel < MinDrop\)'
+    $m=[regex]::Match($code,$pat)
+    if(!$m.Success){throw 'Unexpected Halo BatteryHistory.Rate layout'}
+    $i=$m.Groups[1].Value
+    $rep=(@(
+        "${i}// Full-charge plateau (100%) is not drain: skip leading full samples.",
+        "${i}// A battery can sit at 100% for hours on a dock, base or top-off.",
+        "${i}while (points.Count > 0 && points[0].Level >= 100)",
+        "${i}{",
+        "${i}    points.RemoveAt(0);",
+        "${i}}",
+        '',
+        "${i}if (points.Count < 2 || points[^1].Use - points[0].Use < MinSpan || points[0].Level - lastLevel < MinDrop)"
+    ) -join "`r`n")
+    $code=$code.Remove($m.Index,$m.Length).Insert($m.Index,$rep)
+    [IO.File]::WriteAllText("$pwd/$hist",$code,[Text.UTF8Encoding]::new($false))
+}
 Get-Source circ https://github.com/AtharvGogia/Circularity-for-Windows.git 1e5b6982033f7b490d727d5e12a4201b48db171b
 $proj='out/vendor/circ/src/Circularity/Circularity.csproj'
 # Grant compile-time access to the converter API. Never launch the desktop app.

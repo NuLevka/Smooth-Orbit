@@ -34,6 +34,20 @@ pub fn is_newer(remote: &str, current: &str) -> bool {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.8.0",
+        build: "1.8.0",
+        date: "2026-12-31",
+        kind: "Minor",
+        title_ru: "Полка, OLED и стабильные вкладки",
+        title_en: "Clipboard shelf, OLED dimming and stable tabs",
+        added_ru: &["Полка закреплённых файлов и текста в Win+V.", "Затемнение панели OLED при простое и восстановление таймера после перезапуска."],
+        added_en: &["A shelf for pinned files and text in Win+V.", "Idle OLED dimming and timer restoration after restart."],
+        improved_ru: &["Проценты громкости и яркости, микшер всех активных аудиовыходов и оценка заряда по сессиям."],
+        improved_en: &["Volume and brightness percentages, mixing across active outputs and battery estimates from observed sessions."],
+        fixed_ru: &["Верхние вкладки Диспетчера задач сохраняют вид при переходах.", "Исправлены утечки буфера обмена, пропуски копирования и восстановление графики и трея."],
+        fixed_en: &["Task Manager tabs keep their appearance across pages.", "Fixed clipboard leaks and missed copies and improved graphics and tray recovery."],
+    },
+    Note {
         version: "1.7.5",
         build: "1.7.5",
         date: "2026-12-31",

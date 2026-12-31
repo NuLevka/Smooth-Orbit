@@ -25,6 +25,7 @@ choice!(
     /// When the bar leaves by itself.
     Hide { Never, Covered, Always }
 );
+choice!(OledDim { Off, Primary, All });
 choice!(
     /// Which limit of an account stands for all of them.
     Number { Fullest, Session, Week }
@@ -254,6 +255,7 @@ pub struct Bar {
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
     pub hide: Hide,
+    pub oled_dim: OledDim,
     /// Only while the bar never hides.
     pub reserve_space: bool,
     /// App icon size in device-independent pixels.
@@ -617,6 +619,7 @@ impl Default for Bar {
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             hide: Hide::Never,
+            oled_dim: OledDim::Off,
             reserve_space: true,
             icon_size: 26.0,
             show_incy: false,
@@ -873,7 +876,7 @@ impl Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
         if t.parse::<toml::Table>().is_err() {
             // A slip made by hand would otherwise be lost for good with the next change.
-            let _ = std::fs::copy(path, path.with_extension("broken.toml"));
+            crate::store::keep_bad(path, "broken.toml");
         }
         Config::parse(&t)
     }

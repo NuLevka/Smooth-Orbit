@@ -7,6 +7,8 @@ use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Memory::*;
 use windows::Win32::System::Ole::*;
 use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Clip {
@@ -20,14 +22,19 @@ pub enum Clip {
 struct Open;
 impl Open {
     fn new(owner: isize) -> Option<Open> {
-        // Another program may be holding it for a moment.
-        for _ in 0..8 {
+        Self::within(owner, Duration::from_millis(40))
+    }
+    fn within(owner: isize, timeout: Duration) -> Option<Open> {
+        let until = Instant::now() + timeout;
+        loop {
             if unsafe { OpenClipboard(Some(crate::util::hwnd(owner))) }.is_ok() {
                 return Some(Open);
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            if Instant::now() >= until {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(5));
         }
-        None
     }
 }
 impl Drop for Open {
@@ -83,21 +90,40 @@ unsafe fn copy(g: HGLOBAL) -> Option<Vec<u8>> {
 }
 
 pub fn read(owner: isize) -> Option<Clip> {
-    read_changed(owner, &mut 0)
+    let _open = Open::new(owner)?;
+    read_open()
 }
 
-/// Several notifications may refer to the same clipboard contents. Check while
-/// open, before copying or decoding a potentially large bitmap. Zero is unknown.
-pub fn read_changed(owner: isize, last: &mut u32) -> Option<Clip> {
-    unsafe {
-        let _open = Open::new(owner)?;
-        let sequence = GetClipboardSequenceNumber();
-        if sequence != 0 && sequence == *last {
+/// The history worker has a unique owner and can wait longer than UI callers.
+pub struct Reader {
+    window: HWND,
+    sequence: u32,
+}
+impl Reader {
+    pub fn new() -> Self {
+        let window = unsafe {
+            CreateWindowExW(Default::default(), w!("STATIC"), None, Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None)
+        }
+        .unwrap_or_default();
+        Self { window, sequence: 0 }
+    }
+    pub fn changed(&mut self, ignored_owner: isize) -> Option<(Clip, String)> {
+        let _open = Open::within(crate::util::id(self.window), Duration::from_secs(2))?;
+        let sequence = unsafe { GetClipboardSequenceNumber() };
+        if owner() == ignored_owner || (sequence != 0 && sequence == self.sequence) {
             return None;
         }
+        let from = owner_program().unwrap_or_default();
         let clip = read_open()?;
-        *last = GetClipboardSequenceNumber();
-        Some(clip)
+        self.sequence = unsafe { GetClipboardSequenceNumber() };
+        Some((clip, from))
+    }
+}
+impl Drop for Reader {
+    fn drop(&mut self) {
+        if !self.window.is_invalid() {
+            let _ = unsafe { DestroyWindow(self.window) };
+        }
     }
 }
 
@@ -174,8 +200,11 @@ fn dib(b: &[u8]) -> Option<Pixels> {
         let dc = GetDC(None);
         let bmp = CreateDIBitmap(dc, Some(&h), CBM_INIT as u32, Some(b.as_ptr().add(start) as _), Some(b.as_ptr() as *const BITMAPINFO), DIB_RGB_COLORS);
         ReleaseDC(None, dc);
-        let mut p = crate::image::from_hbitmap(bmp)?;
-        let _ = DeleteObject(bmp.into());
+        let pixels = crate::image::from_hbitmap(bmp);
+        if !bmp.is_invalid() {
+            let _ = DeleteObject(bmp.into());
+        }
+        let mut p = pixels?;
         p.bgra.as_chunks_mut::<4>().0.iter_mut().for_each(|q| q[3] = 255);
         Some(p)
     }
@@ -213,11 +242,16 @@ fn put(format: u32, data: &[u8]) -> bool {
         let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, data.len()) else { return false };
         let p = GlobalLock(g) as *mut u8;
         if p.is_null() {
+            let _ = GlobalFree(Some(g));
             return false;
         }
         std::ptr::copy_nonoverlapping(data.as_ptr(), p, data.len());
         let _ = GlobalUnlock(g);
-        SetClipboardData(format, Some(HANDLE(g.0))).is_ok()
+        if SetClipboardData(format, Some(HANDLE(g.0))).is_err() {
+            let _ = GlobalFree(Some(g));
+            return false;
+        }
+        true
     }
 }
 pub fn write(owner: isize, c: &Clip) -> bool {

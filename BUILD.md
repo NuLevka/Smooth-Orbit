@@ -1,4 +1,4 @@
-# Сборка Smooth Orbit 1.7.5
+# Сборка Smooth Orbit 1.8.0
 
 Официальные релизы собираются автоматически в **GitHub Actions** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) на `windows-latest` родным компилятором Microsoft **MSVC (`x86_64-pc-windows-msvc`)** с флагом `/DEBUG:NONE` и аттестацией происхождения **Sigstore**.
 

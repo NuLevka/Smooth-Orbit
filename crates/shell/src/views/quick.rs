@@ -186,13 +186,21 @@ fn main(ui: &mut Ui, mut a: Rect) {
     );
     a.cut_top(12.0);
     if let Some(s) = brightness(st, ui.ctx) {
-        ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        let mut track = a.cut_top(38.0);
+        let value = track.cut_right(42.0);
+        track.cut_right(8.0);
+        ui.slider(track, s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        ui.right(&percent(s.level), value, 12.5, 600, c.text);
         a.cut_top(10.0);
     }
     let mut volume = a.cut_top(38.0);
     let button = volume.cut_right(38.0);
     volume.cut_right(6.0);
-    ui.slider(volume, if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
+    let value = volume.cut_right(42.0);
+    volume.cut_right(8.0);
+    let level = if st.sound.muted { 0.0 } else { st.sound.volume };
+    ui.slider(volume, level, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
+    ui.right(&percent(level), value, 12.5, 600, c.text);
     a.cut_top(10.0);
 
     let label = tr("Volume mixer");

@@ -607,7 +607,7 @@ impl App {
                 self.dirty |= topic::SOUND;
             }
             Slide::App(exe) => {
-                for x in self.st.sound.sessions.iter_mut().filter(|x| x.exe == *exe) {
+                for x in self.st.sound.sessions.iter_mut().filter(|x| audio::same_app(&x.exe, exe)) {
                     x.volume = v;
                 }
                 let _ = self.to.audio.send(audio::Cmd::Session(exe.clone(), v));
@@ -1351,6 +1351,7 @@ impl App {
                 } else if matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Stash), _))) && self.shown.panel.is_none() {
                     if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Stash)) {
                         self.open_soft(What::Clips, m, r);
+                        self.sort_clips(smooth_core::stash::Sort::Shelf);
                     }
                 }
                 if matches!(self.panel(), Some(What::Parcel | What::Convert)) { self.point(n, Some((x, y))); }
@@ -1360,7 +1361,24 @@ impl App {
         }
     }
     pub fn dropped(&mut self, h: isize, files: Vec<String>, text: Option<String>, xy: (i32, i32)) {
+        use smooth_core::stash::{Sort, StashKind};
         self.st.incoming.clear();
+        if let Some(n) = self.index(h) {
+            let (x, y) = self.screens[n].point(xy.0, xy.1);
+            let hit = self.screens[n].hit(&self.st, x, y);
+            let on_shelf = matches!(hit, Some((Slot::Bar(Island::Stash), _)))
+                || (self.panel() == Some(&What::Clips) && self.st.sort == Sort::Shelf
+                    && matches!(hit, Some((Slot::Pop | Slot::Sheet, _))));
+            if on_shelf {
+                if !files.is_empty() {
+                    self.keep_on_shelf(StashKind::Files(files));
+                } else if let Some(text) = text.filter(|text| !text.trim().is_empty()) {
+                    self.keep_on_shelf(StashKind::Text(text));
+                }
+                self.after(Tick::Unhover, 1200);
+                return;
+            }
+        }
         if !files.is_empty() && !self.st.parcel.busy {
             if let Some(n) = self.index(h) {
                 let (x, y) = self.screens[n].point(xy.0, xy.1);
@@ -1396,7 +1414,6 @@ impl App {
                 }
             }
         }
-        use smooth_core::stash::StashKind;
         if !files.is_empty() {
             self.keep(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {

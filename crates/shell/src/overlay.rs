@@ -142,6 +142,7 @@ pub struct Overlay {
     _target: DesktopWindowTarget,
     /// The islands, and what opens above them.
     bars: ContainerVisual,
+    dimmed: bool,
     panels: ContainerVisual,
     touch: Touch,
     style: GlassStyle,
@@ -210,6 +211,7 @@ impl Overlay {
             gfx: gfx.clone(),
             _target: target,
             bars,
+            dimmed: false,
             panels,
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
@@ -243,6 +245,12 @@ impl Overlay {
         win::visible(input, true);
         Ok(o)
     }
+    pub fn dim_bar(&mut self, dim: bool) {
+        if self.dimmed != dim && self.bars.SetOpacity(if dim { 0.42 } else { 1.0 }).is_ok() {
+            self.dimmed = dim;
+        }
+    }
+
     fn shadow(st: &State) -> f32 {
         if st.pal.dark {
             1.0

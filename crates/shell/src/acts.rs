@@ -337,11 +337,13 @@ impl App {
                         None => t.paused = Some(t.left()),
                     }
                 }
+                self.save_timer();
                 self.cancel(Tick::Second);
                 self.dirty |= topic::TIMER;
             }
             Act::TimerStop => {
                 self.st.timer = None;
+                self.save_timer();
                 self.cancel(Tick::Second);
                 self.dirty |= topic::TIMER;
             }
@@ -489,7 +491,7 @@ impl App {
                 self.dirty |= topic::SOUND;
             }
             Act::MuteApp(exe, on) => {
-                for s in self.st.sound.sessions.iter_mut().filter(|s| s.exe == exe) {
+                for s in self.st.sound.sessions.iter_mut().filter(|s| audio::same_app(&s.exe, &exe)) {
                     s.muted = on;
                 }
                 let _ = self.to.audio.send(audio::Cmd::SessionMute(exe, on));
@@ -857,6 +859,7 @@ impl App {
     }
     fn timer(&mut self, secs: i64, focus: bool) {
         self.st.timer = Some(Timer { total: secs, ends: Instant::now() + Duration::from_secs(secs.max(1) as u64), paused: None, focus });
+        self.save_timer();
         self.cancel(Tick::Second);
         self.dirty |= topic::TIMER;
         if self.panel() == Some(&What::Start) {

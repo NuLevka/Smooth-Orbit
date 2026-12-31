@@ -149,23 +149,19 @@ pub fn clips(link: &Link) -> Sender<()> {
     let (tx, rx) = channel::<()>();
     let link = link.clone();
     thread("clipboard", move || {
-        let mut sequence = 0;
+        let mut reader = os::clipboard::Reader::new();
         while rx.recv().is_ok() {
-            // Of several in a row only the last is still there.
+            // A program may clear and fill the clipboard in two separate steps.
+            std::thread::sleep(Duration::from_millis(20));
             while rx.try_recv().is_ok() {}
-            // What we copied ourselves is already where it belongs.
-            if os::clipboard::owner() == link.host {
-                continue;
-            }
-            // Asked first: the program may be gone once its picture has been read.
-            let from = os::clipboard::owner_program().unwrap_or_default();
+            let Some((clip, from)) = reader.changed(link.host) else { continue };
             let plain = |kind| Some(Copied { kind, picture: None, small: None });
-            let c = os::clipboard::read_changed(0, &mut sequence).and_then(|c| match c {
+            let c = match clip {
                 os::clipboard::Clip::Text(t) => plain(StashKind::Text(t)),
                 os::clipboard::Clip::Files(f) => plain(StashKind::Files(f)),
                 os::clipboard::Clip::Image(p) => keep_dib(p, &from),
                 os::clipboard::Clip::Png(b) => keep_png(b, &from),
-            });
+            };
             if let Some(c) = c {
                 link.send(Msg::Copied(c));
             }
